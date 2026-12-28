@@ -1,0 +1,212 @@
+class_name OrbitCamera
+extends Node3D
+## Ортографическая камера, вращающаяся вокруг острова.
+## Один палец - поворот и лёгкий наклон, два - масштаб и сдвиг, касание - выбор клетки,
+## двойное касание - приблизить или вернуть общий вид.
+
+signal tapped(screen_pos: Vector2)
+
+const SIZE_MIN := 9.0
+const SIZE_MAX := 40.0
+const PITCH_MIN := deg_to_rad(26)
+const PITCH_MAX := deg_to_rad(58)
+const DISTANCE := 70.0
+const TAP_TIME := 0.28
+const DOUBLE_TAP_TIME := 0.32
+const HOME_SIZE := 33.0
+
+var yaw := 0.62
+var pitch := deg_to_rad(37)
+var size := HOME_SIZE
+var focus := Vector3.ZERO
+
+var cam := Camera3D.new()
+var sun: DirectionalLight3D
+var input_enabled := true
+
+var _yaw_t := yaw
+var _pitch_t := pitch
+var _size_t := size
+var _focus_t := focus
+var _spin := 0.0
+var _touch: Dictionary = {}      ## палец -> позиция
+var _start := Vector2.ZERO
+var _start_time := 0.0
+var _dragging := false
+var _multi := false              ## жест был двухпальцевым - одиночный поворот ждёт нового касания
+var _last_tap := -1.0
+var _last_tap_pos := Vector2.ZERO
+var _pending := Vector2.INF
+var _now := 0.0
+
+
+func _ready() -> void:
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.near = 5.0
+	cam.far = 150.0
+	add_child(cam)
+	cam.make_current()
+	_apply()
+
+
+## Порог, отделяющий касание от жеста: около 2 мм на любом экране.
+func _dead_zone() -> float:
+	var scale := get_viewport().get_screen_transform().get_scale().x
+	return clampf(DisplayServer.screen_get_dpi() * 0.08 / maxf(scale, 0.01), 8.0, 26.0)
+
+
+## Касания, начавшиеся у самой кромки, - это системные жесты Android или ладонь.
+func _is_edge(p: Vector2) -> bool:
+	var s := get_viewport().get_visible_rect().size
+	return p.x < 10 or p.x > s.x - 10 or p.y < 8 or p.y > s.y - 8
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not input_enabled:
+		return
+	if e is InputEventScreenTouch:
+		_on_touch(e)
+	elif e is InputEventScreenDrag:
+		_on_drag(e)
+	elif e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom_at(0.88, e.position)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom_at(1.0 / 0.88, e.position)
+
+
+func _on_touch(e: InputEventScreenTouch) -> void:
+	if e.canceled:
+		_touch.clear()
+		_dragging = false
+		return
+	if e.pressed:
+		if _touch.is_empty():
+			if _is_edge(e.position):
+				return
+			_start = e.position
+			_start_time = _now
+			_dragging = false
+			_multi = false
+			_spin = 0.0
+			_yaw_t = yaw
+		elif _touch.size() >= 2:
+			return  # третий палец и ладонь игнорируются
+		_touch[e.index] = e.position
+		if _touch.size() == 2:
+			_multi = true
+	elif _touch.erase(e.index) and _touch.is_empty():
+		if not _multi and not _dragging and _now - _start_time < TAP_TIME:
+			_on_tap(e.position)
+
+
+func _on_drag(e: InputEventScreenDrag) -> void:
+	if not _touch.has(e.index):
+		return
+	if _touch.size() == 2:
+		var other: Vector2 = Vector2.ZERO
+		for k: int in _touch:
+			if k != e.index:
+				other = _touch[k]
+		var before: Vector2 = _touch[e.index]
+		_touch[e.index] = e.position
+		var d0 := maxf(before.distance_to(other), 40.0)
+		var d1 := maxf(e.position.distance_to(other), 40.0)
+		_zoom_at(d0 / d1, (e.position + other) * 0.5)
+		_pan((e.position - before) * 0.5)
+		return
+	_touch[e.index] = e.position
+	if _multi:
+		return
+	if not _dragging:
+		if e.position.distance_to(_start) < _dead_zone():
+			return
+		_dragging = true
+		return
+	var w := get_viewport().get_visible_rect().size.x
+	var dy := -e.relative.x / w * PI * 1.15
+	_yaw_t += dy
+	_spin = lerpf(_spin, clampf(-e.velocity.x / w * PI * 1.15, -5.0, 5.0), 0.5)
+	_pitch_t = clampf(_pitch_t + e.relative.y / w * 1.1, PITCH_MIN, PITCH_MAX)
+
+
+func _on_tap(p: Vector2) -> void:
+	if _now - _last_tap < DOUBLE_TAP_TIME and p.distance_to(_last_tap_pos) < 60.0:
+		_pending = Vector2.INF
+		_last_tap = -1.0
+		if _size_t < 20.0:
+			reset_view()
+		else:
+			_focus_t = _limit(ground_point(p))
+			_size_t = 14.0
+		return
+	_last_tap = _now
+	_last_tap_pos = p
+	_pending = p
+
+
+func reset_view() -> void:
+	_size_t = HOME_SIZE
+	_focus_t = Vector3.ZERO
+	_pitch_t = deg_to_rad(37)
+
+
+func view(y: float, p: float, s: float, f := Vector3.ZERO) -> void:
+	yaw = y; _yaw_t = y
+	pitch = p; _pitch_t = p
+	size = s; _size_t = s
+	focus = f; _focus_t = f
+	_spin = 0.0
+	_apply()
+
+
+## Точка на средней высоте острова под пальцем.
+func ground_point(p: Vector2) -> Vector3:
+	var o := cam.project_ray_origin(p)
+	var d := cam.project_ray_normal(p)
+	return o + d * ((o.y - 1.5) / -d.y)
+
+
+func _zoom_at(k: float, p: Vector2) -> void:
+	var s := clampf(_size_t * k, SIZE_MIN, SIZE_MAX)
+	var shift := (ground_point(p) - focus) * (1.0 - s / _size_t)
+	_size_t = s
+	_focus_t = _limit(_focus_t + Vector3(shift.x, 0, shift.z))
+
+
+func _pan(d: Vector2) -> void:
+	var u := size / get_viewport().get_visible_rect().size.y
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var back := Vector3(sin(yaw), 0, cos(yaw))
+	_focus_t = _limit(_focus_t - right * d.x * u - back * d.y * u / sin(pitch))
+
+
+## Чем дальше камера, тем ближе к центру держится остров - потерять его нельзя.
+func _limit(f: Vector3) -> Vector3:
+	var r := lerpf(20.0, 5.0, inverse_lerp(SIZE_MIN, SIZE_MAX, _size_t))
+	return Vector3(f.x, 0, f.z).limit_length(r)
+
+
+func _process(dt: float) -> void:
+	_now += dt
+	if _pending != Vector2.INF and _now - _last_tap >= DOUBLE_TAP_TIME:
+		tapped.emit(_pending)
+		_pending = Vector2.INF
+	if _touch.is_empty():
+		_yaw_t += _spin * dt
+		_spin *= exp(-dt * 3.2)
+	var k := 1.0 - exp(-dt * 16.0)
+	yaw = lerpf(yaw, _yaw_t, k)
+	pitch = lerpf(pitch, _pitch_t, k)
+	size = lerpf(size, _size_t, 1.0 - exp(-dt * 10.0))
+	focus = focus.lerp(_focus_t, 1.0 - exp(-dt * 10.0))
+	_apply()
+
+
+func _apply() -> void:
+	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	cam.look_at_from_position(focus + Vector3(0, 2.2, 0) + dir * DISTANCE, focus + Vector3(0, 2.2, 0))
+	cam.size = size
+	if sun:  # тени считаются только для видимого объёма - так они чётче
+		cam.near = maxf(1.0, DISTANCE - 45.0)
+		sun.directional_shadow_max_distance = DISTANCE + 45.0
