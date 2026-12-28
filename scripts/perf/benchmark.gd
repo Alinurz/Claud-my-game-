@@ -17,17 +17,20 @@ func run() -> void:
 	for n: int in STAGES:
 		var battle: Battle = null
 		var view: BattleView = null
+		var clock: BattleClock = null
 		if n > 0:
 			battle = Benchmark.crowd(world.data, n)
 			view = BattleView.new()
 			world.add_child(view)
 			view.setup(battle, world.island, world.weather)
+			clock = BattleClock.new()
+			view.add_child(clock)
+			clock.setup(battle, view)
 		world.camera.view(world.camera.yaw, deg_to_rad(37), 24.0)
 		await get_tree().create_timer(0.8).timeout
 		var times: Array[float] = []
 		var gpu := 0.0
 		var sim := 0.0
-		var acc := 0.0
 		var t0 := Time.get_ticks_usec()
 		var last := t0
 		while Time.get_ticks_usec() - t0 < stage_time * 1e6:
@@ -38,11 +41,7 @@ func run() -> void:
 			times.append(dt * 1000.0)
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 			if battle:
-				acc += minf(dt, 0.1)
-				while acc >= Battle.TICK:
-					battle.tick()
-					acc -= Battle.TICK
-				view.sync(acc / Battle.TICK)
+				clock.frame(minf(dt, 0.1))
 				sim += (Time.get_ticks_usec() - now) / 1000.0
 			world.camera.view(world.camera.yaw + dt * 0.4, world.camera.pitch, 24.0)
 		var k := times.size()

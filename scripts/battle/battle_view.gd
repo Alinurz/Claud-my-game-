@@ -21,6 +21,10 @@ var _men: Dictionary = {}      ## класс -> Pack
 var _poles: MultiMesh
 var _cloths: MultiMesh
 var _arrows: MultiMesh
+var _trails: MultiMesh
+var _barriers: MultiMesh
+var _stains: MultiMesh
+var _stain: Array = []         ## капли на земле: [место, размер, время]
 var _tiles: MultiMesh
 var _dots: MultiMesh
 var _rings: MultiMesh
@@ -52,10 +56,19 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 	_poles = _multi(IslandView.mesh_of("squad_flag", "pole"), island.surface, 40)
 	_cloths = _multi(IslandView.mesh_of("squad_flag", "cloth"), island.cloth, 40, true)
 	_arrows = _multi(IslandView.mesh_of("arrow"), island.surface, 400)
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.035, 0.035, 1.0)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(1, 0.98, 0.9, 0.5)
+	_trails = _multi(streak, sm, 280, false, false, false)
+	_barriers = _multi(IslandView.mesh_of("barricade"), island.surface, 40)
+	_stains = _marks(0.0, 0.9, 90, 0.12)
 	_tiles = _marks(1.0, 0.4, 320, 0.45)
 	_dots = _marks(0.0, 0.9, 160, 0.7)
 	_rings = _marks(1.0, 0.5, 40, 0.35)
-	for i in 14:
+	for i in 26:
 		_puffs.append(_make_puff())
 	battle.event.connect(_on_event)
 
@@ -91,13 +104,25 @@ func _marks(ring: float, radius: float, n: int, bias: float) -> MultiMesh:
 
 # ---------- кадр ----------
 func sync(alpha: float) -> void:
+	fill(alpha)
+	present(alpha)
+
+
+## Числа для видеоядра на каждого воина. Узлы сцены не трогает: работает и на другом ядре.
+func fill(alpha: float) -> void:
 	for k: String in _men:
 		_men[k].n = 0
-	var flags := 0
 	for s in battle.squads:
 		var pack: Pack = _men[s.cls]
 		for m in s.men:
 			_man(pack, m, alpha, s)
+	for m in battle.corpses:
+		_man(_men[m.squad.cls], m, alpha, m.squad)
+
+
+func present(alpha: float) -> void:
+	var flags := 0
+	for s in battle.squads:
 		if s.team == 0 and flags < 40 and not s.men.is_empty():
 			var lead := s.men[mini(s.men.size() - 1, s.men.size() / 2)]
 			var p := lead.prev.lerp(lead.pos, alpha)
@@ -106,8 +131,6 @@ func sync(alpha: float) -> void:
 			_cloths.set_instance_transform(flags, xf)
 			_cloths.set_instance_color(flags, s.color.srgb_to_linear())
 			flags += 1
-	for m in battle.corpses:
-		_man(_men[m.squad.cls], m, alpha, m.squad)
 	_poles.visible_instance_count = flags
 	_cloths.visible_instance_count = flags
 	for k: String in _men:
@@ -118,6 +141,8 @@ func sync(alpha: float) -> void:
 	_draw_arrows(alpha)
 	_draw_ships(alpha)
 	_draw_marks()
+	_draw_stains()
+	_draw_barriers()
 	_draw_fires()
 
 
@@ -153,7 +178,7 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	var stance := m.target != null or m.torch or m.swing >= 0.0 or s.wall_t > 0.0 or s.charge
 	pack.buf[o + 17] = m.amp + (2.0 if stance else 0.0)
 	pack.buf[o + 18] = 0.0 if m.swing < 0.0 else clampf((m.swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 1.0)
-	pack.buf[o + 19] = 0.0 if m.dead < 0.0 else clampf((m.dead + alpha * Battle.TICK) / 4.0, 0.001, 1.0)
+	pack.buf[o + 19] = 0.0 if m.dead < 0.0 else clampf((m.dead + alpha * Battle.TICK) / 2.2, 0.001, 1.0)
 
 
 func _draw_arrows(alpha: float) -> void:
@@ -161,8 +186,13 @@ func _draw_arrows(alpha: float) -> void:
 	for a in battle.arrows:
 		if n >= 280:
 			break
-		_arrows.set_instance_transform(n, _along((a.q as Vector3).lerp(a.p, alpha), a.v))
+		var p := (a.q as Vector3).lerp(a.p, alpha)
+		var xf := _along(p, a.v)
+		_arrows.set_instance_transform(n, xf)
+		# светлый след: по нему видно, кто стреляет и куда
+		_trails.set_instance_transform(n, Transform3D(xf.basis, p - (a.v as Vector3).normalized() * 0.75))
 		n += 1
+	_trails.visible_instance_count = n
 	for a in battle.stuck:
 		_arrows.set_instance_transform(n, _along(a.p, a.v))
 		n += 1
@@ -173,7 +203,7 @@ func _along(p: Vector3, v: Vector3) -> Transform3D:
 	var z := v.normalized()
 	var x := Vector3.UP.cross(z)
 	x = x.normalized() if x.length() > 0.01 else Vector3.RIGHT
-	return Transform3D(Basis(x, z.cross(x), z).scaled(Vector3.ONE * 1.25), p)
+	return Transform3D(Basis(x, z.cross(x), z).scaled(Vector3.ONE * 1.5), p)
 
 
 func _draw_ships(alpha: float) -> void:
@@ -197,6 +227,37 @@ func _draw_ships(alpha: float) -> void:
 			_ships.erase(sh)
 
 
+## Кровь: брызги в сторону удара и пятна, которые за несколько секунд впитываются.
+func _bleed(m: Soldier, heavy: bool) -> void:
+	var p := Vector3(m.pos.x, m.y, m.pos.y)
+	puff(p + Vector3(0, 0.34, 0), Color("b3222b"), 1.25 if heavy else 0.85, 2.0 if heavy else 1.45)
+	for i in 3 if heavy else 1:
+		var o := Vector2.from_angle(randf() * TAU) * randf_range(0.05, 0.38)
+		_stain.append([Vector3(p.x + o.x, p.y + 0.03, p.z + o.y), randf_range(0.1, 0.17) * (1.7 if heavy else 1.0), battle.time])
+	while _stain.size() > 90:
+		_stain.pop_front()
+
+
+func _draw_stains() -> void:
+	while not _stain.is_empty() and battle.time - float(_stain[0][2]) > 9.0:
+		_stain.pop_front()
+	for i in _stain.size():
+		var s: Array = _stain[i]
+		var age := (battle.time - float(s[2])) / 9.0
+		_mark(_stains, i, s[0], s[1] * minf(1.0, 0.4 + age * 12.0), Color(0.6, 0.1, 0.13, 0.75 * (1.0 - age * age)))
+	_stains.visible_instance_count = _stain.size()
+
+
+func _draw_barriers() -> void:
+	var n := mini(battle.barriers.size(), 40)
+	for i in n:
+		var r := battle.barriers[i]
+		var b := Basis(Vector3.UP, r.yaw).scaled(Vector3.ONE * 0.78)
+		# чем сильнее изрублена, тем ниже осела
+		_barriers.set_instance_transform(i, Transform3D(b * Basis.from_scale(Vector3(1, 0.5 + 0.5 * r.hp / r.max_hp, 1)), Vector3(r.pos.x, r.y, r.pos.y)))
+	_barriers.visible_instance_count = n
+
+
 # ---------- метки приказов ----------
 func select(s: Squad) -> void:
 	selected = s
@@ -216,6 +277,8 @@ func _refresh_reach() -> void:
 	var d := battle.data
 	var seen := d.reachable_from(selected.cell if d.is_free(selected.cell) else d.cell_at(selected.anchor))
 	for c: Vector2i in seen:
+		if aim == "barricade" and not battle.can_build(c):
+			continue
 		if aim == "" or d.cell_center(c).distance_to(selected.center) <= float(UnitTypes.ABILITIES[aim].reach):
 			_reach.append(c)
 
@@ -247,6 +310,13 @@ func _draw_marks() -> void:
 				col = Color(0.75, 0.9, 1.0, pulse)
 			_mark(_tiles, n, Vector3(p.x, d.height_at(p) + 0.05, p.y), 1.72, col)
 			n += 1
+		# подъёмы и мосты: цепочка точек показывает, где можно пройти наверх
+		for l: Dictionary in d.links:
+			for i in 6:
+				var p: Vector2 = (l.via[0] as Vector2).lerp(l.via[1], (i + 0.5) / 6.0)
+				if dots < 150:
+					_mark(_dots, dots, Vector3(p.x, d.floor_at(p, 99.0) + 0.1, p.y), 0.26, Color(1, 0.93, 0.62, 0.95))
+					dots += 1
 	elif selected:
 		select(null)
 	for s in battle.squads:
@@ -308,12 +378,15 @@ func _make_puff() -> CPUParticles3D:
 	return p
 
 
-func puff(at: Vector3, color: Color, size := 1.0) -> void:
+func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0) -> void:
 	var p := _puffs[_puff]
 	_puff = (_puff + 1) % _puffs.size()
 	p.position = at
 	p.color = color
 	p.scale_amount_min = 0.7 * size
+	p.initial_velocity_min = 0.7 * speed
+	p.initial_velocity_max = 1.5 * speed
+	p.gravity = Vector3(0, -2.5 * speed * speed, 0)
 	p.scale_amount_max = 1.5 * size
 	p.restart()
 
@@ -369,16 +442,19 @@ func _make_fire(at: Vector3) -> CPUParticles3D:
 func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 	match kind:
 		"hit":
-			puff(pos, Color("f4e4cf"), 0.8)
+			_bleed(extra, false)
 			Sfx.play(["hit", "clash"].pick_random(), -9.0, 0.09)
 		"block":
 			puff(pos, Color("ffe9a8"), 0.6)
 			Sfx.play("block", -9.0, 0.1)
 		"death":
-			puff(pos + Vector3(0, 0.2, 0), Color("d9cfc4"), 1.4)
+			_bleed(extra, true)
 			Sfx.play("fall", -8.0, 0.12)
 		"shot":
 			Sfx.play("arrow", -12.0, 0.07)
+		"leap":
+			puff(pos + Vector3(0, 0.1, 0), Color("cdbb9a"), 1.6)
+			Sfx.play("slam", -12.0, 0.1)
 		"slam":
 			for i in 6:
 				var d := Vector2.from_angle(i * TAU / 6) * 1.2
@@ -389,6 +465,9 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 			Sfx.play("order", -4.0)
 		"refill":
 			puff(pos + Vector3(0, 0.3, 0), Color("fff6d8"), 1.0)
+		"barrier_lost":
+			puff(pos + Vector3(0, 0.2, 0), Color("a98a63"), 2.2)
+			Sfx.play("block", -2.0)
 		"landed":
 			Sfx.play("splash", -4.0)
 		"house_lost":

@@ -26,6 +26,7 @@ var shot := 0.0              ## дальность стрельбы
 var sweep := 1
 var pierce := false
 var mounted := false
+var leaper := false
 var regen := 1.0
 
 var mode := Mode.HOLD
@@ -58,6 +59,7 @@ func setup(kind: String, level_power := 1.0) -> void:
 	var t: Dictionary = UnitTypes.T[kind]
 	power = level_power
 	hp = t.hp * power
+	leaper = t.get("leap", false)
 	speed = t.speed
 	dmg = t.dmg * power
 	reach = t.reach
@@ -73,7 +75,7 @@ func setup(kind: String, level_power := 1.0) -> void:
 
 
 func spacing() -> float:
-	return 0.5 if mounted else 0.72 if cls == "e_brute" else 0.37
+	return 0.5 if mounted else 0.72 if UnitTypes.T[cls].size > 1.2 else 0.37
 
 
 func alive() -> bool:
@@ -113,7 +115,7 @@ func march_point(m: Soldier) -> Vector2:
 	var cols := 2 if mounted else 3
 	var sp := spacing()
 	var goal := minf(gone - (m.slot / cols) * sp * 1.05, total_len())
-	var side := ((m.slot % cols) - (cols - 1) * 0.5) * sp * (0.9 if m.stuck < 0.6 else 0.0)
+	var side := ((m.slot % cols) - (cols - 1) * 0.5) * sp * (0.9 if m.stuck < 0.6 and m.idle < 0.8 else 0.0)
 	var p := _beside(m.prog, side)
 	for i in 6:
 		if m.prog >= goal or m.pos.distance_squared_to(p) > 0.3:

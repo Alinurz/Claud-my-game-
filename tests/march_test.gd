@@ -11,6 +11,7 @@ func _initialize() -> void:
 		var d := IslandData.load_file("res://assets/maps/%s.json" % id)
 		var bad := 0
 		var slow := 0.0
+		var inside := 0
 		var ports: Array[Dictionary] = Battle.new(d, 1).landing_cells
 		for i in range(0, ports.size(), 3):
 			var b := Battle.new(d, 1)
@@ -22,14 +23,18 @@ func _initialize() -> void:
 					b.go(s, h.doors[k % h.doors.size()])
 			while b.time < 110.0 and (b.time < 8.0 or not b.squads.all(func(s: Squad) -> bool: return _far(d, s).is_empty())):
 				b.tick()
+				for s in b.squads:
+					for m in s.men:
+						if d.push_out(m.pos, 0.0).distance_to(m.pos) > 0.03:
+							inside += 1
 			slow = maxf(slow, b.time)
 			for s in b.squads:
 				for m: Soldier in _far(d, s):
 					bad += 1
 					if bad < 4:
 						print("  %s %s %s высота %.2f клетка %s, шёл в %s, режим %d" % [id, s.cls, m.pos, m.y, d.cell_at(m.pos), s.cell, s.mode])
-		print("%s: застряло %d, самый долгий марш %.0f с" % [id, bad, slow])
-		total += bad
+		print("%s: застряло %d, самый долгий марш %.0f с, внутри камней и стен %d шагов" % [id, bad, slow, inside])
+		total += bad + inside
 	quit(1 if total else 0)
 
 

@@ -26,8 +26,11 @@ var wave := 0
 var wave_timer := 6.0
 var over := 0                  ## 0 идёт, 1 победа, -1 поражение
 var brain: EnemyBrain
+var barriers: Array[Barrier] = []
 var kills := 0
 var last_action := 0.0       ## когда в последний раз кого-то ранили или жгли дом
+var queue_events := false
+var _queue: Array = []
 var _next := 1
 var _grid: Dictionary = {}
 var _all: Array[Soldier] = []
@@ -52,6 +55,21 @@ func _init(d: IslandData, seed_value := 1) -> void:
 					h.doors.append(h.cell + o)
 			houses.append(h)
 			i += 1
+
+
+## Пока шаг считается на другом ядре, события копятся и раздаются потом в главном потоке.
+func _say(kind: String, pos: Vector3, extra: Variant) -> void:
+	if queue_events:
+		_queue.append([kind, pos, extra])
+	else:
+		event.emit(kind, pos, extra)
+
+
+func flush_events() -> void:
+	var q := _queue
+	_queue = []
+	for e: Array in q:
+		event.emit(e[0], e[1], e[2])
 
 
 # ---------- состав ----------
@@ -223,7 +241,23 @@ func find_route(s: Squad, cell: Vector2i, extra: Dictionary = {}) -> Array:
 		if l < best_len:
 			best_len = l
 			best = pts
-	return best
+	return _round(best)
+
+
+## Огибает предметы посреди клеток. Концы лестниц и мостов не трогает.
+func _round(pts: Array) -> Array:
+	if pts.size() < 2:
+		return pts
+	var out: Array = [pts[0]]
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1][0]
+		var b: Vector2 = pts[i][0]
+		if data.level(data.cell_at(a)) == data.level(data.cell_at(b)) and (pts[i - 1][1].x >= 0 or i == 1) and pts[i][1].x >= 0:
+			for p in data.detour(a, b):
+				out.append([p, Vector2i(-1, -1)])
+		if i == pts.size() - 1 or pts[i][1].x < 0 or data._roomy(b):
+			out.append(pts[i])
+	return out
 
 
 func _shorten(pts: Array) -> Array:
@@ -262,7 +296,9 @@ func use_ability(s: Squad, at := Vector2.INF) -> bool:
 			for e in _enemies_near(s.center, 2.4, s.team):
 				var d := (e.pos - s.center)
 				_hurt(e, s.dmg * 1.1, d.normalized() * 5.5, null)
-			event.emit("slam", Vector3(s.center.x, data.height_at(s.center), s.center.y), s)
+			_say("slam", Vector3(s.center.x, data.height_at(s.center), s.center.y), s)
+		"barricade":
+			ok = at != Vector2.INF and s.center.distance_to(at) <= float(UnitTypes.ABILITIES.barricade.reach) + 0.5 and _build(s, data.cell_at(at))
 		"charge":
 			ok = at != Vector2.INF and s.center.distance_to(at) <= float(UnitTypes.ABILITIES.charge.reach) + 0.5 and go(s, data.cell_at(at), {}, true)
 		"volley":
@@ -276,8 +312,39 @@ func use_ability(s: Squad, at := Vector2.INF) -> bool:
 		s.ability_cd = UnitTypes.T[s.cls].cooldown * (0.75 if s.hero.get("trait", "") == "fast" else 1.0)
 		if s.hero.get("relic", "") == "horn":
 			s.ability_cd *= 0.75
-		event.emit("ability", Vector3(s.center.x, data.height_at(s.center), s.center.y), s)
+		_say("ability", Vector3(s.center.x, data.height_at(s.center), s.center.y), s)
 	return ok
+
+
+## Рогатка встаёт поперёк направления от отряда. У отряда их не больше трёх: четвёртая заменяет первую.
+func _build(s: Squad, c: Vector2i) -> bool:
+	if not can_build(c):
+		return false
+	var mine := barriers.filter(func(r: Barrier) -> bool: return r.owner == s)
+	if mine.size() >= 3:
+		barriers.erase(mine[0])
+	var r := Barrier.new()
+	r.cell = c
+	r.pos = data.cell_center(c)
+	r.y = data.height_at(r.pos)
+	var d := r.pos - s.center
+	r.yaw = snappedf(atan2(d.x, d.y), PI / 4)
+	r.max_hp = 70.0 * s.power
+	r.hp = r.max_hp
+	r.owner = s
+	barriers.append(r)
+	return true
+
+
+func can_build(c: Vector2i) -> bool:
+	return data.is_free(c) and occupant(c, 0) == null and not barriers.any(func(r: Barrier) -> bool: return r.cell == c)
+
+
+func _barriers() -> void:
+	for r: Barrier in barriers.duplicate():
+		if r.hp <= 0.0:
+			barriers.erase(r)
+			_say("barrier_lost", Vector3(r.pos.x, r.y, r.pos.y), r)
 
 
 # ---------- шаг ----------
@@ -288,6 +355,7 @@ func tick() -> void:
 		_waves()
 	for sh in ships:
 		_ship(sh)
+	_barriers()
 	_all.clear()
 	for s in squads:
 		var c := Vector2.ZERO
@@ -309,7 +377,7 @@ func tick() -> void:
 	_houses()
 	for m in corpses:
 		m.dead += TICK
-	if not corpses.is_empty() and corpses[0].dead > 4.0:
+	if not corpses.is_empty() and corpses[0].dead > 2.2:
 		corpses.pop_front()
 	squads = squads.filter(func(s: Squad) -> bool: return s.alive())
 	ships = ships.filter(func(s: Ship) -> bool: return s.state != Ship.State.GONE)
@@ -385,6 +453,18 @@ func _squad(s: Squad) -> void:
 			s.reform()
 	if s.team == 0 and s.men.size() < s.full:
 		_refill(s)
+	if s.cls == "engineer":
+		var home := _tended(s)
+		if home:  # чинят дом, у которого стоят
+			home.hp = minf(home.max_hp, home.hp + TICK * 0.35 * s.men.size())
+
+
+func _tended(s: Squad) -> House:
+	if s.mode == Squad.Mode.HOLD and not s.fighting:
+		for h in houses:
+			if not h.burnt and h.heat <= 0.0 and h.hp < h.max_hp and s.cell in h.doors:
+				return h
+	return null
 
 
 ## Пополнение: отряд отдыхает у целого дома, врагов рядом нет.
@@ -400,7 +480,7 @@ func _refill(s: Squad) -> void:
 		m.slot = s.men.size() - 1
 		_place(m, home.pos + (s.anchor - home.pos).normalized() * 0.95)
 		m.home = s.hold_slot(m.slot)
-		event.emit("refill", Vector3(m.pos.x, m.y, m.pos.y), s)
+		_say("refill", Vector3(m.pos.x, m.y, m.pos.y), s)
 
 
 func _nearest_free(p: Vector2, y: float) -> Vector2i:
@@ -482,10 +562,19 @@ func _man(m: Soldier) -> void:
 	if m.aboard:
 		m.amp = 0.0
 		return
+	if m.leap >= 0.0:
+		_fly(m)
+		return
+	m.leap_cool -= TICK
+	if s.leaper and m.leap_cool <= 0.0 and (step_no + m.id) % 6 == 0 and _try_leap(m):
+		return
 	var marching := s.mode == Squad.Mode.MARCH
 	# отставшие догоняют по пути и после того, как отряд уже встал
 	var late := not marching and m.prog < s.total_len() - 0.3 and m.pos.distance_squared_to(s.anchor) > 1.7
 	m.home = s.march_point(m) if marching or late else s.hold_slot(m.slot)
+	# стоящий на месте вдали от врага думает вчетверо реже
+	if m.calm and not marching and s.near.is_empty() and (step_no + m.id) % 4 != 0:
+		return
 	var rage := s.rage_t > 0.0
 	if (step_no + m.id) % 5 == 0 or (m.target and m.target.hp <= 0.0):
 		m.target = _pick(m, marching)
@@ -538,6 +627,22 @@ func _man(m: Soldier) -> void:
 					m.swing = 0.0
 					m.fired = true
 					m.cool = 1.6
+	var wall: Barrier = null
+	if m.team == 1 and t == null and not barriers.is_empty():
+		for r in barriers:
+			if absf(r.y - m.y) < 0.6 and r.closest(m.pos).distance_to(m.pos) < 0.62:
+				wall = r
+	if wall:
+		var d := wall.pos - m.pos
+		look = atan2(d.x, d.y)
+		want = m.pos
+		m.torch = true
+		last_action = time
+		wall.hp -= TICK * (5.0 if s.mass > 5.0 else 0.9)
+		if m.cool <= 0.0 and m.swing < 0.0:
+			m.swing = 0.0
+			m.fired = true
+			m.cool = 1.4
 	if m.swing >= 0.0:
 		m.swing += TICK * (1.6 if rage else 1.0)
 		var hit := 0.55 if s.shot > 0.0 else 0.32
@@ -597,11 +702,70 @@ func _man(m: Soldier) -> void:
 		m.prog = maxf(s.gone - 1.0, 0.0) if marching else 1e6
 		m.best = m.prog
 		_place(m, s.hold_slot(m.slot) if not marching else s.sample(m.prog))
+	m.calm = moved < 0.002 and m.target == null and m.swing < 0.0 and not m.torch and s.goal == null and not late and s.volley == Vector2.INF and m.amp < 0.02
 	m.amp = lerpf(m.amp, clampf(real / 1.2, 0.0, 1.0) if real > 0.18 else 0.0, 0.35)
 	m.walk += moved * (6.5 if s.mounted else 11.0) / UnitTypes.T[s.cls].size
 	if m.target == null and not m.torch and s.volley == Vector2.INF and real > 0.3 and l > 0.15:
 		look = atan2(step.x, step.y)
 	m.yaw = rotate_toward(m.yaw, look, TICK * 9.0)
+
+
+## Прыгун бросается на бойца в 1,3-3,6 шага, в том числе с уступа на уступ.
+func _try_leap(m: Soldier) -> bool:
+	var best: Soldier = null
+	var d := 3.6
+	for e in m.squad.near:
+		for o in e.men:
+			var q := o.pos.distance_to(m.pos)
+			if q < d and q > 1.3 and not o.aboard and absf(o.y - m.y) < 2.6:
+				d = q
+				best = o
+	if best == null:
+		return false
+	var p := best.pos + (m.pos - best.pos).normalized() * 0.3
+	var land := _clear(p, best.y)
+	if not data.is_free(data.cell_at(land)) or absf(data.floor_at(land, best.y) - best.y) > 0.4:
+		return false
+	m.leap = 0.0
+	m.leap_from = Vector3(m.pos.x, m.y, m.pos.y)
+	m.leap_to = Vector3(land.x, data.floor_at(land, best.y), land.y)
+	m.yaw = atan2(land.x - m.pos.x, land.y - m.pos.y)
+	m.swing = -1.0
+	m.target = best
+	return true
+
+
+func _fly(m: Soldier) -> void:
+	m.leap = minf(1.0, m.leap + TICK / 0.65)
+	var p := m.leap_from.lerp(m.leap_to, m.leap)
+	m.pos = Vector2(p.x, p.z)
+	m.y = p.y + sin(m.leap * PI) * 1.25
+	m.swing = m.leap * 0.32  # замах в воздухе, удар при касании
+	m.fired = true
+	m.amp = 0.6
+	if m.leap >= 1.0:
+		m.leap = -1.0
+		m.y = m.leap_to.y
+		m.leap_cool = rng.randf_range(7.0, 10.0)
+		m.push = Vector2.ZERO
+		_say("leap", m.leap_to, m)
+		var hits := 0
+		for e in _enemies_near(m.pos, 0.75, m.team):
+			if hits < 3 and absf(e.y - m.y) < 0.6:
+				hits += 1
+				_strike(m, e, 1.5 if hits == 1 else 0.7, 3.5)
+
+
+## Место без камней, стен, стволов и рогаток.
+func _clear(p: Vector2, y: float) -> Vector2:
+	p = data.push_out(p, RADIUS)
+	for r in barriers:
+		if absf(r.y - y) < 0.6:
+			var c := r.closest(p)
+			var l := c.distance_to(p)
+			if l < Barrier.THICK + RADIUS:
+				p = c + ((p - c) / l if l > 0.001 else Vector2(sin(r.yaw), cos(r.yaw))) * (Barrier.THICK + RADIUS)
+	return p
 
 
 ## Шаг с проверкой обрыва: на крутой перепад не ступить, вдоль стены можно скользить.
@@ -610,17 +774,21 @@ func _move(m: Soldier, d: Vector2) -> void:
 	if l > 0.3:
 		d *= 0.3 / l
 	# упёрлись в ствол или колодец - обходим сбоку, а не толкаемся лбом
-	var ahead := data.push_out(m.pos + d, RADIUS) - m.pos
+	var ahead := _clear(m.pos + d, m.y) - m.pos
 	var turn := 0.0
 	if ahead.dot(d) < d.length_squared() * 0.45:
-		var side := d.cross(ahead)
-		turn = 1.25 * (signf(side) if absf(side) > 0.00002 else (1.0 if m.id % 2 == 0 else -1.0))
+		# сторону обхода держим секунду, иначе боец топчется туда-сюда у широкого предмета
+		if m.bypass_t < time:
+			var side := d.cross(ahead)
+			m.bypass = signf(side) if absf(side) > 0.00002 else (1.0 if m.id % 2 == 0 else -1.0)
+		m.bypass_t = time + 1.0
+		turn = 1.25 * m.bypass
 		d = d.rotated(turn)
 	for t: Vector2 in [d, Vector2(d.x, 0), Vector2(0, d.y)]:
 		var dist := t.length()
 		if dist < 0.0005:
 			continue
-		var p := data.push_out(m.pos + t, RADIUS)
+		var p := _clear(m.pos + t, m.y)
 		var h := data.floor_at(p, m.y)
 		# заглядываем чуть вперёд, чтобы не сползать с обрыва мелкими шажками
 		var look := data.floor_at(m.pos + t / dist * 0.16, m.y)
@@ -710,7 +878,7 @@ func _strike(a: Soldier, t: Soldier, k: float, knock: float) -> void:
 		chance = 0.85
 	if front and rng.randf() < chance:
 		t.push += d * knock * 0.5 / t.squad.mass
-		event.emit("block", Vector3(t.pos.x, t.y + 0.35, t.pos.y), null)
+		_say("block", Vector3(t.pos.x, t.y + 0.35, t.pos.y), null)
 		return
 	_hurt(t, dmg, d * knock * 1.5, a)
 
@@ -728,7 +896,7 @@ func _hurt(t: Soldier, dmg: float, push: Vector2, by: Soldier) -> void:
 	t.push += push / t.squad.mass
 	if by and t.target == null and by.squad.shot <= 0.0 and not t.aboard and absf(by.y - t.y) < 0.75:
 		t.target = by
-	event.emit("hit", Vector3(t.pos.x, t.y + 0.35, t.pos.y), t)
+	_say("hit", Vector3(t.pos.x, t.y + 0.35, t.pos.y), t)
 	if t.hp <= 0.0:
 		t.dead = 0.0
 		t.target = null
@@ -737,9 +905,9 @@ func _hurt(t: Soldier, dmg: float, push: Vector2, by: Soldier) -> void:
 		if t.team == 1:
 			kills += 1
 		corpses.append(t)
-		event.emit("death", Vector3(t.pos.x, t.y, t.pos.y), t)
+		_say("death", Vector3(t.pos.x, t.y, t.pos.y), t)
 		if t.squad.men.is_empty():
-			event.emit("squad_lost", Vector3(t.pos.x, t.y, t.pos.y), t.squad)
+			_say("squad_lost", Vector3(t.pos.x, t.y, t.pos.y), t.squad)
 
 
 # ---------- стрелы ----------
@@ -759,7 +927,7 @@ func _shoot(m: Soldier, to: Vector2, aim: float) -> void:
 	var y1 := maxf(data.height_at(to), 0.0) + 0.2
 	arrows.append({"p": Vector3(m.pos.x, y0, m.pos.y), "q": Vector3(m.pos.x, y0, m.pos.y), "v": Vector3((to.x - m.pos.x) / t, (y1 - y0) / t + G * t * 0.5, (to.y - m.pos.y) / t),
 		"team": m.team, "dmg": s.dmg, "pierce": s.pierce, "from_y": m.y, "hits": 0})
-	event.emit("shot", Vector3(m.pos.x, y0, m.pos.y), s)
+	_say("shot", Vector3(m.pos.x, y0, m.pos.y), s)
 
 
 func _arrows() -> void:
@@ -813,7 +981,7 @@ func _arrow_hit(a: Dictionary, m: Soldier) -> void:
 	if m.squad.wall_t > 0.0:
 		chance = 0.97
 	if front and rng.randf() < chance:
-		event.emit("block", Vector3(m.pos.x, m.y + 0.35, m.pos.y), null)
+		_say("block", Vector3(m.pos.x, m.y + 0.35, m.pos.y), null)
 		return
 	var dmg: float = a.dmg * (1.0 if front else 1.25)
 	if float(a.from_y) > m.y + 0.8:
@@ -835,7 +1003,7 @@ func _waves() -> void:
 		wave_timer = w.get("pause", 38.0)
 		for s: Dictionary in w.ships:
 			send_ship(s)
-		event.emit("wave", Vector3.ZERO, wave)
+		_say("wave", Vector3.ZERO, wave)
 
 
 func send_ship(info: Dictionary) -> Ship:
@@ -859,7 +1027,7 @@ func send_ship(info: Dictionary) -> Ship:
 	for m in sh.queue:
 		m.prev = m.pos
 	ships.append(sh)
-	event.emit("ship", Vector3(sh.land.x, 0, sh.land.y), sh)
+	_say("ship", Vector3(sh.land.x, 0, sh.land.y), sh)
 	return sh
 
 
@@ -883,7 +1051,7 @@ func _ship(sh: Ship) -> void:
 			_deck(sh)
 			if sh.dist <= 0.02:
 				sh.state = Ship.State.UNLOAD
-				event.emit("landed", Vector3(sh.land.x, 0, sh.land.y), sh)
+				_say("landed", Vector3(sh.land.x, 0, sh.land.y), sh)
 		Ship.State.UNLOAD:
 			sh.timer -= TICK
 			if not sh.queue.is_empty():
@@ -920,7 +1088,7 @@ func _houses() -> void:
 			if h.hp <= 0.0:
 				h.burnt = true
 				h.heat = 14.0
-				event.emit("house_lost", Vector3(h.pos.x, h.y, h.pos.y), h)
+				_say("house_lost", Vector3(h.pos.x, h.y, h.pos.y), h)
 
 
 func houses_left() -> int:
@@ -940,7 +1108,7 @@ func _check_end() -> void:
 					_hurt(m, 1e4, Vector2.ZERO, null)
 	if houses_left() == 0 or player_squads().is_empty():
 		over = -1
-		event.emit("over", Vector3.ZERO, -1)
+		_say("over", Vector3.ZERO, -1)
 	elif wave >= waves.size() and not waves.is_empty() and count(1) == 0:
 		over = 1
-		event.emit("over", Vector3.ZERO, 1)
+		_say("over", Vector3.ZERO, 1)

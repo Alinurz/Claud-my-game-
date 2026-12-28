@@ -78,8 +78,8 @@ func menu() -> void:
 
 func _on_menu(what: String) -> void:
 	match what:
-		"new":
-			camp = Campaign.start(randi())
+		"new0", "new1", "new2":
+			camp = Campaign.start(randi(), int(what.right(1)))
 			camp.save()
 			map()
 		"continue":

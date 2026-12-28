@@ -21,7 +21,7 @@ func think(dt: float) -> void:
 			threats.append([sh.cell, sh.queue.size(), sh.dist])
 	for s in b.squads:
 		if s.team == 1 and s.ship == null:
-			threats.append([s.cell if s.goal else b.data.cell_at(s.center), s.men.size() * (6 if s.cls == "e_brute" else 1), 0.0])
+			threats.append([s.cell if s.goal else b.data.cell_at(s.center), s.men.size() * (6 if UnitTypes.T[s.cls].size > 1.2 else 1), 0.0])
 	threats.sort_custom(func(x: Array, y: Array) -> bool: return x[2] < y[2])
 	var free: Array[Squad] = []
 	for s in b.player_squads():
@@ -50,6 +50,8 @@ func think(dt: float) -> void:
 				if not UnitTypes.ABILITIES[best.ability].aim:
 					if best.fighting or best.ability == "rage":
 						b.use_ability(best)
+				elif best.ability == "barricade":
+					b.use_ability(best, b.data.cell_center(_beside(best.cell)))
 				elif best.ability == "volley":
 					b.use_ability(best, best.near[0].center)
 	for s in free:

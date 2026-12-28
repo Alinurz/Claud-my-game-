@@ -24,6 +24,8 @@ func danger_map() -> Dictionary:
 				if d < 2.4:
 					var k := c + Vector2i(x, z)
 					out[k] = float(out.get(k, 0.0)) + w * (2.6 - d) * 1.5
+	for r in b.barriers:
+		out[r.cell] = float(out.get(r.cell, 0.0)) + 7.0
 	return out
 
 

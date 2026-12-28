@@ -12,7 +12,7 @@ import numpy as np
 from scipy import ndimage as ndi
 from skimage import measure
 from PIL import Image
-from common import Mesh, hexc, save, rock
+from common import Mesh, hexc, save, rock, box
 from mathutils.geometry import delaunay_2d_cdt
 from mathutils import Vector
 from shapely.geometry import Polygon, Point
@@ -246,6 +246,10 @@ def edge_between(a, b, La):
     raise ValueError('нет кромки')
 
 
+def mix_c(c, k):
+    return c * (1 - k) + hexc('#fbf3e2') * k
+
+
 links_out = []
 for (c1, r1), (dc, dr), kind in LINKS:
     a, b = np.array(cell_center(c1 - dc, r1 - dr)), np.array(cell_center(c1, r1)); Lu = grid[r1, c1]
@@ -281,6 +285,14 @@ for (c1, r1), (dc, dr), kind in LINKS:
         for i in range(3):
             np.add.at(N, F[:, i], nn)
         N /= np.linalg.norm(N, axis=1, keepdims=True); terrain.add(V, F, np.array(C), jitter=.015, rng=rng, nrm=N)
+        # плоские камни поперёк откоса: сразу видно, что здесь поднимаются
+        for i in range(9):
+            t = (i + .5) / 9; ease = t * .75 + .25 * t * t * (3 - 2 * t); q = low + d * run * t; o = -.62
+            for wd in rng.dirichlet([7, 7, 7]) * 1.24:
+                k = q + side * (o + wd / 2) + d * rng.normal(0, .02); o += wd
+                V, F = box(wd * .93, .16, .27, bevel=.03, wob=.012, rng=rng, R=None); cy, sy = d[1], d[0]
+                V = np.stack([V[:, 0] * cy + V[:, 2] * sy, V[:, 1], -V[:, 0] * sy + V[:, 2] * cy], 1)
+                terrain.add(V + [k[0], y0 + (y1 - y0) * ease - .085 + rng.uniform(0, .02), k[1]], F, mix_c(ROCK_T, .35), jitter=.04, rng=rng)
         for s in (-1, 1):
             for t in (.2, .55, .85):
                 q = low + d * run * t + side * s * (1.45 + .2 * t); R = rng.uniform(.16, .3)
@@ -289,7 +301,7 @@ for (c1, r1), (dc, dr), kind in LINKS:
         put(kind, e[0], e[1], yaw, 1., y1 - {'stairs': 1.8, 'stairs_tall': 2.0}[kind])
     # высота на проходе
     rel = np.stack([GX - low[0], GZ - low[1]], -1); al = rel @ d; ac = np.abs(rel @ np.array([d[1], -d[0]]))
-    on = (al > -.05) & (al < run + .8) & (ac < (1.0 if kind == 'ramp' else .6))
+    on = (al > -.05) & (al < run + .8) & (ac < (1.0 if kind == 'ramp' else .72))
     slope = y0 + (y1 - y0) * np.clip(al / run, 0, 1)
     heights = np.where(on, np.where(al < run - .15, slope, np.maximum(heights, slope)), heights)
 
@@ -410,7 +422,7 @@ placed = []
 
 def scatter(names, n, test, sep, smin, smax, pad=.3, pathpad=.55, lipd=.45, sh=0., blk=0.):
     k = tries = 0
-    while k < n and tries < n * 60:
+    while k < n and tries < n * 400:
         tries += 1
         x, z = rng.uniform(OX, -OX), rng.uniform(OZ, -OZ)
         if not free(x, z, pad, pathpad, lipd):
@@ -443,18 +455,37 @@ def corner(x, z, d=.86):
     c, r = cell_of(x, z); a, b = P(c + .5, r + .5); return math.hypot(x - a, z - b) > d
 
 
+def off_links(x, z, d=1.5):
+    """Подъёмы видно целиком: рядом нет деревьев и валунов."""
+    for l in links_out:
+        a, b = np.array(l['bottom'][:2]), np.array(l['top'][:2]); v = b - a; q = np.array([x, z]); t = np.clip((q - a) @ v / (v @ v), -.25, 1.25)
+        if np.linalg.norm(q - a - v * t) < d:
+            return False
+    return True
+
+
+def tight(x, z, d=.2):
+    """Валуны только в самых углах клеток: между ними проходит строй."""
+    u, v = ((x - OX) / CELL + .5) % 1 - .5, ((z - OZ) / CELL + .5) % 1 - .5; return max(abs(u), abs(v)) * CELL < d and off_links(x, z)
+
+
+def deep(x, z):
+    """Камни в лесной клетке не вылезают на соседние."""
+    c, r = cell_of(x, z); a, b = P(c, r); return (c, r) in FOREST and max(abs(x - a), abs(z - b)) < .3
+
+
 def infor(x, z):
     return cell_of(x, z) in FOREST
 
 
 K = float((grid > 0).sum()) / 280                    # густота зависит от площади острова
 scatter(BIO['forest'], len(FOREST) * 5, lambda x, z, L: infor(x, z), .52, .8, 1.15, .35, .6, .45, .75, .16)
-scatter(['rock_a', 'rock_c', 'rock_b'], len(FOREST) // 2, lambda x, z, L: infor(x, z), .5, .7, 1.05, .25, .75, .15, .5)
-scatter(BIO['trees'], int(52 * K), lambda x, z, L: not infor(x, z) and not issand(x, z) and corner(x, z, 1.0) and math.hypot(x - VIL[0], z - VIL[1]) > 2.4, .9, .75, 1.1, .4, .6, .5, .8, .25)
-scatter(BIO['bush'], int(70 * K), lambda x, z, L: not issand(x, z) and corner(x, z, .8), .4, .7, 1.25, .1, .5, .3, .42)
-scatter(['rock_a', 'rock_b', 'rock_b'], int(34 * K), lambda x, z, L: corner(x, z, 1.0), .5, .45, .95, .25, .75, .15, .5)
+scatter(['rock_a', 'rock_c', 'rock_b'], len(FOREST) // 2, lambda x, z, L: deep(x, z), .5, .6, .85, .25, .75, .15, .5)
+scatter(BIO['trees'], int(52 * K), lambda x, z, L: not infor(x, z) and not issand(x, z) and tight(x, z, .42) and math.hypot(x - VIL[0], z - VIL[1]) > 2.4, .9, .75, 1.1, .4, .6, .5, .8, .25)
+scatter(BIO['bush'], int(70 * K), lambda x, z, L: not issand(x, z) and corner(x, z, .8) and off_links(x, z, 1.2), .4, .7, 1.25, .1, .5, .3, .42)
+scatter(['rock_a', 'rock_b', 'rock_b'], int(34 * K), lambda x, z, L: tight(x, z), .5, .45, .72, .25, .75, .15, .5)
 scatter(['pebbles'], int(60 * K), lambda x, z, L: issand(x, z), .5, .6, 1.3, .1, .3, .3)
-scatter(['log'], 4, lambda x, z, L: issand(x, z) and corner(x, z), .8, .9, 1.2, .3, .5, .6, .4)
+scatter(['log'], 4, lambda x, z, L: issand(x, z) and tight(x, z, .3), .8, .9, 1.2, .3, .5, .6, .4)
 tn = lambda x, z: tone[int(w2p(0, z)[1]), int(w2p(x, 0)[0])]
 scatter([BIO['tuft']], int((1100 if CFG['biome'] == 'snow' else 2300) * K), lambda x, z, L: not issand(x, z) and tn(x, z) > -.9, 0, .7, 1.25, -.05, .36, .1)
 scatter([BIO['tall']], int(380 * K), lambda x, z, L: not issand(x, z) and fz(x, z) > .1, 0, .7, 1.2, .05, .5, .15)

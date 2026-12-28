@@ -28,6 +28,8 @@ func _initialize() -> void:
 		_duels(d)
 	if only.is_empty() or "ship" in only:
 		_ship(d)
+	if only.is_empty() or "new" in only:
+		_new(d)
 	print("Провалено: %d" % failed)
 	quit(1 if failed else 0)
 
@@ -98,3 +100,68 @@ func _ship(d: IslandData) -> void:
 		if m.y < -0.05:
 			wet += 1
 	check(wet == 0, "никто не ходит по воде")
+
+
+## Прыгуны, рогатки, починка дома, великаны.
+func _new(d: IslandData) -> void:
+	print("Новые бойцы")
+	var b := Battle.new(d, 3)
+	b.over = 1
+	b.add_squad(1, "e_leaper", 5, Vector2i(9, 12))
+	b.add_squad(0, "sword", 14, Vector2i(11, 12))
+	var seen := {"leaps": 0, "high": 0.0, "low": 9.0}
+	b.event.connect(func(k: String, _p: Vector3, _e: Variant) -> void:
+		if k == "leap":
+			seen.leaps += 1)
+	for i in 400:
+		b.tick()
+		for s in b.squads:
+			for m in s.men:
+				if m.leap >= 0.0:
+					seen.high = maxf(seen.high, m.y - d.height_at(m.pos))
+				else:
+					seen.low = minf(seen.low, m.y - d.floor_at(m.pos, m.y) + 0.0)
+	check(seen.leaps > 0 and seen.high > 0.8, "прыгуны прыгали %d раз, на высоту %.1f" % [seen.leaps, seen.high])
+	check(absf(seen.low) < 0.1, "после прыжка стоят на земле")
+
+	b = Battle.new(d, 3)
+	b.over = 1
+	var eng := b.add_squad(0, "engineer", 12, Vector2i(9, 12))
+	check(b.use_ability(eng, d.cell_center(Vector2i(10, 12))) and b.barriers.size() == 1, "рогатка поставлена")
+	check(not b.can_build(Vector2i(10, 12)) and not b.can_build(eng.cell), "на занятую клетку не поставить")
+	var r := b.barriers[0]
+	b.go(eng, Vector2i(9, 9))
+	var raid := b.add_squad(1, "e_grunt", 10, Vector2i(12, 12))
+	raid.think = 1e9  # цель не меняет
+	b.go(raid, Vector2i(9, 12))
+	var through := 0
+	var held := 0.0
+	while b.time < 60.0 and not b.barriers.is_empty():
+		b.tick()
+		held = b.time
+		for m in raid.men:
+			if r.hp > 0.0 and r.closest(m.pos).distance_to(m.pos) < Barrier.THICK:
+				through += 1
+	check(through == 0, "сквозь рогатку никто не прошёл")
+	check(held > 5.0 and held < 45.0, "рогатка задержала отряд на %.0f с" % held)
+
+	b = Battle.new(d, 3)
+	b.over = 1
+	var h := b.houses[0]
+	h.hp = 60.0
+	b.add_squad(0, "engineer", 12, h.doors[0])
+	run(b, 20.0)
+	check(h.hp > 100.0, "инженеры чинят дом: %.0f из %.0f" % [h.hp, h.max_hp])
+	for pair: Array in [["e_giant", 1, "sword", 14], ["e_giant", 1, "spear", 14], ["e_jarl", 1, "sword", 14], ["e_leaper", 6, "sword", 14], ["e_leaper", 6, "spear", 14], ["e_hurler", 2, "sword", 14]]:
+		var wins := 0
+		var left := 0
+		for k in 8:
+			b = Battle.new(d, k)
+			b.over = 1
+			var foe := b.add_squad(1, pair[0], pair[1], Vector2i(9, 12))
+			var us := b.add_squad(0, pair[2], pair[3], Vector2i(10, 12))
+			run(b, 90.0, func() -> bool: return not foe.alive() or not us.alive())
+			if us.alive():
+				wins += 1
+				left += us.men.size()
+		print("  %s x%d против %s x%d: побед %d из 8, в среднем уцелело %.1f" % [pair[0], pair[1], pair[2], pair[3], wins, left / 8.0])

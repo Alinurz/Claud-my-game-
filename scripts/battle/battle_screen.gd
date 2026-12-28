@@ -19,7 +19,7 @@ var endless := false
 var tutorial := false
 var difficulty := 1.0
 var _speed := 1.0
-var _acc := 0.0
+var clock := BattleClock.new()
 var _done := false
 var _endless_rng := RandomNumberGenerator.new()
 
@@ -39,6 +39,10 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 		Roster.apply(s, s.hero)
 	add_child(view)
 	view.setup(battle, w.island, w.weather)
+	add_child(clock)
+	clock.setup(battle, view)
+	clock.on_tick = _endless_more
+	add_child(AutoQuality.new())
 	add_child(hud)
 	hud.endless = endless
 	hud.setup(battle, camera)
@@ -69,14 +73,7 @@ func _process(dt: float) -> void:
 	_speed = lerpf(_speed, want, 1.0 - exp(-dt * 12.0))
 	if want == 0.0 and _speed < 0.01:
 		_speed = 0.0
-	_acc += minf(dt, 0.1) * _speed
-	var n := 0
-	while _acc >= Battle.TICK and n < 4:
-		battle.tick()
-		_acc -= Battle.TICK
-		n += 1
-		_endless_more()
-	view.sync(clampf(_acc / Battle.TICK, 0.0, 1.0))
+	clock.frame(minf(dt, 0.1) * _speed)
 	hud.refresh(selected)
 	hud.show_ability(selected, aiming)
 
@@ -84,7 +81,7 @@ func _process(dt: float) -> void:
 ## В осаде волны не кончаются: следующая готовится заранее.
 func _endless_more() -> void:
 	if endless and battle.wave >= battle.waves.size() - 1:
-		battle.waves.append(WaveMaker.one(difficulty + battle.waves.size() * 0.55, battle.waves.size() % 4, _endless_rng))
+		battle.waves.append(WaveMaker.one(difficulty + battle.waves.size() * 0.55, battle.waves.size() % 4, _endless_rng, battle.waves.size() % 5 == 4))
 
 
 func select(s: Squad) -> void:

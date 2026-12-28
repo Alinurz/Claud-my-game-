@@ -494,19 +494,32 @@ def bridge(seed, L=5.0):
     return m
 
 
-def stairs(seed, rise=1.8, run=2.3, w=1.15):
+def stairs(seed, rise=1.8, run=2.3, w=1.5):
     """Каменная лестница: верх у z=0 (y=rise), спуск в сторону +Z."""
     r = np.random.default_rng(seed); m = Mesh(); n = max(6, round(rise / .17))
     for i in range(n):
         h = rise * (1 - i / n); z = run * (i + .5) / n
         x = -w / 2
         for q in r.dirichlet([9, 9]) * w:
-            V, F = box(q * .985, h + .5, run / n * 1.12, (x + q / 2, -.5, z + r.normal(0, .012)), .025); m.add(V, F, '#b1a7a6', jitter=.045, rng=r, top='#d3ccc1'); x += q
+            V, F = box(q * .985, h + .5, run / n * 1.12, (x + q / 2, -.5, z + r.normal(0, .012)), .025); m.add(V, F, '#b1a7a6', jitter=.045, rng=r, top='#e6dfd0'); x += q
     for s in (-1, 1):
         for i in range(5):
             t = (i + .5) / 5; R = r.uniform(.24, .33)
-            V, F = rock(R, r, (1, 1.15, 1.1), pos=(s * (w / 2 + .1), rise * (1 - t) - .02, run * t)); m.add(V, F, STONE, jitter=.05, rng=r, top='#a5b577' if i % 2 else STONE_T)
-            V, F = rock(R * 1.4, r, (1, 1.5, 1.1), pos=(s * (w / 2 + .08), rise * (1 - t) * .4 - .2, run * t)); m.add(V, F, STONE_D, jitter=.05, rng=r)
+            V, F = rock(R, r, (1, 1.15, 1.1), pos=(s * (w / 2 + .22), rise * (1 - t) - .02, run * t)); m.add(V, F, STONE, jitter=.05, rng=r, top='#a5b577' if i % 2 else STONE_T)
+            V, F = rock(R * 1.3, r, (1, 1.5, 1.1), pos=(s * (w / 2 + .3), rise * (1 - t) * .4 - .2, run * t)); m.add(V, F, STONE_D, jitter=.05, rng=r)
+    return m
+
+
+def barricade(seed):
+    """Рогатка инженеров: брёвна с кольями вдоль X, длина около 1,7."""
+    r = np.random.default_rng(seed); m = Mesh()
+    V, F = beam((-.85, .24, 0), (.85, .27, 0), .1); m.add(V, F, WOOD_D, jitter=.05, rng=r)
+    for i in range(9):
+        x = -.76 + i * .19; q = 1 if i % 2 else -1; a = np.array([x, .02, -.24 * q]); b = np.array([x + r.normal(0, .03), .5 + r.uniform(-.04, .06), .27 * q])
+        V, F = beam(a, b, .055); m.add(V, F, WOOD, jitter=.05, rng=r); d = (b - a) / np.linalg.norm(b - a)
+        V, F = beam(b, b + d * .12, .05, .006); m.add(V, F, '#efe0bd')
+    for x in (-.4, .42):
+        V, F = beam((x - .05, .25, 0), (x + .05, .27, 0), .14); m.add(V, F, '#d8c49a')
     return m
 
 
@@ -579,7 +592,7 @@ MODELS = {
     'fence': lambda: fence(75), 'hay': lambda: hay(76), 'cart': lambda: cart(77), 'barrels': lambda: barrels(78),
     'stall': lambda: stall(79), 'stall_b': lambda: stall(80, '#7f9fae'), 'banner': lambda: banner(81), 'pennant': lambda: banner(82, 5.75, '#cf6f5e', 1.15, .55, False),
     'boat': lambda: boat(83), 'rowboat': lambda: boat(84, 1.2, .48, False, '#8fa3a0'), 'dock': lambda: dock(85), 'bridge': lambda: bridge(86),
-    'stairs': lambda: stairs(87, 1.8, 2.5), 'stairs_tall': lambda: stairs(88, 2.0, 2.6), 'crops': lambda: crops(89), 'sheep': lambda: sheep(90), 'gull': lambda: gull(91), 'log': lambda: log(92),
+    'stairs': lambda: stairs(87, 1.8, 2.5), 'stairs_tall': lambda: stairs(88, 2.0, 2.6), 'crops': lambda: crops(89), 'barricade': lambda: barricade(95), 'sheep': lambda: sheep(90), 'gull': lambda: gull(91), 'log': lambda: log(92),
 }
 NOGROUND = {'gull', 'bridge', 'dock', 'boat', 'rowboat', 'stack_a', 'stack_b', 'stack_c', 'pennant'}
 NOAO = {'grass_dry', 'tall_dry', 'grass_snow', 'grass_heath', 'grass', 'grass_tall', 'flowers', 'reeds', 'gull', 'pennant'}

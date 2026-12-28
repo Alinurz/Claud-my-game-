@@ -71,6 +71,14 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 				pl.call([Vector2(4 * s, -11), Vector2(13 * s, -9), Vector2(11 * s, 1), Vector2(6 * s, -4)])
 		"cavalry":
 			pl.call([Vector2(-8, 12), Vector2(-7, -1), Vector2(-1, -9), Vector2(1, -13), Vector2(4, -8), Vector2(11, 0), Vector2(9, 4), Vector2(2, 1), Vector2(4, 12)])
+		"engineer":
+			ln.call(Vector2(-9, 11), Vector2(5, -5), 1.3)
+			pl.call([Vector2(-2, -9), Vector2(3, -14), Vector2(14, -3), Vector2(9, 2)])
+		"barricade":
+			ln.call(Vector2(-13, 3), Vector2(13, 3), 1.2)
+			for i in 3:
+				ln.call(Vector2(-11 + i * 8, 10), Vector2(-4 + i * 8, -9))
+				ln.call(Vector2(-4 + i * 8, 10), Vector2(-11 + i * 8, -9))
 		"wall":
 			pl.call([Vector2(0, -12), Vector2(10, -8), Vector2(9, 3), Vector2(0, 12), Vector2(-9, 3), Vector2(-10, -8)])
 			ci.draw_line(c + Vector2(0, -9) * u, c + Vector2(0, 8) * u, PAPER, 1.8 * u, true)

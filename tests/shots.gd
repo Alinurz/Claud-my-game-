@@ -96,7 +96,7 @@ func _battle_at(id: String, sky: String, diff: float, sec: float, size: float) -
 	var b := BattleScreen.new()
 	main._set_screen(b)
 	var team: Array = []
-	for cls: String in ["sword", "archer", "spear", "heavy", "berserk", "cavalry"]:
+	for cls: String in ["sword", "archer", "spear", "heavy", "engineer", "cavalry"]:
 		team.append({"cls": cls, "level": 1, "title": UnitTypes.T[cls].title})
 	b.setup(main.world, team, WaveMaker.make(diff, 4), 5)
 	var bot := BattleBot.new(b.battle)
@@ -199,6 +199,8 @@ func _flow() -> void:
 	main.menu()
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
 	await _press("Новый поход")
+	await _frames(3)
+	await _press("Обычный")
 	await _until(func() -> bool: return main.screen is CampaignScreen and main.fade.color.a < 0.05, "карта")
 	await _press("В бой")
 	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "бой")
@@ -253,7 +255,8 @@ func _flow() -> void:
 func _melee() -> void:
 	var b := await _battle_at("island_01", "clear", 6.0, 20, 9.0)
 	var e := b.battle.add_squad(1, "e_grunt", 12, Vector2i(9, 11))
-	var brute := b.battle.add_squad(1, "e_brute", 2, Vector2i(10, 11))
+	var brute := b.battle.add_squad(1, "e_giant", 1, Vector2i(10, 11))
+	b.battle.add_squad(1, "e_leaper", 5, Vector2i(11, 10))
 	var s := b.battle.add_squad(0, "sword", 14, Vector2i(9, 12))
 	b.battle.add_squad(0, "archer", 12, Vector2i(11, 12))
 	var h := b.battle.houses[0]

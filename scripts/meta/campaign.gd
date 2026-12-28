@@ -4,10 +4,13 @@ extends RefCounted
 
 const PATH := "user://campaign.json"
 const COLUMNS := 10
+## Сложность похода: название, множитель силы волн, пояснение.
+const HARD := [["Спокойный", 0.7, "Можно ошибаться"], ["Обычный", 1.0, "Потери неизбежны"], ["Суровый", 1.3, "Каждый приказ важен"]]
 const REGION := ["meadow", "meadow", "autumn", "autumn", "heath", "heath", "snow", "snow", "snow", "heath"]
 const WEATHER := {"meadow": ["clear", "clear", "sunset"], "autumn": ["sunset", "clear", "rain"], "heath": ["fog", "sunset", "rain"], "snow": ["clear", "fog", "clear"]}
 
 var seed_value := 0
+var hard := 1
 var nodes: Array = []        ## {id, col, y, island, diff, reward, prize, weather, next: [id], state: open|won|lost|closed|ahead}
 var heroes: Array = []
 var fallen: Array = []
@@ -26,8 +29,9 @@ static func biome_islands() -> Dictionary:
 	return out
 
 
-static func start(s: int) -> Campaign:
+static func start(s: int, level := 1) -> Campaign:
 	var c := Campaign.new()
+	c.hard = level
 	c.seed_value = s
 	var r := RandomNumberGenerator.new()
 	r.seed = s
@@ -64,7 +68,7 @@ func _make_map(r: RandomNumberGenerator) -> void:
 			var island: String = "island_01" if c == 0 else pool[b].pop_back()
 			# награды чередуются, чтобы в каждом столбце был выбор
 			var reward: String = ["coins", "recruit", "relic"][(i + c) % 3] if c > 0 else "recruit"
-			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": 1.5 + c * 0.98 + (0.5 if reward != "coins" else 0.0),
+			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": (1.6 + c * 1.0 + (0.5 if reward != "coins" else 0.0)) * HARD[hard][1],
 				"reward": reward, "prize": _prize(reward, c, r), "weather": WEATHER[b][r.randi() % 3], "next": [], "state": "open" if c == 0 else "ahead"}
 			nodes.append(node)
 			here.append(node)
@@ -86,7 +90,7 @@ func _make_map(r: RandomNumberGenerator) -> void:
 func _prize(reward: String, c: int, r: RandomNumberGenerator) -> String:
 	match reward:
 		"recruit":
-			var pool: Array = ["sword", "spear", "archer"] if c < 1 else (["heavy", "spear", "archer", "berserk"] if c < 4 else ["heavy", "crossbow", "berserk", "cavalry"])
+			var pool: Array = ["sword", "spear", "archer"] if c < 1 else (["heavy", "engineer", "archer", "berserk"] if c < 4 else ["heavy", "crossbow", "berserk", "cavalry", "engineer"])
 			return pool[r.randi() % pool.size()]
 		"relic":
 			return Roster.RELICS.keys()[r.randi() % Roster.RELICS.size()]
@@ -172,7 +176,7 @@ func give_relic(h: Dictionary, relic: String) -> void:
 # ---------- сохранение ----------
 func save() -> void:
 	var f := FileAccess.open(PATH + ".tmp", FileAccess.WRITE)
-	f.store_string(JSON.stringify({"v": 1, "seed": seed_value, "nodes": nodes, "heroes": heroes, "fallen": fallen, "relics": relics, "coins": coins, "col": col, "next_id": next_id, "finished": finished, "battles": battles}))
+	f.store_string(JSON.stringify({"v": 1, "seed": seed_value, "hard": hard, "nodes": nodes, "heroes": heroes, "fallen": fallen, "relics": relics, "coins": coins, "col": col, "next_id": next_id, "finished": finished, "battles": battles}))
 	f.close()
 	# сначала пишем рядом, потом подменяем: обрыв питания не испортит поход
 	DirAccess.rename_absolute(PATH + ".tmp", PATH)
@@ -186,6 +190,7 @@ static func load_saved() -> Campaign:
 		return null
 	var c := Campaign.new()
 	c.seed_value = int(j.seed)
+	c.hard = int(j.get("hard", 1))
 	c.nodes = j.nodes
 	for n: Dictionary in c.nodes:
 		n.id = int(n.id)

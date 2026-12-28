@@ -9,13 +9,13 @@ scripts/world.gd        остров с погодой, камерой и чай
 scripts/island/         IslandData - карта, проходы, поиск пути; IslandView - отрисовка
 scripts/battle/         Battle - правила боя; Squad, Soldier, Ship, House - состояние;
                         EnemyBrain, WaveMaker - враг; UnitTypes - таблица баланса;
-                        BattleView - картинка; BattleHud, BattleScreen - управление; BattleBot - игрок для тестов
+                        Barrier - рогатка; BattleView - картинка; BattleClock - ход боя на втором ядре; BattleHud, BattleScreen - управление; BattleBot - игрок для тестов
 scripts/meta/           Campaign - поход и сохранение; Roster - командиры и снаряжение
 scripts/camera/         OrbitCamera - жесты и камера
 scripts/ui/             Ui - общие детали, Glyph - значки, экраны меню, похода, итогов, прогулки
 scripts/sfx.gd          звуки боя
 scripts/weather.gd      свет, дымка, дождь; таблица PRESETS
-scripts/perf/           замер на телефоне
+scripts/perf/           замер на телефоне, автоподбор разрешения
 shaders/                материалы; soldier.gdshader - вся анимация воинов
 tools/art/              конвейер: island.py (рельеф), islandgen.py (генератор), soldiers.py, props.py, sounds.py
 tests/                  автотесты, боты, снимки
@@ -35,6 +35,8 @@ tests/                  автотесты, боты, снимки
 ## Бой
 - Шаг расчёта 0,05 с, картинка плавно дорисовывает промежутки. Замедление и пауза меняют только число шагов.
 - Отряд идёт по одному пути, бойцы следуют по нему со своим сдвигом и не срезают через обрыв.
+- `BattleClock` запускает шаг боя между `frame_pre_draw` и `frame_post_draw`, когда игровой код спит. Поэтому `Battle.tick()` и `BattleView.fill()` не должны трогать узлы сцены, а события из них идут через `_say()` и раздаются в главном потоке.
+- Маршрут огибает предметы: `IslandData.detour()`.
 - `Battle` ничего не рисует и сообщает о событиях сигналом `event`; благодаря этому тесты и боты играют без окна.
 - Каждый класс воинов - один MultiMesh. Фаза шага, удар и гибель передаются числами на бойца, позу считает шейдер.
 - Сохранение: `user://campaign.json`, пишется через временный файл.

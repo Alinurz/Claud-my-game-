@@ -1,10 +1,10 @@
 extends SceneTree
 ## Бот проходит целый поход: сложность, экономика, потери.
-## godot --headless --path . --script tests/campaign_sim.gd -- ЗЕРНО
+## godot --headless --path . --script tests/campaign_sim.gd -- ЗЕРНО [СЛОЖНОСТЬ 0-2]
 
 
 func _initialize() -> void:
-	var c := Campaign.start(int(OS.get_cmdline_user_args()[0]))
+	var c := Campaign.start(int(OS.get_cmdline_user_args()[0]), int(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size() > 1 else 1)
 	var out: PackedStringArray = []
 	while c.finished == 0:
 		var open := c.open_nodes()

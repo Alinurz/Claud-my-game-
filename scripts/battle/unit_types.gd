@@ -18,17 +18,24 @@ const T := {
 		ability = "rage", cooldown = 24.0, note = "Рвут строй. Гибнут под стрелами."},
 	"cavalry": {title = "Всадники", hp = 17.0, speed = 2.9, dmg = 4.6, reach = 0.8, cd = 1.3, block = 0.15, block_arrow = 0.3, mass = 3.0, range = 0.0, style = 1, size = 1.0, mounted = true,
 		ability = "charge", cooldown = 20.0, note = "Быстрый резерв. Боятся копий."},
+	"engineer": {title = "Инженеры", hp = 9.0, speed = 1.55, dmg = 2.4, reach = 0.46, cd = 1.2, block = 0.1, block_arrow = 0.15, mass = 1.0, range = 0.0, style = 0, size = 1.0,
+		ability = "barricade", cooldown = 16.0, note = "Ставят рогатки и чинят дома. В бою слабы."},
 	"e_grunt": {title = "Налётчики", hp = 8.0, speed = 1.35, dmg = 2.5, reach = 0.48, cd = 1.25, block = 0.18, block_arrow = 0.4, mass = 1.0, range = 0.0, style = 0, size = 1.0, cost = 1.0},
 	"e_shield": {title = "Щитоносцы", hp = 12.0, speed = 1.15, dmg = 2.4, reach = 0.46, cd = 1.35, block = 0.45, block_arrow = 0.88, mass = 1.6, range = 0.0, style = 0, size = 1.03, cost = 1.6},
 	"e_bow": {title = "Стрелки", hp = 6.0, speed = 1.4, dmg = 2.5, reach = 0.4, cd = 2.9, block = 0.0, block_arrow = 0.0, mass = 0.8, range = 6.3, style = 2, size = 1.0, cost = 1.5},
 	"e_runner": {title = "Головорезы", hp = 6.0, speed = 2.25, dmg = 2.3, reach = 0.44, cd = 0.75, block = 0.0, block_arrow = 0.0, mass = 0.8, range = 0.0, style = 5, size = 0.96, cost = 1.3},
 	"e_brute": {title = "Громила", hp = 64.0, speed = 0.95, dmg = 9.0, reach = 0.95, cd = 2.2, block = 0.0, block_arrow = 0.35, mass = 7.0, range = 0.0, style = 3, size = 1.45, sweep = 3, cost = 9.0},
+	"e_jarl": {title = "Ярл", hp = 130.0, speed = 1.15, dmg = 11.0, reach = 0.85, cd = 1.3, block = 0.3, block_arrow = 0.6, mass = 5.5, range = 0.0, style = 3, size = 1.36, sweep = 3, cost = 12.0},
+	"e_giant": {title = "Белый исполин", hp = 150.0, speed = 0.72, dmg = 11.0, reach = 0.95, cd = 2.6, block = 0.45, block_arrow = 0.8, mass = 9.0, range = 0.0, style = 0, size = 1.62, sweep = 4, cost = 16.0},
+	"e_leaper": {title = "Прыгуны", hp = 15.0, speed = 1.6, dmg = 5.0, reach = 0.5, cd = 0.8, block = 0.05, block_arrow = 0.1, mass = 1.3, range = 0.0, style = 5, size = 1.1, leap = true, cost = 2.4},
+	"e_hurler": {title = "Великан-лучник", hp = 32.0, speed = 1.05, dmg = 7.5, reach = 0.5, cd = 3.6, block = 0.0, block_arrow = 0.1, mass = 3.0, range = 8.5, style = 2, size = 1.32, pierce = true, cost = 6.0},
 }
 const ABILITIES := {
 	"wall": {title = "Стена щитов", aim = false}, "charge": {title = "Натиск", aim = true, reach = 7.0},
 	"volley": {title = "Залп", aim = true, reach = 9.5}, "slam": {title = "Удар оземь", aim = false}, "rage": {title = "Ярость", aim = false},
+	"barricade": {title = "Рогатка", aim = true, reach = 4.2},
 }
-const PLAYER := ["sword", "spear", "archer", "heavy", "crossbow", "berserk", "cavalry"]
+const PLAYER := ["sword", "spear", "archer", "heavy", "crossbow", "berserk", "cavalry", "engineer"]
 ## Числа бойцов по уровням отряда.
 const SIZES := [12, 14, 16, 20]
 const LEVEL_POWER := [1.0, 1.1, 1.22, 1.36]
