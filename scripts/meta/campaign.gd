@@ -7,7 +7,7 @@ const COLUMNS := 10
 ## Сложность похода: название, множитель силы волн, пояснение.
 const HARD := [["Спокойный", 0.7, "Можно ошибаться"], ["Обычный", 1.0, "Потери неизбежны"], ["Суровый", 1.3, "Каждый приказ важен"]]
 const REGION := ["meadow", "meadow", "autumn", "autumn", "heath", "heath", "snow", "snow", "snow", "heath"]
-const WEATHER := {"meadow": ["clear", "clear", "sunset"], "autumn": ["sunset", "clear", "rain"], "heath": ["fog", "sunset", "rain"], "snow": ["clear", "fog", "clear"]}
+const WEATHER := {"meadow": ["clear", "clear", "sunset", "rain"], "autumn": ["sunset", "clear", "rain", "night"], "heath": ["fog", "sunset", "rain", "night"], "snow": ["clear", "fog", "clear", "night"]}
 
 var seed_value := 0
 var hard := 1
@@ -20,6 +20,12 @@ var col := -1
 var next_id := 0
 var finished := 0            ## 1 - поход завершён победой, -1 - поражением
 var battles := 0
+var built: Dictionary = {}   ## постройки поселения: ключ -> ступень
+var shop: Array = []         ## артефакты в лавке
+## На каждом третьем столбце один из островов держит вожак.
+## Столбцы карты, где один из островов создаётся прямо на телефоне.
+const FOGGY := [2, 4, 5, 7, 8]
+const BOSSES := {3: "b_sigga", 6: "b_iron", 9: "b_frost"}
 
 
 static func biome_islands() -> Dictionary:
@@ -66,10 +72,19 @@ func _make_map(r: RandomNumberGenerator) -> void:
 			if pool[b].is_empty():
 				b = "meadow" if not pool["meadow"].is_empty() else "autumn"
 			var island: String = "island_01" if c == 0 else pool[b].pop_back()
+			if c in FOGGY and i == 0:  # этих островов нет в наборе: каждый поход они другие
+				island = "new_%d" % (r.randi_range(1, 200000) * 4 + IslandPlan.BIOMES.find(b))
 			# награды чередуются, чтобы в каждом столбце был выбор
 			var reward: String = ["coins", "recruit", "relic"][(i + c) % 3] if c > 0 else "recruit"
-			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": (1.6 + c * 1.0 + (0.5 if reward != "coins" else 0.0)) * HARD[hard][1],
-				"reward": reward, "prize": _prize(reward, c, r), "weather": WEATHER[b][r.randi() % 3], "next": [], "state": "open" if c == 0 else "ahead"}
+			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": (1.5 + c * 0.8 + (0.5 if reward != "coins" else 0.0)) * HARD[hard][1],
+				"reward": reward, "prize": _prize(reward, c, r), "weather": WEATHER[b][r.randi() % 4], "next": [], "state": "open" if c == 0 else "ahead"}
+			if BOSSES.has(c) and i == n - 1:
+				node.boss = BOSSES[c]
+				node.diff -= 0.9
+				node.reward = "relic"
+				node.prize = _prize("relic", c, r)
+				if c == COLUMNS - 1:
+					node.weather = "night"
 			nodes.append(node)
 			here.append(node)
 		for i in before.size():
@@ -115,11 +130,15 @@ func team(ids: Array) -> Array:
 
 ## Итог боя. Возвращает описание добычи для экрана результатов.
 func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
-	var out := {"coins": 0, "fallen": [], "recruit": null, "relic": ""}
+	var out := {"coins": 0, "fallen": [], "recruit": null, "relic": "", "saved": []}
 	battles += 1
 	for h: Dictionary in heroes.duplicate():
 		if h.id in sent and not h.id in result.alive:
 			heroes.erase(h)
+			if randf() < 0.25 * level_of("healer"):
+				heroes.append(h)
+				out.saved.append(h.name)
+				continue
 			fallen.append(h.name)
 			out.fallen.append(h.name)
 			if h.relic != "":
@@ -127,7 +146,7 @@ func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
 	col = node.col
 	node.state = "won" if result.result > 0 else "lost"
 	if result.result > 0:
-		out.coins = int(result.houses) * 2 + int(node.diff)
+		out.coins = int(result.houses) * 2 + int(node.diff) + 3 * level_of("hall")
 		match node.reward:
 			"coins":
 				out.coins += int(node.prize)
@@ -135,10 +154,15 @@ func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
 				var r := RandomNumberGenerator.new()
 				r.seed = seed_value + node.id * 77
 				out.recruit = recruit(node.prize, r)
+				for i in level_of("barracks"):
+					out.recruit[["level", "weapon", "armor"][i]] = 1
 			"relic":
 				relics.append(node.prize)
 				out.relic = node.prize
+	if result.result > 0 and node.has("boss"):
+		out.coins += 12
 	coins += out.coins
+	stock()
 	for n: Dictionary in nodes:
 		if n.state == "open" or (n.state == "ahead" and n.col <= col):
 			n.state = "closed"  # прилив забрал пройденные воды
@@ -151,17 +175,81 @@ func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
 	return out
 
 
-func level_cost(h: Dictionary) -> int:
-	return Roster.LEVEL_COST[h.level] if h.level < 3 else -1
+## Цена следующей ступени ветви или -1, если она высшая.
+func step_cost(h: Dictionary, track: String, ahead := 0) -> int:
+	var n := Roster.step(h, track) + ahead
+	if n >= 3:
+		return -1
+	var c := float(Roster.TRACKS[track][2][n])
+	if track in ["weapon", "armor"]:
+		c *= 1.0 - 0.15 * level_of("forge")
+	return maxi(1, roundi(c))
 
 
-func level_up(h: Dictionary) -> bool:
-	var c := level_cost(h)
-	if c < 0 or coins < c:
+## Стоимость выбранного набора ступеней: {ветвь: сколько}.
+func plan_cost(h: Dictionary, plan: Dictionary) -> int:
+	var sum := 0
+	for t: String in plan:
+		for i in int(plan[t]):
+			var c := step_cost(h, t, i)
+			if c < 0:
+				return -1
+			sum += c
+	return sum
+
+
+func buy_plan(h: Dictionary, plan: Dictionary) -> bool:
+	var c := plan_cost(h, plan)
+	if c <= 0 or coins < c:
 		return false
 	coins -= c
-	h.level += 1
+	for t: String in plan:
+		h[t] = Roster.step(h, t) + int(plan[t])
 	return true
+
+
+# ---------- поселение ----------
+func level_of(k: String) -> int:
+	return int(built.get(k, 0))
+
+
+func build(k: String) -> bool:
+	var n := level_of(k)
+	if n >= 3 or coins < int(Settlement.COST[n]):
+		return false
+	coins -= int(Settlement.COST[n])
+	built[k] = n + 1
+	if k == "market":
+		stock()
+	return true
+
+
+## Лавка обновляется после каждого боя.
+func stock() -> void:
+	shop.clear()
+	var all := Roster.RELICS.keys()
+	all.shuffle()
+	for i in level_of("market"):
+		shop.append({"relic": all[i], "cost": randi_range(12, 18)})
+
+
+func buy_relic(i: int) -> bool:
+	if i >= shop.size() or coins < int(shop[i].cost):
+		return false
+	coins -= int(shop[i].cost)
+	relics.append(shop[i].relic)
+	shop.remove_at(i)
+	return true
+
+
+func supplies(node: Dictionary) -> int:
+	return 3 + level_of("workshop") + int(node.col) / 3
+
+
+func take_relic(h: Dictionary) -> void:
+	if h.relic != "":
+		relics.append(h.relic)
+		h.relic = ""
 
 
 func give_relic(h: Dictionary, relic: String) -> void:
@@ -176,7 +264,7 @@ func give_relic(h: Dictionary, relic: String) -> void:
 # ---------- сохранение ----------
 func save() -> void:
 	var f := FileAccess.open(PATH + ".tmp", FileAccess.WRITE)
-	f.store_string(JSON.stringify({"v": 1, "seed": seed_value, "hard": hard, "nodes": nodes, "heroes": heroes, "fallen": fallen, "relics": relics, "coins": coins, "col": col, "next_id": next_id, "finished": finished, "battles": battles}))
+	f.store_string(JSON.stringify({"v": 1, "seed": seed_value, "hard": hard, "nodes": nodes, "heroes": heroes, "fallen": fallen, "relics": relics, "coins": coins, "col": col, "next_id": next_id, "finished": finished, "battles": battles, "built": built, "shop": shop}))
 	f.close()
 	# сначала пишем рядом, потом подменяем: обрыв питания не испортит поход
 	DirAccess.rename_absolute(PATH + ".tmp", PATH)
@@ -199,7 +287,8 @@ static func load_saved() -> Campaign:
 	c.heroes = j.heroes
 	for h: Dictionary in c.heroes:
 		h.id = int(h.id)
-		h.level = int(h.level)
+		for t: String in Roster.TRACKS:
+			h[t] = int(h.get(t, 0))
 	c.fallen = j.fallen
 	c.relics = j.relics
 	c.coins = int(j.coins)
@@ -207,6 +296,9 @@ static func load_saved() -> Campaign:
 	c.next_id = int(j.next_id)
 	c.finished = int(j.finished)
 	c.battles = int(j.battles)
+	for k: String in j.get("built", {}):
+		c.built[k] = int(j.built[k])
+	c.shop = j.get("shop", [])
 	return c
 
 

@@ -6,6 +6,10 @@ signal squad_pressed(s: Squad)
 signal ability_pressed
 signal pause_pressed
 signal exit_pressed
+signal form_pressed
+signal fort_picked(kind: String)
+signal start_pressed
+signal clash_pressed(at: Vector2)
 
 var battle: Battle
 var endless := false
@@ -20,7 +24,17 @@ var _hint := Ui.outlined("", 20)
 var _pause := RoundButton.new("pause", 62.0)
 var _ability := RoundButton.new("wall", 78.0)
 var _ability_name := Ui.outlined("", 18, true)
+var _form := RoundButton.new("form_square", 62.0)
 var _arrows := ShipMarks.new()
+var _clashes := Ui.column(6)
+var _clash_for: Dictionary = {}   ## отряд -> плашка
+var _seen: Dictionary = {}        ## отряд -> плашку уже нажали в этой стычке
+var _forts := Ui.row(8)
+var _start: Button
+var _supply := Ui.outlined("", 22, true)
+var _boss := BossBar.new()
+var fort := ""
+var lighthouse := 0
 var _note_tween: Tween
 var _menu: Control
 
@@ -41,6 +55,8 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	top.add_child(_wave)
 	_houses.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_houses)
+	_clashes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(_clashes)
 	_root.add_child(top)
 	for h in battle.houses:
 		_houses.add_child(Ui.Icon.new("house", 24.0))
@@ -52,6 +68,7 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	for l: Label in [_note, _hint]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mid.add_child(l)
+	mid.add_child(_boss)
 	_root.add_child(mid)
 
 	_cards.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -68,6 +85,10 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	right.add_child(_ability_name)
 	_ability.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_pause.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_form.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_form.visible = false
+	_form.pressed.connect(form_pressed.emit)
+	right.add_child(_form)
 	right.add_child(_ability)
 	right.add_child(_pause)
 	_root.add_child(right)
@@ -83,6 +104,56 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 		var c := SquadCard.new(s, battle)
 		c.pressed.connect(func() -> void: squad_pressed.emit(s))
 		_cards.add_child(c)
+
+
+## Полоса расстановки: укрепления и кнопка начала боя.
+func show_prep(on: bool) -> void:
+	_pause.visible = not on
+	if not on:
+		for n: Node in [_forts, _start, _supply]:
+			n.queue_free()
+		return
+	var v := Ui.column(6)
+	v.size_flags_horizontal = Control.SIZE_SHRINK_END
+	v.size_flags_vertical = Control.SIZE_SHRINK_END
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_supply.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v.add_child(_supply)
+	for k: String in Barrier.COST:
+		var b := FortCard.new(k, self)
+		b.pressed.connect(func() -> void: fort_picked.emit(k))
+		_forts.add_child(b)
+	_forts.alignment = BoxContainer.ALIGNMENT_END
+	_forts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_forts)
+	_start = Ui.button("К бою", start_pressed.emit, Ui.CORAL, 268.0)
+	v.add_child(_start)
+	_root.add_child(v)
+
+
+## Плашки стычек: отряд сцепился с врагом, нажатие переносит камеру к нему.
+func _show_clashes() -> void:
+	for s in battle.player_squads():
+		var hot := s.fighting and s.clash_t > 0.25 and s.shot <= 0.0 or s.shaken > 0.0
+		if not s.fighting and s.shaken <= 0.0:
+			_seen.erase(s)
+		if hot and not _clash_for.has(s) and not _seen.has(s) and _clash_for.size() < 4:
+			var c := ClashCard.new(s)
+			c.born = battle.time
+			c.pressed.connect(func() -> void:
+				_seen[s] = true
+				clash_pressed.emit(s.center))
+			_clashes.add_child(c)
+			_clash_for[s] = c
+	for s: Squad in _clash_for.keys():
+		var c: ClashCard = _clash_for[s]
+		if s.fighting:
+			c.last = battle.time
+		if _seen.has(s) or not s.alive() or battle.time - c.last > 2.0 and s.shaken <= 0.0:
+			c.queue_free()
+			_clash_for.erase(s)
+		else:
+			c.queue_redraw()
 
 
 func note(t: String, sec := 2.4) -> void:
@@ -106,9 +177,11 @@ func set_paused(on: bool) -> void:
 func show_ability(s: Squad, aiming: bool) -> void:
 	_ability.visible = s != null
 	_ability_name.visible = s != null
+	_form.visible = s != null
 	if s:
+		_form.icon = Squad.FORMS[s.form][1]
 		_ability.icon = s.ability
-		_ability.fill = 1.0 - s.ability_cd / float(UnitTypes.T[s.cls].cooldown)
+		_ability.fill = clampf(1.0 - s.ability_cd / (float(UnitTypes.T[s.cls].cooldown) * s.cool_k), 0.0, 1.0)
 		_ability.active = aiming
 		_ability.queue_redraw()
 		_ability_name.text = UnitTypes.ABILITIES[s.ability].title
@@ -117,6 +190,11 @@ func show_ability(s: Squad, aiming: bool) -> void:
 func refresh(selected: Squad) -> void:
 	if endless and battle.wave > 0:
 		_wave.text = "Волна %d" % battle.wave
+	elif _pause.visible == false:
+		_wave.text = "Расстановка"
+		_supply.text = "Запас: %d" % battle.supplies
+		for c in _forts.get_children():
+			c.queue_redraw()
 	elif battle.wave == 0:
 		_wave.text = "Корабли через %d" % ceili(maxf(battle.wave_timer, 0.0))
 	else:
@@ -136,6 +214,8 @@ func refresh(selected: Squad) -> void:
 		c.active = c.squad == selected
 		c.queue_redraw()
 	_arrows.queue_redraw()
+	_show_clashes()
+	_boss.look(battle)
 
 
 func toggle_menu() -> void:
@@ -192,7 +272,12 @@ class SquadCard extends Control:
 			var low := float(n) / squad.full < 0.4
 			draw_style_box(Ui.box(Ui.CORAL if low else Color("7fa06c"), 4, 0), Rect2(10, y, maxf(8.0, w * n / squad.full), 8))
 		if alive:
-			var cd := 1.0 - squad.ability_cd / float(UnitTypes.T[squad.cls].cooldown)
+			var cd := clampf(1.0 - squad.ability_cd / (float(UnitTypes.T[squad.cls].cooldown) * squad.cool_k), 0.0, 1.0)
+			if squad.morale < 0.6:  # дух: точки над полосой численности гаснут, когда отряд готов дрогнуть
+				for i in 3:
+					draw_circle(Vector2(16 + i * 9, y - 7), 2.8, Ui.CORAL if squad.morale > 0.22 + i * 0.13 else Color(0.29, 0.33, 0.38, 0.25), true, -1, true)
+			if squad.relic != "":
+				Glyph.draw(self, "relic", Vector2(15, r.position.y + 24), 0.42, Color("d8a03c"))
 			draw_rect(Rect2(10, r.end.y - 9, w * cd, 3), Color("e0b75c") if cd >= 1.0 else Color(0.6, 0.63, 0.66))
 			if squad.fighting and fmod(battle.time, 0.7) < 0.4:
 				draw_circle(Vector2(size.x - 13, r.position.y + 23), 5, Ui.CORAL, true, -1, true)
@@ -210,7 +295,7 @@ class ShipMarks extends Control:
 			return
 		var area := get_viewport_rect().grow_individual(-58, -58, -108, -110)
 		for sh in hud.battle.ships:
-			if sh.state != Ship.State.SAIL:
+			if sh.state != Ship.State.SAIL or sh.dist > (15.0 if hud.battle.weather in ["fog", "night"] and hud.lighthouse < 2 else 99.0):
 				continue
 			var p := sh.bow()
 			var s := cam.unproject_position(Vector3(p.x, 0.8, p.y))
@@ -225,3 +310,88 @@ class ShipMarks extends Control:
 				draw_colored_polygon(PackedVector2Array([q + Vector2(0, 30), q + Vector2(-9, 16), q + Vector2(9, 16)]), c)
 			draw_circle(q, 21, c, true, -1, true)
 			Glyph.draw(self, "ship", q, 0.85, Color("f6f1e4"))
+
+
+## Плашка стычки: цвет и значок отряда, скрещённые мечи; пульсирует, пока её не нажали.
+class ClashCard extends Control:
+	signal pressed
+	var squad: Squad
+	var born := 0.0
+	var last := 0.0
+
+	func _init(s: Squad) -> void:
+		squad = s
+		custom_minimum_size = Vector2(236, 52)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			accept_event()
+			Sfx.play("tap")
+			pressed.emit()
+
+	func _draw() -> void:
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+		var sb := Ui.box(Color("fff8ee"), 14, 0)
+		sb.set_border_width_all(3)
+		sb.border_color = squad.color.lerp(Ui.CORAL, beat)
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		draw_circle(Vector2(27, 26), 18, squad.color, true, -1, true)
+		Glyph.draw(self, squad.cls, Vector2(27, 26), 0.75, Color.WHITE)
+		draw_string(Ui.BOLD, Vector2(53, 23), squad.title, HORIZONTAL_ALIGNMENT_LEFT, 138, 19, Ui.INK)
+		draw_string(Ui.FONT, Vector2(53, 42), "бегут!" if squad.shaken > 0.0 else "в бою, осталось %d" % squad.men.size(), HORIZONTAL_ALIGNMENT_LEFT, 138, 16, Ui.CORAL)
+		Glyph.draw(self, "swords", Vector2(212, 26), 0.8 + 0.1 * beat, Ui.CORAL)
+
+
+## Кнопка укрепления с ценой.
+class FortCard extends Control:
+	signal pressed
+	var kind := ""
+	var hud: BattleHud
+
+	func _init(k: String, h: BattleHud) -> void:
+		kind = k
+		hud = h
+		custom_minimum_size = Vector2(84, 92)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			accept_event()
+			Sfx.play("tap")
+			pressed.emit()
+
+	func _draw() -> void:
+		var ok := hud.battle.supplies >= int(Barrier.COST[kind])
+		var sb := Ui.box(Color(1, 0.99, 0.96, 0.95 if hud.fort == kind else 0.8), 14, 0)
+		if hud.fort == kind:
+			sb.set_border_width_all(3)
+			sb.border_color = Ui.CORAL
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		Glyph.draw(self, kind, Vector2(42, 32), 1.05, Ui.INK if ok else Color("a9b0b4"))
+		draw_string(Ui.FONT, Vector2(0, 66), Barrier.TITLE[kind], HORIZONTAL_ALIGNMENT_CENTER, 84, 16, Ui.INK)
+		for i in int(Barrier.COST[kind]):
+			draw_circle(Vector2(42 + (i - (int(Barrier.COST[kind]) - 1) * 0.5) * 12, 79), 4, Color("d8a03c") if ok else Color("a9b0b4"), true, -1, true)
+
+
+## Полоса здоровья вожака.
+class BossBar extends Control:
+	var boss: Soldier
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(420, 40)
+		visible = false
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func look(b: Battle) -> void:
+		boss = null
+		for s in b.squads:
+			if s.boss != "" and s.alive():
+				boss = s.men[0]
+		visible = boss != null
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_string_outline(Ui.BOLD, Vector2(0, 17), boss.squad.title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 19, 6, Color(1, 1, 1, 0.6))
+		draw_string(Ui.BOLD, Vector2(0, 17), boss.squad.title, HORIZONTAL_ALIGNMENT_CENTER, size.x, 19, Ui.INK)
+		draw_style_box(Ui.box(Color(0.2, 0.23, 0.28, 0.55), 6, 0), Rect2(0, 25, size.x, 12))
+		draw_style_box(Ui.box(Color("d2402f"), 6, 0), Rect2(2, 27, maxf(8.0, (size.x - 4) * clampf(boss.hp / boss.squad.hp, 0.0, 1.0)), 8))

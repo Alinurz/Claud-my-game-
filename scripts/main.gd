@@ -9,6 +9,7 @@ var camp: Campaign
 var settings := {"sound": true, "fps60": true, "shadows": true, "fps": false, "record": 0}
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
+var _hint: Label
 
 
 func _ready() -> void:
@@ -23,6 +24,10 @@ func _ready() -> void:
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(fade)
+	_hint = Ui.label("Из тумана поднимается новый остров", 28, true, Ui.SOFT)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_hint.visible = false
+	top.add_child(_hint)
 	add_child(top)
 	var f := ConfigFile.new()
 	if f.load(SETTINGS) == OK:
@@ -46,7 +51,18 @@ func _cover(to: float) -> void:
 func open_world(id: String, sky: String) -> void:
 	await _cover(1.0)
 	_drop()
-	world = World.create(id, sky)
+	var made: IslandData = null
+	if IslandMaker.is_new(id):
+		# остров создаётся в фоне, чтобы экран не замирал
+		_hint.visible = true
+		var box := [null]
+		var job := WorkerThreadPool.add_task(func() -> void: box[0] = IslandMaker.make(id), true)
+		while not WorkerThreadPool.is_task_completed(job):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(job)
+		made = box[0]
+		_hint.visible = false
+	world = World.create(id, sky, made)
 	add_child(world)
 	apply_settings()
 
@@ -98,6 +114,26 @@ func map() -> void:
 	s.setup(camp)
 	s.left.connect(menu)
 	s.battle_chosen.connect(fight)
+	s.settlement.connect(settlement)
+	_cover(0.0)
+
+
+## Поселение на своём острове. После покупки остров собирается заново, уже с новой постройкой.
+func settlement(what := "hall") -> void:
+	await _cover(1.0)
+	_drop()
+	world = World.create("island_01", "sunset" if camp.battles % 3 == 2 else "clear")
+	Settlement.prune(world.data, camp.built)
+	add_child(world)
+	apply_settings()
+	var s := SettlementScreen.new()
+	_set_screen(s)
+	world.camera.view(0.62, deg_to_rad(38), 27.0, Vector3(3, 0, 1))
+	s.setup(camp, world, what)
+	if what != "hall" or camp.built.has("hall"):
+		s._look()
+	s.left.connect(map)
+	s.rebuilt.connect(func() -> void: settlement(s.chosen))
 	_cover(0.0)
 
 
@@ -105,8 +141,11 @@ func fight(node: Dictionary, ids: Array) -> void:
 	await open_world(node.island, node.weather)
 	var b := BattleScreen.new()
 	b.tutorial = camp.battles == 0
+	b.supplies = camp.supplies(node)
+	b.lighthouse = camp.level_of("light")
+	b.free_tower = b.lighthouse >= 3
 	_set_screen(b)
-	b.setup(world, camp.team(ids), WaveMaker.make(node.diff, camp.seed_value + node.id * 31), camp.seed_value + node.id)
+	b.setup(world, camp.team(ids), WaveMaker.make(node.diff, camp.seed_value + node.id * 31, -1, node.get("boss", "")), camp.seed_value + node.id)
 	_cover(0.0)
 	var r: Dictionary = await b.finished
 	var got := camp.settle(node, ids, r)
@@ -118,6 +157,8 @@ func fight(node: Dictionary, ids: Array) -> void:
 		lines.append(["recruit", Color("d8a03c"), "К походу примыкает %s, %s" % [got.recruit.name, String(UnitTypes.T[got.recruit.cls].title).to_lower()]])
 	if got.relic != "":
 		lines.append(["relic", Color("d8a03c"), "%s. %s" % Roster.RELICS[got.relic]])
+	if not got.saved.is_empty():
+		lines.append(["house", Color("5fae69"), "Лечебница выходила: %s" % ", ".join(got.saved)])
 	if not got.fallen.is_empty():
 		lines.append(["skull", Ui.CORAL, "Погибшие командиры: %s" % ", ".join(got.fallen)])
 	var res := ResultScreen.new()
@@ -144,10 +185,11 @@ func _ending() -> void:
 
 
 func endless() -> void:
-	await open_world("island_01", ["clear", "sunset"].pick_random())
+	await open_world("new_%d" % (randi() % 1000000), ["clear", "sunset"].pick_random())  # каждая осада на новом острове
 	var b := BattleScreen.new()
 	b.endless = true
 	b.difficulty = 1.5
+	b.supplies = 6
 	_set_screen(b)
 	var team: Array = []
 	for cls: String in ["sword", "spear", "archer", "sword", "heavy", "archer"]:
@@ -209,7 +251,9 @@ func _notification(what: int) -> void:
 		sound.stream_paused = false
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and fade.color.a < 0.05:
 		# системная кнопка «назад»: из боя без вопроса не выходим
-		if screen is BattleScreen:
+		if screen is SettlementScreen:
+			map()
+		elif screen is BattleScreen:
 			screen.hud.toggle_menu()
 		elif screen is MenuScreen:
 			get_tree().quit()

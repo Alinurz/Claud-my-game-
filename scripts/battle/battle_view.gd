@@ -22,7 +22,13 @@ var _poles: MultiMesh
 var _cloths: MultiMesh
 var _arrows: MultiMesh
 var _trails: MultiMesh
-var _barriers: MultiMesh
+var _barriers: Dictionary = {}  ## вид укрепления -> MultiMesh
+var _torches: MultiMesh
+var _glows: MultiMesh
+var _graves: MultiMesh
+var _tomb: Array = []           ## [место, цвет]
+var fort := ""                  ## какое укрепление ставит игрок до боя
+var free_place := false         ## расстановка до боя
 var _stains: MultiMesh
 var _stain: Array = []         ## капли на земле: [место, размер, время]
 var _tiles: MultiMesh
@@ -45,6 +51,10 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 		m.shader = preload("res://shaders/soldier.gdshader")
 		m.set_shader_parameter("style", t.style)
 		m.set_shader_parameter("lift", STYLE.get(cls, 0.0))
+		var dye := PackedColorArray([Color("cf6f5e")])
+		for c: String in BattleScreen.COLORS:
+			dye.append(Color(c))
+		m.set_shader_parameter("team", dye)
 		weather.add_surface(m)
 		var mm := _multi(IslandView.mesh_of("s_" + cls), m, CAPACITY, true, true)
 		var pack := Pack.new()
@@ -63,7 +73,11 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.albedo_color = Color(1, 0.98, 0.9, 0.5)
 	_trails = _multi(streak, sm, 280, false, false, false)
-	_barriers = _multi(IslandView.mesh_of("barricade"), island.surface, 40)
+	_barriers = {"barricade": _multi(IslandView.mesh_of("barricade"), island.surface, 40), "spikes": _multi(IslandView.mesh_of("spikes"), island.surface, 24, false, false, false), "tower": _multi(IslandView.mesh_of("fort_tower"), island.surface, 12)}
+	_graves = _multi(IslandView.mesh_of("grave"), island.surface, 12)
+	if battle.weather == "night":
+		_torches = _multi(IslandView.mesh_of("torch"), island.surface, 120, false, false, false)
+		_glows = _marks(0.0, 0.9, 120, 0.3)
 	_stains = _marks(0.0, 0.9, 90, 0.12)
 	_tiles = _marks(1.0, 0.4, 320, 0.45)
 	_dots = _marks(0.0, 0.9, 160, 0.7)
@@ -126,10 +140,17 @@ func present(alpha: float) -> void:
 		if s.team == 0 and flags < 40 and not s.men.is_empty():
 			var lead := s.men[mini(s.men.size() - 1, s.men.size() / 2)]
 			var p := lead.prev.lerp(lead.pos, alpha)
-			var xf := Transform3D(Basis.from_scale(Vector3.ONE * 1.55), Vector3(p.x, lerpf(lead.prev_y, lead.y, alpha) + (0.25 if s.mounted else 0.0), p.y))
+			var xf := Transform3D(Basis.from_scale(Vector3(1.9, 2.15, 1.9)), Vector3(p.x, lerpf(lead.prev_y, lead.y, alpha) + (0.25 if s.mounted else 0.0), p.y))
 			_poles.set_instance_transform(flags, xf)
 			_cloths.set_instance_transform(flags, xf)
-			_cloths.set_instance_color(flags, s.color.srgb_to_linear())
+			_cloths.set_instance_color(flags, Color(1, 1, 1) if s.shaken > 0.0 and fmod(battle.time, 0.5) < 0.25 else s.color.srgb_to_linear() * 1.25)
+			flags += 1
+	for g: Array in _tomb:
+		if flags < 40:  # знамя погибшего отряда стоит над могилой
+			var xf := Transform3D(Basis.from_euler(Vector3(0.1, 0, -0.16)) * Basis.from_scale(Vector3(1.25, 1.2, 1.25)), g[0] + Vector3(0.42, -0.05, -0.4))
+			_poles.set_instance_transform(flags, xf)
+			_cloths.set_instance_transform(flags, xf)
+			_cloths.set_instance_color(flags, (g[1] as Color).srgb_to_linear())
 			flags += 1
 	_poles.visible_instance_count = flags
 	_cloths.visible_instance_count = flags
@@ -144,6 +165,8 @@ func present(alpha: float) -> void:
 	_draw_stains()
 	_draw_barriers()
 	_draw_fires()
+	if _torches:
+		_draw_torches(alpha)
 
 
 func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
@@ -171,14 +194,16 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	var f := 1.0 + m.flash * 0.9
 	var r := 1.0 + (0.35 if s.rage_t > 0.0 else 0.0)
 	pack.buf[o + 12] = f * r
+	var cold := 0.35 if m.chill > 2.3 else 0.0
+	pack.buf[o + 12] -= cold
 	pack.buf[o + 13] = f
-	pack.buf[o + 14] = f
+	pack.buf[o + 14] = f + cold
 	pack.buf[o + 15] = 1.0
 	pack.buf[o + 16] = lerpf(m.prev_walk, m.walk, alpha)
 	var stance := m.target != null or m.torch or m.swing >= 0.0 or s.wall_t > 0.0 or s.charge
-	pack.buf[o + 17] = m.amp + (2.0 if stance else 0.0)
+	pack.buf[o + 17] = clampf(m.amp, 0.0, 1.0) + (2.0 if stance else 0.0) + 4.0 * s.dye
 	pack.buf[o + 18] = 0.0 if m.swing < 0.0 else clampf((m.swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 1.0)
-	pack.buf[o + 19] = 0.0 if m.dead < 0.0 else clampf((m.dead + alpha * Battle.TICK) / 2.2, 0.001, 1.0)
+	pack.buf[o + 19] = (0.2 if m.air else minf(0.22, m.down * 0.5)) if m.dead < 0.0 and (m.air or m.down > 0.0) else 0.0 if m.dead < 0.0 else clampf((m.dead + alpha * Battle.TICK) / 2.2, 0.001, 1.0)
 
 
 func _draw_arrows(alpha: float) -> void:
@@ -248,14 +273,38 @@ func _draw_stains() -> void:
 	_stains.visible_instance_count = _stain.size()
 
 
+func _draw_torches(alpha: float) -> void:
+	var n := 0
+	for s in battle.squads:
+		if s.team != 1:
+			continue
+		for i in range(0, s.men.size(), 4):
+			if n >= 120:
+				break
+			var m := s.men[i]
+			var p := m.prev.lerp(m.pos, alpha)
+			var y := lerpf(m.prev_y, m.y, alpha)
+			var k: float = UnitTypes.T[s.cls].size
+			_torches.set_instance_transform(n, Transform3D(Basis(Vector3.UP, m.yaw).scaled(Vector3.ONE * 1.15), Vector3(p.x + cos(m.yaw) * 0.16 * k, y + 0.3 * k, p.y - sin(m.yaw) * 0.16 * k)))
+			_mark(_glows, n, Vector3(p.x, y + 0.04, p.y), 2.3 + 0.2 * sin(battle.time * 9.0 + i * 3.0), Color(1.0, 0.62, 0.25, 0.3))
+			n += 1
+	_torches.visible_instance_count = n
+	_glows.visible_instance_count = n
+
+
 func _draw_barriers() -> void:
-	var n := mini(battle.barriers.size(), 40)
-	for i in n:
-		var r := battle.barriers[i]
-		var b := Basis(Vector3.UP, r.yaw).scaled(Vector3.ONE * 0.78)
+	var n := {"barricade": 0, "spikes": 0, "tower": 0}
+	for r in battle.barriers:
+		var mm: MultiMesh = _barriers[r.kind]
+		var i: int = n[r.kind]
+		if i >= mm.instance_count:
+			continue
+		n[r.kind] = i + 1
+		var b := Basis(Vector3.UP, r.yaw).scaled(Vector3.ONE * (0.78 if r.kind == "barricade" else 1.0))
 		# чем сильнее изрублена, тем ниже осела
-		_barriers.set_instance_transform(i, Transform3D(b * Basis.from_scale(Vector3(1, 0.5 + 0.5 * r.hp / r.max_hp, 1)), Vector3(r.pos.x, r.y, r.pos.y)))
-	_barriers.visible_instance_count = n
+		mm.set_instance_transform(i, Transform3D(b * Basis.from_scale(Vector3(1, 0.6 + 0.4 * r.hp / r.max_hp, 1)), Vector3(r.pos.x, r.y, r.pos.y)))
+	for k: String in n:
+		_barriers[k].visible_instance_count = n[k]
 
 
 # ---------- метки приказов ----------
@@ -270,17 +319,32 @@ func set_aim(kind: String) -> void:
 	_refresh_reach()
 
 
+func refresh_place() -> void:
+	_refresh_reach()
+
+
 func _refresh_reach() -> void:
 	_reach.clear()
+	if free_place and (fort != "" or selected):
+		for r in battle.data.rows:
+			for c in battle.data.cols:
+				var k := Vector2i(c, r)
+				if battle.data.is_free(k) and (selected or battle.can_build(k) or battle.barriers.any(func(b: Barrier) -> bool: return b.cell == k)):
+					_reach.append(k)
+		return
 	if selected == null:
 		return
 	var d := battle.data
 	var seen := d.reachable_from(selected.cell if d.is_free(selected.cell) else d.cell_at(selected.anchor))
 	for c: Vector2i in seen:
-		if aim == "barricade" and not battle.can_build(c):
+		if aim == "barricade" and not battle.can_build(c) or aim == "charge" and not battle.can_charge(selected, c):
 			continue
 		if aim == "" or d.cell_center(c).distance_to(selected.center) <= float(UnitTypes.ABILITIES[aim].reach):
 			_reach.append(c)
+
+
+func has_targets() -> bool:
+	return not _reach.is_empty()
 
 
 func can_target(c: Vector2i) -> bool:
@@ -297,14 +361,14 @@ func _draw_marks() -> void:
 	var n := 0
 	var rings := 0
 	var dots := 0
-	if selected and selected.alive():
+	if selected and selected.alive() or fort != "":
 		var pulse := 0.5 + 0.12 * sin(Time.get_ticks_msec() * 0.004)
 		for c in _reach:
 			if n >= 320:
 				break
 			var p := d.cell_center(c)
 			var col := Color(1, 0.98, 0.9, pulse * 0.75)
-			if aim != "":
+			if aim != "" or fort != "":
 				col = Color(1.0, 0.72, 0.5, pulse + 0.2)
 			elif battle.occupant(c, 0):
 				col = Color(0.75, 0.9, 1.0, pulse)
@@ -443,18 +507,18 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 	match kind:
 		"hit":
 			_bleed(extra, false)
-			Sfx.play(["hit", "clash"].pick_random(), -9.0, 0.09)
+			Sfx.at(["hit", "clash", "clash"].pick_random(), pos, -7.0, 0.2)
 		"block":
 			puff(pos, Color("ffe9a8"), 0.6)
-			Sfx.play("block", -9.0, 0.1)
+			Sfx.at("block", pos, -8.0, 0.26)
 		"death":
 			_bleed(extra, true)
-			Sfx.play("fall", -8.0, 0.12)
+			Sfx.at("fall", pos, -8.0, 0.3)
 		"shot":
-			Sfx.play("arrow", -12.0, 0.07)
+			Sfx.at("arrow", pos, -12.0, 0.12)
 		"leap":
 			puff(pos + Vector3(0, 0.1, 0), Color("cdbb9a"), 1.6)
-			Sfx.play("slam", -12.0, 0.1)
+			Sfx.at("slam", pos, -12.0, 0.15)
 		"slam":
 			for i in 6:
 				var d := Vector2.from_angle(i * TAU / 6) * 1.2
@@ -462,7 +526,37 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 			Sfx.play("slam", 0.0)
 		"ability":
 			puff(pos + Vector3(0, 0.6, 0), (extra as Squad).color.lightened(0.3), 2.0)
-			Sfx.play("order", -4.0)
+			var kind_of: String = (extra as Squad).ability
+			Sfx.play("charge" if kind_of == "charge" else "build" if kind_of == "barricade" else "shout", -5.0)
+		"launch":
+			puff(pos, Color("d8c7a2"), 1.1, 1.3)
+			Sfx.at("hit", pos, -3.0, 0.08)
+		"sink":
+			puff(pos, Color("e8f6f6"), 1.8, 2.0)
+			Sfx.at("splash", pos, -6.0, 0.15)
+		"trap":
+			Sfx.at("trap", pos, -6.0, 0.25)
+		"frost":
+			for i in 10:
+				var d := Vector2.from_angle(i * TAU / 10) * (1.6 + 1.4 * (i % 2))
+				puff(pos + Vector3(d.x, 0.2, d.y), Color("bfe8f5"), 2.6)
+			Sfx.at("boss", pos, -4.0)
+		"roar":
+			puff(pos + Vector3(0, 0.8, 0), Color("ff8a4a"), 3.0)
+			Sfx.at("boss", pos, -4.0)
+		"broken":
+			puff(pos + Vector3(0, 0.7, 0), Color("ffffff"), 1.8)
+			Sfx.at("shout", pos, -8.0, 0.5)
+		"phoenix":
+			puff(pos + Vector3(0, 0.4, 0), Color("ffb050"), 3.0, 2.0)
+			Sfx.play("horn", -8.0)
+		"squad_lost":
+			if (extra as Squad).team == 0:
+				var y := battle.data.floor_at(Vector2(pos.x, pos.z), pos.y)
+				if y > 0.05 and _tomb.size() < 12:
+					_tomb.append([Vector3(pos.x, y, pos.z), (extra as Squad).color])
+					_graves.set_instance_transform(_tomb.size() - 1, Transform3D(Basis(Vector3.UP, 0.5), _tomb[-1][0]))
+					_graves.visible_instance_count = _tomb.size()
 		"refill":
 			puff(pos + Vector3(0, 0.3, 0), Color("fff6d8"), 1.0)
 		"barrier_lost":

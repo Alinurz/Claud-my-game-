@@ -18,9 +18,9 @@
 ```
 godot --headless --path . --import                              # после клонирования и правки ассетов
 godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова, поход
-godot --headless --path . --script tests/battle_tests.gd         # бой; march_test.gd -- 1 28: марши; campaign_sim.gd -- ЗЕРНО: бот проходит поход
+godot --headless --path . --script tests/battle_tests.gd         # бой; march_test.gd -- 1 28: марши (100 и дальше: острова, созданные игрой); campaign_sim.gd -- ЗЕРНО: бот проходит поход
 xvfb-run -a godot --path . --resolution 1560x720 -- flow        # сквозная проверка касаниями
-xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village fight war orders map camp melee isle_07 ...)
+xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village fight war orders map camp melee prep night boss settle isle_07 new_5 ...)
 cd tools/art && python props.py [имя ...] ; python island_01.py ; python islandgen.py build 28 --jobs 4    # пересборка моделей (Python 3.13 + bpy)
 TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/tide.apk
 ```

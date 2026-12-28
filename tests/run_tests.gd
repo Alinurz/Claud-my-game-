@@ -17,6 +17,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_map()
 	_islands()
+	_made()
 	await _gestures()
 	_campaign()
 	print("Провалено: %d" % failed)
@@ -56,6 +57,31 @@ func _map() -> void:
 	# луч сверху попадает в рельеф, мимо острова - в море
 	check(d.raycast(Vector3(-4, 40, 4), Vector3.DOWN) != Vector3.INF, "касание попадает в остров")
 	check(d.raycast(Vector3(35, 40, 0), Vector3.DOWN) == Vector3.INF, "касание по морю не выбирает клетку")
+
+
+## Созданные на месте острова: один номер даёт один и тот же остров, все части связаны, есть что защищать.
+func _made() -> void:
+	print("Новые острова")
+	var worst := 0
+	var bad := 0
+	for n in 40:
+		var t := Time.get_ticks_msec()
+		var d := IslandData.open("new_%d" % (n * 101 + 7))
+		worst = maxi(worst, Time.get_ticks_msec() - t)
+		var b := Battle.new(d, 1)
+		var seen := d.reachable_from(b.landing_cells[0].cell)
+		var lost := 0
+		for r in d.rows:
+			for c in d.cols:
+				lost += int(d.is_free(Vector2i(c, r)) and not seen.has(Vector2i(c, r)))
+		var doors: int = b.houses.map(func(h: House) -> int: return h.doors.size()).min()
+		if lost > 0 or doors == 0 or b.houses.size() < 3 or b.landing_cells.size() < 8 or b.deploy_cells(8).size() < 8:
+			bad += 1
+			print("    new_%d: отрезано %d, подходов %d, домов %d, причалов %d" % [n * 101 + 7, lost, doors, b.houses.size(), b.landing_cells.size()])
+	check(bad == 0, "40 островов подряд годятся для боя, дольше всего %d мс" % worst)
+	var a := IslandData.open("new_5")
+	var again := IslandData.open("new_5")
+	check(a.levels == again.levels and a.props == again.props and a.terrain[0] == again.terrain[0], "один номер всегда даёт один остров")
 
 
 ## Все острова: ни одного отрезанного места, у каждого дома есть подход, есть куда причалить с разных сторон.
@@ -188,7 +214,15 @@ func _campaign() -> void:
 	check(c.heroes.size() == 6 and got.fallen.size() == 1 and got.recruit != null, "погибший командир выбыл, новый пришёл")
 	check(c.coins == 6 + got.coins and first.state == "won", "монеты начислены: %d" % got.coins)
 	c.coins = 8
-	check(c.level_up(c.heroes[0]) and c.coins == 0 and not c.level_up(c.heroes[0]), "уровень стоит монет")
+	check(c.buy_plan(c.heroes[0], {"level": 1}) and c.coins == 0 and not c.buy_plan(c.heroes[0], {"weapon": 1}), "ступень прокачки стоит монет")
+	c.coins = 100
+	var plan := {"weapon": 2, "skill": 1}
+	var price := c.plan_cost(c.heroes[1], plan)
+	var before := Roster.stats(c.heroes[1])
+	check(price == 21 and c.coins == 100, "план прокачки ничего не тратит до покупки")
+	check(c.buy_plan(c.heroes[1], plan) and c.coins == 79 and Roster.stats(c.heroes[1]).dmg > before.dmg * 1.15, "купленное усиливает отряд")
+	check(c.build("forge") and c.coins == 69 and c.step_cost(c.heroes[2], "weapon") == 5, "кузница удешевляет оружие")
+	check(c.build("market") and c.shop.size() == 1, "в лавке появился товар")
 	c.relics = ["mail", "horn"]
 	c.give_relic(c.heroes[0], "mail")
 	c.give_relic(c.heroes[0], "horn")

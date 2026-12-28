@@ -73,6 +73,14 @@ static func panel(child: Control, color := PAPER) -> PanelContainer:
 	return p
 
 
+## Светлая рамка вокруг строки списка.
+static func framed(child: Control, pad := 7) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", box(Color("f4f1e8"), 12, pad))
+	p.add_child(child)
+	return p
+
+
 static func column(gap := 10) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", gap)

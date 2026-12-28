@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal battle_chosen(node: Dictionary, ids: Array)
 signal left
+signal settlement
 
 const STEP := 232.0
 var camp: Campaign
@@ -14,8 +15,8 @@ var _panel: PanelContainer
 var _coins := Ui.label("", 26, true)
 var _chosen: Dictionary = {}
 var _team: Array = []
-var _hero: Dictionary = {}
 var _camp_mode := false
+var _town: Button             ## прячется, пока открыта широкая панель отрядов
 
 
 func setup(c: Campaign) -> void:
@@ -53,15 +54,19 @@ func setup(c: Campaign) -> void:
 	var camp_btn := Ui.button("Отряды", func() -> void:
 		_camp_mode = not _camp_mode
 		_show(), Color("3f6f78"), 170.0)
-	camp_btn.size_flags_vertical = Control.SIZE_SHRINK_END
-	camp_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_root.add_child(camp_btn)
+	var low := Ui.row(10)
+	low.size_flags_vertical = Control.SIZE_SHRINK_END
+	low.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	low.add_child(camp_btn)
+	_town = Ui.button("Поселение", settlement.emit, Color("7a6a3f"), 170.0)
+	low.add_child(_town)
+	_root.add_child(low)
 	_panel = Ui.panel(_side, Color("fffdf6"))
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_panel.custom_minimum_size = Vector2(430, 0)
 	_root.add_child(_panel)
 	_team = camp.heroes.map(func(h: Dictionary) -> int: return h.id).slice(0, camp.limit())
-	_hero = camp.heroes[0]
 	var open := camp.open_nodes()
 	if not open.is_empty():
 		_chosen = open[0]
@@ -82,6 +87,8 @@ func _show() -> void:
 	for c in _side.get_children():
 		_side.remove_child(c)
 		c.queue_free()
+	_panel.reset_size()
+	_town.visible = not _camp_mode
 	if _camp_mode:
 		_show_camp()
 	else:
@@ -97,8 +104,18 @@ func _show_island() -> void:
 	var line := Ui.row(6)
 	for i in clampi(ceili(_chosen.diff / 2.0), 1, 5):
 		line.add_child(Ui.Icon.new("skull", 24.0, Ui.CORAL))
-	line.add_child(Ui.label("  домов: %d, %s" % [d.houses, String(Weather.PRESETS[_chosen.weather].title).to_lower()], 19, false, Ui.SOFT))
+	line.add_child(Ui.label("  %s, %s" % ["домов: %d" % d.houses if d.houses >= 0 else "скрыт туманом", String(Weather.PRESETS[_chosen.weather].title).to_lower()], 19, false, Ui.SOFT))
 	_side.add_child(line)
+	if d.houses < 0:
+		_side.add_child(Ui.label("Неизведанный остров: такого больше ни у кого нет", 16, false, Ui.SOFT))
+	if _chosen.has("boss"):
+		var foe := Ui.row(8)
+		foe.add_child(Ui.Icon.new("skull", 28.0, Color("c4392f")))
+		foe.add_child(Ui.label("Вожак: %s" % UnitTypes.T[_chosen.boss].title, 21, true, Color("c4392f")))
+		_side.add_child(foe)
+	var effect: String = Weather.EFFECT[_chosen.weather]
+	if effect != "":
+		_side.add_child(Ui.label(effect, 16, false, Ui.SOFT))
 	var prize := Ui.row(8)
 	prize.add_child(Ui.Icon.new({"coins": "coin", "recruit": "recruit", "relic": "relic"}[_chosen.reward], 28.0, Color("d8a03c")))
 	var what := ""
@@ -135,46 +152,11 @@ func _show_island() -> void:
 
 
 func _show_camp() -> void:
-	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	for h: Dictionary in camp.heroes:
-		var t := HeroTile.new(h, h == _hero)
-		t.pressed.connect(func() -> void:
-			_hero = h
-			_show())
-		grid.add_child(t)
-	_side.add_child(grid)
-	if not _hero in camp.heroes:
-		_hero = camp.heroes[0]
-	var u: Dictionary = UnitTypes.T[_hero.cls]
-	_side.add_child(Ui.label("%s, %s" % [_hero.name, String(u.title).to_lower()], 27, true))
-	for line: String in [u.note, "%s. %s" % [Roster.TRAITS[_hero.trait][0], Roster.TRAITS[_hero.trait][1]], "%d бойцов, способность: %s" % [UnitTypes.squad_size(_hero.cls, _hero.level), String(UnitTypes.ABILITIES[u.ability].title).to_lower()]]:
-		var l := Ui.label(line, 19)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(390, 0)
-		_side.add_child(l)
-	if _hero.relic != "":
-		_side.add_child(Ui.label("Снаряжение: %s" % Roster.RELICS[_hero.relic][0], 20, true))
-	for k: String in camp.relics:
-		var b := Ui.button("Выдать: %s" % Roster.RELICS[k][0], func() -> void:
-			camp.give_relic(_hero, k)
-			camp.save()
-			_show(), Color("b99a5b"), 390.0)
-		b.tooltip_text = Roster.RELICS[k][1]
-		_side.add_child(b)
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_side.add_child(gap)
-	var cost := camp.level_cost(_hero)
-	var up := Ui.button("Высший уровень" if cost < 0 else "Уровень %d за %d монет" % [_hero.level + 2, cost], func() -> void:
-		if camp.level_up(_hero):
-			camp.save()
-			Sfx.play("order")
-		_show(), Ui.TEAL, 390.0)
-	up.disabled = cost < 0 or camp.coins < cost
-	_side.add_child(up)
+	var p := CampPanel.new()
+	p.changed.connect(func() -> void: _coins.text = str(camp.coins))
+	_side.add_child(p)
+	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.setup(camp)
 
 
 class HeroTile extends Control:
@@ -200,8 +182,11 @@ class HeroTile extends Control:
 			sb.border_color = Ui.TEAL
 		draw_style_box(sb, Rect2(Vector2.ZERO, size))
 		Glyph.draw(self, hero.cls, Vector2(35, 30), 1.0, Ui.INK if on else Color("9aa2a7"))
-		for i in 3:
-			draw_circle(Vector2(23 + i * 12, 58), 3.6, Color("d8a03c") if i < hero.level else Color(0.29, 0.33, 0.38, 0.2), true, -1, true)
+		var steps := 0
+		for t: String in Roster.TRACKS:
+			steps += Roster.step(hero, t)
+		draw_rect(Rect2(11, 57, 48, 4), Color(0.29, 0.33, 0.38, 0.15))
+		draw_rect(Rect2(11, 57, 48.0 * steps / 12.0, 4), Color("d8a03c"))
 		if hero.relic != "":
 			Glyph.draw(self, "relic", Vector2(59, 12), 0.45, Color("d8a03c"))
 
@@ -213,6 +198,14 @@ class MapView extends Control:
 
 	func at(n: Dictionary) -> Vector2:
 		return Vector2(190 + n.col * CampaignScreen.STEP, 60 + n.y * (size.y - 130))
+
+	## Неизведанный остров: силуэт в клубах тумана.
+	func _mist(p: Vector2, dim: float, id: int) -> void:
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-52, 18), p + Vector2(-30, -8), p + Vector2(-12, -4), p + Vector2(4, -34), p + Vector2(24, -12), p + Vector2(50, 18)]), Color(0.36, 0.5, 0.55, 0.75 * dim))
+		for i in 7:
+			var a := i * 0.9 + id
+			draw_circle(p + Vector2(-54 + i * 18, 20 + sin(a) * 7), 17 + cos(a * 2.0) * 5, Color(0.95, 0.98, 0.97, 0.8 * dim), true, -1, true)
+		draw_string(Ui.BOLD, p + Vector2(-9, 12), "?", HORIZONTAL_ALIGNMENT_CENTER, -1, 40, Color(1, 1, 1, dim))
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -246,15 +239,22 @@ class MapView extends Control:
 					t += 15.0
 		for n: Dictionary in c.nodes:
 			var p := at(n)
-			if not _thumbs.has(n.island):
+			var fog := IslandMaker.is_new(n.island)
+			if not fog and not _thumbs.has(n.island):
 				_thumbs[n.island] = load("res://assets/thumbs/%s.png" % n.island)
 			var dim: float = {"open": 1.0, "won": 0.8, "lost": 0.4, "closed": 0.18, "ahead": 0.7}[n.state]
 			if n == screen._chosen:
 				draw_arc(p, 74, 0, TAU, 60, Ui.CORAL, 4.0, true)
 			elif n.state == "open":
 				draw_arc(p, 74, 0, TAU, 60, Color(1, 1, 1, 0.9), 3.0, true)
-			draw_texture_rect(_thumbs[n.island], Rect2(p - Vector2(92, 69), Vector2(184, 138)), false, Color(1, 1, 1, dim))
+			if fog:
+				_mist(p, dim, n.id)
+			else:
+				draw_texture_rect(_thumbs[n.island], Rect2(p - Vector2(92, 69), Vector2(184, 138)), false, Color(1, 1, 1, dim))
 			var icon: String = {"won": "star", "lost": "skull"}.get(n.state, {"coins": "coin", "recruit": "recruit", "relic": "relic"}[n.reward])
+			if n.has("boss") and n.state in ["open", "ahead"]:
+				draw_circle(p + Vector2(-50, 46), 20, Color("c4392f"), true, -1, true)
+				Glyph.draw(self, "skull", p + Vector2(-50, 46), 0.8, Color.WHITE)
 			if n.state != "closed":
 				draw_circle(p + Vector2(50, 46), 18, Ui.PAPER, true, -1, true)
 				Glyph.draw(self, icon, p + Vector2(50, 46), 0.75, Ui.CORAL if n.state == "lost" else Color("d8a03c"))

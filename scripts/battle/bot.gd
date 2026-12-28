@@ -4,6 +4,7 @@ extends RefCounted
 
 var b: Battle
 var _wait := 0.0
+var _forts := 0
 
 
 func _init(battle: Battle) -> void:
@@ -11,10 +12,19 @@ func _init(battle: Battle) -> void:
 
 
 func think(dt: float) -> void:
+	# запас уходит на шипы и рогатки у домов
+	while b.supplies > 0 and _forts < 30:
+		_forts += 1
+		var h := b.houses[_forts % b.houses.size()]
+		b.fortify(["spikes", "barricade", "tower"][_forts % 3], _beside(h.doors[_forts % h.doors.size()]))
 	_wait -= dt
 	if _wait > 0.0:
 		return
 	_wait = 1.2
+	var away: Array[Squad] = []
+	for s in b.player_squads():
+		if _in_trouble(s) and _retreat(s):
+			away.append(s)
 	var threats: Array = []
 	for sh in b.ships:
 		if sh.state <= Ship.State.UNLOAD and not sh.queue.is_empty():
@@ -25,7 +35,7 @@ func think(dt: float) -> void:
 	threats.sort_custom(func(x: Array, y: Array) -> bool: return x[2] < y[2])
 	var free: Array[Squad] = []
 	for s in b.player_squads():
-		if not s.fighting:
+		if not s.fighting and s not in away:
 			free.append(s)
 	for t: Array in threats:
 		var need: int = t[1]
@@ -52,6 +62,10 @@ func think(dt: float) -> void:
 						b.use_ability(best)
 				elif best.ability == "barricade":
 					b.use_ability(best, b.data.cell_center(_beside(best.cell)))
+				elif best.ability == "charge":
+					var to := b.data.cell_at(best.near[0].center)
+					if b.can_charge(best, to):
+						b.use_ability(best, b.data.cell_center(to))
 				elif best.ability == "volley":
 					b.use_ability(best, best.near[0].center)
 	for s in free:
@@ -65,6 +79,31 @@ func think(dt: float) -> void:
 							break
 					if ok:
 						break
+
+
+## Живой игрок отводит остатки отряда и стрелков, до которых добрались.
+func _in_trouble(s: Squad) -> bool:
+	if s.men.size() > s.full * 0.35 and s.shot <= 0.0:
+		return false
+	return s.near.any(func(e: Squad) -> bool: return e.center.distance_to(s.center) < 3.6)
+
+
+func _retreat(s: Squad) -> bool:
+	var best := Vector2i(-1, -1)
+	var top := 4.0
+	for h in b.houses:
+		for c in h.doors:
+			if b.occupant(c, 0):
+				continue
+			var risk := INF
+			for e in b.squads:
+				if e.team == 1:
+					risk = minf(risk, e.center.distance_to(b.data.cell_center(c)))
+			var score := minf(risk, 14.0) - b.data.cell_center(c).distance_to(s.center) * 0.4
+			if score > top:
+				top = score
+				best = c
+	return best.x >= 0 and (best == s.cell or b.order(s, best))
 
 
 func _beside(c: Vector2i) -> Vector2i:

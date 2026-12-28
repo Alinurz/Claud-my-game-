@@ -18,22 +18,34 @@ func _initialize() -> void:
 					c.give_relic(h, k)
 					break
 		while true:
-			var h: Dictionary = c.heroes[0]
+			# самая дешёвая доступная ступень, поровну между отрядами
+			var h: Dictionary = {}
+			var way := ""
+			var low := 999
 			for q: Dictionary in c.heroes:
-				if q.level < h.level:
-					h = q
-			if not c.level_up(h):
+				for t: String in Roster.TRACKS:
+					var cost := c.step_cost(q, t)
+					if cost > 0 and cost + Roster.step(q, t) * 4 < low:
+						low = cost + Roster.step(q, t) * 4
+						h = q
+						way = t
+			if way == "" or not c.buy_plan(h, {way: 1}):
 				break
+		for q: Dictionary in c.heroes:
+			if q.relic == "" and not c.relics.is_empty():
+				c.give_relic(q, c.relics[0])
 		var ids: Array = c.heroes.map(func(h: Dictionary) -> int: return h.id).slice(-c.limit())
-		var d := IslandData.load_file("res://assets/maps/%s.json" % node.island)
+		var d := IslandData.open(node.island)
 		var b := Battle.new(d, c.seed_value + node.id)
-		b.waves = WaveMaker.make(node.diff, c.seed_value + node.id * 31)
-		b.wave_timer = 16.0
+		b.waves = WaveMaker.make(node.diff, c.seed_value + node.id * 31, -1, node.get("boss", ""))
+		b.weather = node.weather
+		b.supplies = c.supplies(node)
+		b.wave_timer = 7.0
 		var team := c.team(ids)
 		var cells := b.deploy_cells(team.size())
 		for i in team.size():
 			var t: Dictionary = team[i]
-			Roster.apply(b.add_squad_hero(t, cells[i]), t.hero)
+			b.add_squad_hero(t, cells[i])
 		var bot := BattleBot.new(b)
 		while b.over == 0 and b.time < 900:
 			b.tick()

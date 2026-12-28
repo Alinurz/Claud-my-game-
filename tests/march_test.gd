@@ -7,8 +7,8 @@ func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
 	var total := 0
 	for n in range(int(a[0]), int(a[1]) + 1):
-		var id := "isle_%02d" % n
-		var d := IslandData.load_file("res://assets/maps/%s.json" % id)
+		var id := "isle_%02d" % n if n < 100 else "new_%d" % n  # от 100 и дальше: острова, созданные на месте
+		var d := IslandData.open(id)
 		var bad := 0
 		var slow := 0.0
 		var inside := 0

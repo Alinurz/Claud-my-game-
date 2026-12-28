@@ -25,7 +25,8 @@ func danger_map() -> Dictionary:
 					var k := c + Vector2i(x, z)
 					out[k] = float(out.get(k, 0.0)) + w * (2.6 - d) * 1.5
 	for r in b.barriers:
-		out[r.cell] = float(out.get(r.cell, 0.0)) + 7.0
+		if r.kind != "spikes":  # шипов налётчики не замечают
+			out[r.cell] = float(out.get(r.cell, 0.0)) + 7.0
 	return out
 
 
@@ -54,7 +55,7 @@ func pick_landing(side: int) -> Dictionary:
 func think(dt: float) -> void:
 	var danger: Variant = null
 	for s in b.squads:
-		if s.team != 1 or s.ship != null:
+		if s.team != 1 or s.ship != null or s.shaken > 0.0:
 			continue
 		s.think -= dt
 		if s.think > 0.0:

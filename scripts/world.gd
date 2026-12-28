@@ -9,9 +9,9 @@ var weather := Weather.new()
 var idle_spin := 0.0          ## медленный облёт в меню
 
 
-static func create(id: String, sky := "clear") -> World:
+static func create(id: String, sky := "clear", ready_data: IslandData = null) -> World:
 	var w := World.new()
-	w.data = IslandData.load_file("res://assets/maps/%s.json" % id)
+	w.data = ready_data if ready_data else IslandData.open(id)
 	w.weather.current = sky
 	return w
 

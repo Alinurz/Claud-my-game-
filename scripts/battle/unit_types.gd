@@ -29,6 +29,9 @@ const T := {
 	"e_giant": {title = "Белый исполин", hp = 150.0, speed = 0.72, dmg = 11.0, reach = 0.95, cd = 2.6, block = 0.45, block_arrow = 0.8, mass = 9.0, range = 0.0, style = 0, size = 1.62, sweep = 4, cost = 16.0},
 	"e_leaper": {title = "Прыгуны", hp = 15.0, speed = 1.6, dmg = 5.0, reach = 0.5, cd = 0.8, block = 0.05, block_arrow = 0.1, mass = 1.3, range = 0.0, style = 5, size = 1.1, leap = true, cost = 2.4},
 	"e_hurler": {title = "Великан-лучник", hp = 32.0, speed = 1.05, dmg = 7.5, reach = 0.5, cd = 3.6, block = 0.0, block_arrow = 0.1, mass = 3.0, range = 8.5, style = 2, size = 1.32, pierce = true, cost = 6.0},
+	"b_iron": {title = "Хёгни Железный Лоб", hp = 450.0, speed = 0.95, dmg = 13.0, reach = 1.0, cd = 1.7, block = 0.35, block_arrow = 0.75, mass = 12.0, range = 0.0, style = 3, size = 1.85, sweep = 4, boss = "iron", cost = 40.0},
+	"b_frost": {title = "Матерь Льдов", hp = 500.0, speed = 0.8, dmg = 12.0, reach = 1.05, cd = 2.1, block = 0.3, block_arrow = 0.7, mass = 12.0, range = 0.0, style = 3, size = 1.95, sweep = 4, boss = "frost", cost = 44.0},
+	"b_sigga": {title = "Рыжая Сигга", hp = 400.0, speed = 1.7, dmg = 9.0, reach = 0.75, cd = 0.75, block = 0.25, block_arrow = 0.55, mass = 7.0, range = 0.0, style = 5, size = 1.55, sweep = 2, leap = true, boss = "sigga", cost = 40.0},
 }
 const ABILITIES := {
 	"wall": {title = "Стена щитов", aim = false}, "charge": {title = "Натиск", aim = true, reach = 7.0},

@@ -1,5 +1,5 @@
 // Воины: походка, удар, стойка, падение считаются здесь, процессор передаёт четыре числа на бойца.
-// INSTANCE_CUSTOM: x фаза шага, y размах шага (+2 = боевая стойка), z удар 0..1, w гибель 0..1.
+// INSTANCE_CUSTOM: x фаза шага, y размах шага (+2 = боевая стойка, +4 за номер цвета отряда), z удар 0..1, w гибель 0..1.
 // Цвет экземпляра больше 1 - вспышка от попадания.
 shader_type spatial;
 render_mode specular_disabled, ambient_light_disabled, cull_back;
@@ -9,6 +9,8 @@ uniform vec3 shade_color : source_color = vec3(0.73, 0.75, 0.84);
 // 0 рубящий, 1 колющий, 2 лук, 3 двуручный, 4 арбалет, 5 два клинка
 uniform int style = 0;
 uniform float lift = 0.0;   // всадник сидит выше
+uniform vec3 team[9] : source_color;   // цвета знамён, 0 - без отряда
+varying vec3 cloth;
 varying vec3 wpos;
 varying float cloud;
 
@@ -23,8 +25,11 @@ void rx(inout vec3 v, inout vec3 n, vec3 p, float a) {
 void vertex() {
 	int part = int(UV.y * 8.0 + 0.5);
 	float ph = INSTANCE_CUSTOM.x;
-	float st = step(1.5, INSTANCE_CUSTOM.y);
-	float amp = INSTANCE_CUSTOM.y - 2.0 * st;
+	int squad = int(floor(INSTANCE_CUSTOM.y * 0.25 + 0.001));
+	float gait = INSTANCE_CUSTOM.y - float(squad) * 4.0;
+	cloth = COLOR.a < 0.5 ? team[clamp(squad, 0, 8)] : vec3(1.0);
+	float st = step(1.5, gait);
+	float amp = gait - 2.0 * st;
 	float at = INSTANCE_CUSTOM.z;
 	float dead = INSTANCE_CUSTOM.w;
 	vec3 v = VERTEX;
@@ -87,7 +92,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = COLOR.rgb * mix(1.0, 0.8, tide_wet);
+	vec3 c = COLOR.rgb * cloth * mix(1.0, 0.8, tide_wet);
 	c *= mix(vec3(0.5, 0.47, 0.6), vec3(1.0), smoothstep(0.0, 0.72, UV.x));
 	ALBEDO = min(c, vec3(1.3));
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);

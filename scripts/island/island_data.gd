@@ -21,6 +21,9 @@ var biome := "meadow"
 var bridges: Array = []        ## [{a, b, y, half}] - концы настила и его высота
 var solids: Array[Vector3] = []  ## круглые препятствия: x, z, радиус
 var _solid_grid: Dictionary = {}
+var ground_image: Image        ## есть только у островов, созданных на телефоне
+var shore_image: Image
+var terrain: Array = []        ## [вершины, нормали, цвета, UV] там же
 
 var _h: PackedFloat32Array
 var _hc := 0
@@ -38,7 +41,15 @@ const BUILDINGS := ["chapel", "house_a", "house_b", "house_c", "house_d", "tower
 static func load_file(path: String) -> IslandData:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	assert(parsed is Dictionary, "Не удалось прочитать карту " + path)
-	var j: Dictionary = parsed
+	return from_dict(parsed)
+
+
+## Остров по имени: готовый из набора или созданный на месте ("new_123").
+static func open(id: String) -> IslandData:
+	return IslandMaker.make(id) if IslandMaker.is_new(id) else load_file("res://assets/maps/%s.json" % id)
+
+
+static func from_dict(j: Dictionary) -> IslandData:
 	var d := IslandData.new()
 	d.id = j.id
 	d.title = j.name

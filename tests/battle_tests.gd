@@ -30,6 +30,8 @@ func _initialize() -> void:
 		_ship(d)
 	if only.is_empty() or "new" in only:
 		_new(d)
+	if only.is_empty() or "four" in only:
+		_four(d)
 	print("Провалено: %d" % failed)
 	quit(1 if failed else 0)
 
@@ -140,7 +142,7 @@ func _new(d: IslandData) -> void:
 		b.tick()
 		held = b.time
 		for m in raid.men:
-			if r.hp > 0.0 and r.closest(m.pos).distance_to(m.pos) < Barrier.THICK:
+			if r.hp > 0.0 and r.closest(m.pos).distance_to(m.pos) < r.thick():
 				through += 1
 	check(through == 0, "сквозь рогатку никто не прошёл")
 	check(held > 5.0 and held < 45.0, "рогатка задержала отряд на %.0f с" % held)
@@ -165,3 +167,116 @@ func _new(d: IslandData) -> void:
 				wins += 1
 				left += us.men.size()
 		print("  %s x%d против %s x%d: побед %d из 8, в среднем уцелело %.1f" % [pair[0], pair[1], pair[2], pair[3], wins, left / 8.0])
+
+
+## Версия 0.4: натиск, отлёт, дух, укрепления, артефакты, построения, вожаки.
+func _four(d: IslandData) -> void:
+	print("Натиск и дух")
+	var ok_all := true
+	var some := 0
+	for r in d.rows:
+		for c in d.cols:
+			var at := Vector2i(c, r)
+			if not d.is_free(at) or (c + r) % 3 != 0:
+				continue
+			var b := Battle.new(d)
+			var s := b.add_squad(0, "spear", 12, at)
+			for x in range(-4, 5):
+				for z in range(-4, 5):
+					var to := at + Vector2i(x, z)
+					if b.can_charge(s, to):
+						some += 1
+						if d.level(to) != d.level(at) or not d.straight(s.center, d.cell_center(to)):
+							ok_all = false
+	check(ok_all and some > 100, "натиск только по прямой и по своему ярусу (%d целей)" % some)
+	var b := Battle.new(d, 3)
+	b.over = 1
+	var from := Vector2i(-1, -1)
+	var target := Vector2i(-1, -1)
+	for r in d.rows:
+		for c in d.cols:
+			for z in [Vector2i(3, 0), Vector2i(0, 3)]:
+				var k := Vector2i(c, r)
+				if target.x < 0 and d.is_free(k) and d.is_free(k + z) and d.level(k) == 2 and d.level(k + z) == 2 and d.straight(d.cell_center(k), d.cell_center(k + z)):
+					from = k
+					target = k + z
+	var s := b.add_squad(0, "spear", 14, from)
+	var foe := b.add_squad(1, "e_grunt", 12, from + (target - from) / 3 * 2)
+	var n := [0, 0]
+	b.event.connect(func(k: String, _p: Vector3, _e: Variant) -> void:
+		if k == "launch":
+			n[0] += 1
+		elif k == "sink":
+			n[1] += 1)
+	check(target.x >= 0 and b.use_ability(s, d.cell_center(target)), "натиск начат")
+	var spread := 0.0
+	for i in 70:
+		b.tick()
+		for m in foe.men + s.men:
+			spread = maxf(spread, m.hop - d.height_at(m.pos) if m.air else 0.0)
+	check(n[0] >= 4 and spread > 0.3, "враги отлетают от удара: %d, высота %.1f" % [n[0], spread])
+	run(b, 8.0)
+	var bad := 0
+	for q in b.squads:
+		for m in q.men:
+			if m.air or absf(m.y - d.floor_at(m.pos, m.y)) > 0.05:
+				bad += 1
+	check(bad == 0, "после падения все стоят на земле")
+
+	b = Battle.new(d, 5)
+	b.over = 1
+	s = b.add_squad(0, "archer", 12, Vector2i(9, 12))
+	s.morale = 0.1
+	b.tick()
+	check(s.shaken > 0.0 and not b.order(s, Vector2i(9, 9)), "сломленный отряд бежит и не слушается")
+	run(b, 8.0)
+	check(s.shaken <= 0.0 and s.alive() and b.order(s, Vector2i(9, 9)), "отряд пришёл в себя")
+	foe = b.add_squad(1, "e_grunt", 10, Vector2i(12, 12))
+	foe.morale = 0.1
+	run(b, 20.0)
+	check(not foe.alive() and b.count(1) == 0, "сломленные враги уходят с острова")
+
+	b = Battle.new(d, 5)
+	b.over = 1
+	b.supplies = 5
+	check(b.fortify("tower", Vector2i(9, 12)) and b.supplies == 2 and not b.fortify("tower", Vector2i(9, 9)), "вышка стоит запаса")
+	check(b.fortify("tower", Vector2i(9, 12)) and b.supplies == 5, "повторное касание возвращает запас")
+	b.fortify("tower", Vector2i(9, 12))
+	b.fortify("spikes", Vector2i(10, 12))
+	foe = b.add_squad(1, "e_grunt", 12, Vector2i(12, 12))
+	foe.think = 1e9
+	b.go(foe, Vector2i(10, 12))
+	run(b, 14.0)
+	check(foe.men.size() < 9, "вышка и шипы ранят врага: осталось %d из 12" % foe.men.size())
+
+	for f in 4:
+		b = Battle.new(d, 2)
+		s = b.add_squad(0, "sword", 16, Vector2i(9, 12))
+		b.set_form(s, f)
+		run(b, 4.0)
+		var far := 0.0
+		for m in s.men:
+			far = maxf(far, m.pos.distance_to(s.anchor))
+		print("  %s: ширина строя до %.1f" % [Squad.FORMS[f][0], far])
+	for r: String in Roster.RELICS:
+		var h := {"cls": "sword", "level": 0, "trait": "strong", "relic": r}
+		b = Battle.new(d, 9)
+		b.over = 1
+		var hs := b.add_squad_hero({"cls": "sword", "level": 0, "hero": h}, Vector2i(9, 12))
+		b.add_squad(1, "e_grunt", 16, Vector2i(10, 12))
+		b.add_squad(1, "e_bow", 8, Vector2i(12, 12))
+		run(b, 40.0)
+		print("  артефакт %s: уцелело %d из 12, враги %d" % [Roster.RELICS[r][0], hs.men.size(), b.count(1)])
+	for boss: String in ["b_sigga", "b_iron", "b_frost"]:
+		var wins := 0
+		var left := 0
+		for k in 4:
+			b = Battle.new(d, k)
+			b.over = 1
+			var bs := b.add_squad(1, boss, 1, Vector2i(9, 12))
+			for q: Array in [["sword", Vector2i(10, 12)], ["spear", Vector2i(9, 11)], ["archer", Vector2i(12, 12)]]:
+				b.add_squad(0, q[0], 14, q[1])
+			run(b, 90.0, func() -> bool: return not bs.alive() or b.count(0) == 0)
+			wins += 0 if bs.alive() else 1
+			left += b.count(0)
+		print("  %s против трёх отрядов: побед %d из 4, уцелело в среднем %d из 42" % [UnitTypes.T[boss].title, wins, left / 4])

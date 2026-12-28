@@ -5,13 +5,19 @@ extends RefCounted
 const MODEL := [["ship_s", 10], ["ship_m", 18], ["ship_l", 30]]
 
 
-static func make(difficulty: float, seed_value: int, count := -1) -> Array:
+static func make(difficulty: float, seed_value: int, count := -1, boss := "") -> Array:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed_value
 	var n := count if count > 0 else clampi(3 + int(difficulty / 2.0), 3, 7)
 	var out: Array = []
 	for i in n:
 		out.append(one(difficulty, i, r, i == n - 1 and count < 0))
+	if boss != "":
+		# вожак приходит последним кораблём со свитой
+		var guard := "e_leaper" if boss == "b_sigga" else "e_shield"
+		out[-1].ships = out[-1].ships.slice(0, 2)
+		out[-1].ships.append({"model": "ship_l", "squads": [[boss, 1], [guard, clampi(3 + int(difficulty * 0.6), 5, 11)]], "side": r.randi_range(0, 7)})
+		out[-1].boss = boss
 	return out
 
 

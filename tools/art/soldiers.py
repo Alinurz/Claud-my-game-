@@ -293,14 +293,103 @@ def flag_cloth():
     c.add(V, F, '#ffffff', wind=W); return c
 
 
+def boss(kind):
+    """Вожаки: заметны издали, у каждого свой силуэт."""
+    r = np.random.default_rng(9); m = Mesh()
+    if kind == 'b_iron':                             # чёрное железо, багровый плащ, шлем-наковальня, молот в рост
+        k, k2, red = '#3c3f4d', '#23252f', '#c4392f'
+        body(m, r, k2, red, k2, 1.5, armor=k, cape=red); arm(m, 1, k, 4, b=1.45, pad='#565b6d', glove=k2); h = arm(m, -1, k, 3, b=1.45, pad='#565b6d', glove=k2); iron(m, r, '#565b6d', red, R=.12, top=.58); horns(m, '#d9c9a8', .1, .5, .2, .06, .1, .06)
+        V, F = box(.3, .05, .16, (0, .575, -.01), .01); m.add(V, F, k, P(5))
+        for s in (-1, 1):
+            for i in range(3):
+                a = np.array([s * (.17 + i * .03), .41 - i * .015, -.02]); V, F = beam(a, a + [s * .05, .1, 0], .035, .004); m.add(V, F, '#d9c9a8', P(4 if s > 0 else 3))
+        d = np.array([0, .72, .69]); b = h + d * .5; V, F = beam(h - d * .12, b, .036); m.add(V, F, WOOD_D, P(3)); V, F = beam(b - [0, .12, -.12], b + [0, .12, -.12], .17); m.add(V, F, '#6b7084', P(3), .04, rng=r); V, F = beam(b - [0, .125, -.125], b - [0, .06, -.06], .185); m.add(V, F, red, P(3))
+    elif kind == 'b_frost':                          # ледяная корона, белая шкура, посох-глыба
+        w, ice, deep = '#f3f7fa', '#7fc4dd', '#3f7fa6'
+        body(m, r, deep, ice, '#5d6f86', 1.4, armor=w, cape=w); arm(m, 1, ice, 4, b=1.35, pad=w, glove='#bfe3ee'); h = arm(m, -1, ice, 3, b=1.35, pad=w, glove='#bfe3ee'); head(m, r, None, '#eef6fa', skin='#bfe0ea')
+        for i in range(7):
+            a = (i - 3) * .42; q = np.array([math.sin(a) * .1, .55, math.cos(a) * .09 - .02]); V, F = beam(q, q + [math.sin(a) * .05, .12 + .1 * (i % 2 == 1) + .06 * (i == 3), 0], .04, .003); m.add(V, F, ice, P(5))
+        V, F = lathe([(.0, .19), (.2, .13)], 9, pos=(0, .0, -.0)); V[:, 2] *= .8; m.add(V, F, w, P(0), .03, rng=r)
+        V, F = blob(.12, 1, (1.7, .6, 1.3), .08, r, (0, .39, -.02)); m.add(V, F, w, P(0), .03, rng=r); d = np.array([0, .9, .44]); b = h + d * .42; V, F = beam(h - d * .2, b, .032); m.add(V, F, '#c9d8e2', P(3))
+        for q in ((0, .17, 0), (.07, .1, .02), (-.07, .11, -.02)):
+            V, F = beam(b - d * .05, b + np.array(q) + d * .05, .09, .004); m.add(V, F, ice, P(3))
+    else:                                            # рыжая воительница: коса, волчья шкура, два огненных топора
+        body(m, r, '#7b2f3a', GOLD, '#4b3b3f', 1.12, armor='#a9763f', cape='#8d8a93'); arm(m, 1, SKIN, 4, b=1.12, pad='#8d8a93'); h = arm(m, -1, SKIN, 3, b=1.12, pad='#8d8a93'); head(m, r, None, '#e2622b')
+        for s in (-1, 1):
+            for i in range(4):
+                V, F = blob(.04 - i * .004, 1, (1, 1.1, 1), 0, r, (s * (.085 + .012 * i), .46 - i * .06, .02 + .015 * i)); m.add(V, F, '#e2622b', P(5))
+        V, F = lathe([(.51, .1), (.535, .1)], 9, pos=(0, 0, -.01), cap=False); m.add(V, F, GOLD, P(5)); horns(m, BONE, .085, .52, .06, .16, .0, .034); V, F = blob(.1, 1, (1.6, .5, 1.2), .08, r, (0, .385, -.04)); m.add(V, F, '#a7a4ad', P(0), .03, rng=r)
+        for g, pt in ((h, 3), (arm(Mesh(), 1, SKIN, 4, b=1.12), 4)):
+            axe(m, g, .4, pt, big=True, col='#f0a03c')
+    return m
+
+
+TEAM = {'sword': ['#cf6f5e'], 'spear': ['#e2b45f'], 'archer': ['#7fa06c'], 'heavy': ['#a94f45', '#cf6f5e'], 'crossbow': ['#7e95ad'], 'berserk': ['#8a6a55'], 'cavalry': ['#cf6f5e'], 'engineer': ['#a784b0']}
+
+
+def cloth(m, kind):
+    """Ткань своих воинов красит шейдер в цвет знамени: такие грани помечены COLOR.a = 0, в цвете остаётся только светотень."""
+    main = [hexc(c) for c in TEAM.get(kind, [])]
+    for i, c in enumerate(m.col):
+        for t in main:
+            on = np.abs(c / (c.mean((1, 2), keepdims=True) + 1e-6) - t / t.mean()).max((1, 2)) < .03
+            if on.any():
+                k = np.clip(c[on].mean(2, keepdims=True) / t.mean(), .6, 1.15) * .85; c[on] = np.repeat(k, 3, 2); m.glow[i][on] = True
+    return m
+
+
+def grave():
+    """Могила отряда: холмик, камни вокруг, плита и череп."""
+    r = np.random.default_rng(4); m = Mesh(); V, F = blob(.36, 2, (1, .42, 1.35), .05, r, (0, -.02, 0)); m.add(V, F, '#8b7560', jitter=.05, rng=r, top='#a08a6c')
+    for i in range(11):
+        a = i / 11 * math.tau; V, F = blob(.075 + r.uniform(-.015, .02), 1, (1, .75, 1), .1, r, (math.sin(a) * .38, .02, math.cos(a) * .5)); m.add(V, F, '#b9b2ad', jitter=.06, rng=r)
+    V, F = box(.34, .46, .07, (0, .0, -.42), .03); m.add(V, F, '#a9a4a6', jitter=.04, rng=r); V, F = beam((-.09, .3, -.375), (.09, .3, -.375), .035); m.add(V, F, '#6f6b74'); V, F = beam((0, .2, -.375), (0, .38, -.375), .035); m.add(V, F, '#6f6b74')
+    V, F = blob(.105, 2, (1, .95, 1.05), 0, r, (0, .25, .12)); m.add(V, F, '#f4ecdb'); V, F = box(.11, .07, .09, (0, .13, .17), .012); m.add(V, F, '#e6dcc6')
+    for s in (-1, 1):
+        V, F = blob(.031, 1, (1, 1.1, .7), 0, r, (s * .042, .245, .215)); m.add(V, F, '#3b3640')
+    V, F = beam((.3, 0, -.3), (.34, .02, -.3), .05); m.add(V, F, WOOD_D)
+    return m
+
+
+def fort_tower():
+    """Сторожевая вышка из брёвен, 2,2 в высоту."""
+    r = np.random.default_rng(6); m = Mesh()
+    for x in (-1, 1):
+        for z in (-1, 1):
+            V, F = beam((x * .42, -.1, z * .42), (x * .3, 1.45, z * .3), .1); m.add(V, F, WOOD, jitter=.05, rng=r); V, F = beam((x * .32, 1.4, z * .32), (x * .32, 2.05, z * .32), .06); m.add(V, F, WOOD_D)
+    for z in (-1, 1):
+        V, F = beam((-.4, .25, z * .4), (.32, 1.2, z * .32), .06); m.add(V, F, WOOD_D); V, F = beam((z * .4, .25, .4), (z * .32, 1.2, -.32), .06); m.add(V, F, WOOD_D)
+    V, F = box(.86, .07, .86, (0, 1.42, 0), .01); m.add(V, F, WOOD_L, jitter=.05, rng=r)
+    for i in range(4):
+        a = i * math.pi / 2; V, F = box(.86, .22, .05, (0, 1.5, .41), .01); m.add(V @ rot(ry=a).T, F, mix(WOOD, WOOD_L, .4), jitter=.05, rng=r)
+    V, F = lathe([(2.02, .68), (2.5, .02)], 4, math.pi / 4); m.add(V, F, '#c98a55', jitter=.05, rng=r)
+    V, F = blob(.1, 1, (1, 1.1, 1), 0, r, (0, 1.86, .1)); m.add(V, F, SKIN); V, F = lathe([(1.86, .13), (1.99, .02)], 7, pos=(0, 0, .09)); m.add(V, F, '#6b8c5e')
+    return m
+
+
+def spikes():
+    r = np.random.default_rng(8); m = Mesh()
+    for x, z in [(x, z) for x in (-.5, -.17, .17, .5) for z in (-.45, -.15, .15, .45)]:
+        a = np.array([x + r.uniform(-.06, .06), -.03, z + r.uniform(-.06, .06)]); b = a + [r.uniform(-.06, .06), r.uniform(.17, .24), r.uniform(-.06, .06)]; V, F = beam(a, b, .05, .004); m.add(V, F, '#cbb48c', jitter=.05, rng=r)
+    for z in (-.3, .0, .3):
+        V, F = beam((-.62, .015, z), (.62, .015, z + .04), .05); m.add(V, F, WOOD_D, jitter=.05, rng=r)
+    return m
+
+
+def torch():
+    m = Mesh(); V, F = beam((0, 0, 0), (0, .3, .02), .024); m.add(V, F, WOOD_D)
+    V, F = lathe([(.27, .03), (.33, .055), (.4, .035), (.48, .002)], 6); m.add(V, F, '#ffb347', glow=True); V, F = lathe([(.29, .02), (.34, .034), (.41, .002)], 5, pos=(0, .0, .025)); m.add(V, F, '#fff0a8', glow=True); return m
+
+
 KINDS = ['sword', 'spear', 'archer', 'heavy', 'crossbow', 'berserk', 'cavalry', 'e_grunt', 'e_shield', 'e_bow', 'e_runner', 'e_brute', 'e_jarl', 'e_hurler', 'e_giant', 'e_leaper', 'engineer']
-ITEMS = {f's_{k}': (lambda k=k: soldier(k)) for k in KINDS} | {
+ITEMS = {f's_{k}': (lambda k=k: cloth(soldier(k), k)) for k in KINDS} | {f's_{k}': (lambda k=k: boss(k)) for k in ('b_iron', 'b_frost', 'b_sigga')} | {
+    'grave': grave, 'fort_tower': fort_tower, 'spikes': spikes, 'torch': torch,
     'ship_s': lambda: longship(1, 3.0, .95, 3), 'ship_m': lambda: longship(2, 4.2, 1.2, 4), 'ship_l': lambda: longship(3, 5.6, 1.5, 6),
     'arrow': arrow, 'squad_flag': lambda: {'pole': flag(), 'cloth': flag_cloth()}}
 
 
 def build(n):
-    m = ITEMS[n](); return n, save(f'{OUT}/{n}.glb', m if isinstance(m, dict) else {n: m}, 0 if n in ('arrow', 'squad_flag') else .35, n.startswith('s_'), 20)
+    m = ITEMS[n](); return n, save(f'{OUT}/{n}.glb', m if isinstance(m, dict) else {n: m}, 0 if n in ('arrow', 'squad_flag', 'torch') else .35, n.startswith('s_'), 20)
 
 
 if __name__ == '__main__':

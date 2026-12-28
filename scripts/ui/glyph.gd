@@ -122,6 +122,30 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 			pl.call([Vector2(-13, 3), Vector2(13, 3), Vector2(8, 11), Vector2(-8, 11)])
 			pl.call([Vector2(1, -12), Vector2(1, 0), Vector2(11, 0)])
 			pl.call([Vector2(-1, -9), Vector2(-1, 0), Vector2(-9, 0)])
+		"night":
+			ci.draw_circle(c, 10 * u, k, true, -1, true)
+			ci.draw_circle(c + Vector2(5, -4) * u, 8.5 * u, PAPER, true, -1, true)
+		"tower":
+			pl.call([Vector2(-11, -5), Vector2(0, -14), Vector2(11, -5)])
+			ln.call(Vector2(-7, -5), Vector2(-9, 12))
+			ln.call(Vector2(7, -5), Vector2(9, 12))
+			ln.call(Vector2(-8, 1), Vector2(8, 1))
+			ln.call(Vector2(-8, 11), Vector2(7, 2), 0.7)
+		"spikes":
+			for i in 4:
+				pl.call([Vector2(-13 + i * 7, 9), Vector2(-9.5 + i * 7, -9), Vector2(-6 + i * 7, 9)])
+		"swords":
+			for s: float in [-1.0, 1.0]:
+				ln.call(Vector2(-8 * s, 9), Vector2(10 * s, -11), 1.2)
+				ln.call(Vector2(-10 * s, 3), Vector2(-3 * s, 10), 0.9)
+		"form_square", "form_line", "form_loose", "form_wall":
+			var g: Array = {"form_square": [3, 3, 7.5, 7.5], "form_line": [5, 2, 6.0, 7.5], "form_loose": [3, 3, 10.0, 10.0], "form_wall": [4, 3, 6.0, 6.0]}[kind]
+			for x in g[0]:
+				for y in g[1]:
+					ci.draw_circle(c + Vector2((x - (g[0] - 1) * 0.5) * g[2], (y - (g[1] - 1) * 0.5) * g[3]) * u, (2.9 if kind == "form_wall" else 2.4) * u, k, true, -1, true)
+		"check":
+			ln.call(Vector2(-10, 1), Vector2(-3, 8), 1.5)
+			ln.call(Vector2(-3, 8), Vector2(11, -8), 1.5)
 		"lock":
 			ci.draw_arc(c + Vector2(0, -3) * u, 6 * u, PI, TAU, 14, k, w, true)
 			ci.draw_rect(Rect2(c + Vector2(-8, -2) * u, Vector2(16, 12) * u), k)

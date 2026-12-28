@@ -5,7 +5,7 @@ extends Node3D
 signal finished(result: Dictionary)
 
 const SLOW := 0.2
-const COLORS := ["cf6f5e", "e2b45f", "7fa06c", "7e95ad", "a784b0", "d99a63", "5f9ea0", "b86b86"]
+const COLORS := ["e8432f", "f7bd1e", "35a24a", "2c7be5", "9a4fd0", "ff7f27", "12b0ad", "ee4f9b"]
 
 var battle: Battle
 var view := BattleView.new()
@@ -18,6 +18,11 @@ var aiming := false
 var endless := false
 var tutorial := false
 var difficulty := 1.0
+var prep := true             ## расстановка: время стоит, пока игрок не нажал «К бою»
+var supplies := 3
+var free_tower := false
+var lighthouse := 0          ## ступень маяка: видно, откуда придут корабли
+var fort := ""
 var _speed := 1.0
 var clock := BattleClock.new()
 var _done := false
@@ -30,13 +35,17 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	camera = w.camera
 	battle = Battle.new(w.data, seed_value)
 	battle.waves = waves
-	battle.wave_timer = 16.0
+	battle.wave_timer = 7.0
+	battle.weather = w.weather.current
+	battle.supplies = supplies
 	var cells := battle.deploy_cells(team.size())
 	for i in team.size():
 		var t: Dictionary = team[i]
 		var s := battle.add_squad_hero(t, cells[i])
 		s.color = Color(COLORS[i % COLORS.size()])
-		Roster.apply(s, s.hero)
+		s.dye = i % COLORS.size() + 1
+	if free_tower:
+		_gift_tower()
 	add_child(view)
 	view.setup(battle, w.island, w.weather)
 	add_child(clock)
@@ -49,15 +58,68 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.squad_pressed.connect(_on_card)
 	hud.pause_pressed.connect(toggle_pause)
 	hud.ability_pressed.connect(_on_ability)
+	hud.form_pressed.connect(_on_form)
+	hud.fort_picked.connect(_on_fort)
+	hud.start_pressed.connect(start)
+	hud.clash_pressed.connect(func(p: Vector2) -> void: camera.look_to(Vector3(p.x, 0, p.y), 13.0))
+	hud.lighthouse = lighthouse
 	hud.exit_pressed.connect(func() -> void: _finish(-1))
 	camera.instant_taps = true
 	camera.tapped.connect(_on_tap)
 	battle.event.connect(_on_event)
-	if tutorial:
-		hud.hint("Коснитесь отряда, затем клетки. Держите берег, к которому идёт корабль")
+	view.free_place = true
+	hud.show_prep(true)
+	_prep_hint()
+
+
+func _prep_hint() -> void:
+	var sky: String = Weather.EFFECT[battle.weather]
+	hud.hint("Расставьте отряды и укрепления, затем «К бою»" + ("\n" + sky if sky != "" else ""))
+
+
+## Маяк третьей ступени: вышка у самой берега ближайшей деревни.
+func _gift_tower() -> void:
+	for h in battle.houses:
+		for c in h.doors:
+			if battle.can_build(c):
+				battle._raise("tower", c, 0.0, 1.0)
+				return
+
+
+## Конец расстановки: пошло время.
+func start() -> void:
+	if not prep:
+		return
+	prep = false
+	fort = ""
+	view.fort = ""
+	view.free_place = false
+	select(null)
+	hud.show_prep(false)
+	hud.hint("Коснитесь отряда, затем клетки. Держите берег, к которому идёт корабль" if tutorial else "")
+	Sfx.play("horn", -6.0)
+
+
+func _on_fort(kind: String) -> void:
+	select(null)
+	fort = "" if fort == kind else kind
+	view.fort = fort
+	view.refresh_place()
+	hud.fort = fort
+	if fort != "":
+		hud.hint("%s, запас %d. %s" % [Barrier.TITLE[fort], Barrier.COST[fort], Barrier.NOTE[fort]])
+	else:
+		_prep_hint()
+
+
+func _on_form() -> void:
+	if selected and selected.shaken <= 0.0:
+		battle.set_form(selected, (selected.form + 1) % Squad.FORMS.size())
+		hud.note("%s. %s" % [Squad.FORMS[selected.form][0], Squad.FORMS[selected.form][3]], 1.6)
 
 
 func _exit_tree() -> void:
+	Sfx.melee(0.0)
 	if camera:
 		camera.instant_taps = false
 		if camera.tapped.is_connected(_on_tap):
@@ -70,12 +132,27 @@ func _process(dt: float) -> void:
 	if selected and not selected.alive():
 		select(null)
 	var want := 0.0 if paused else (SLOW if selected else 1.0)
+	if prep:
+		want = 0.0
+		_speed = 0.0
 	_speed = lerpf(_speed, want, 1.0 - exp(-dt * 12.0))
 	if want == 0.0 and _speed < 0.01:
 		_speed = 0.0
 	clock.frame(minf(dt, 0.1) * _speed)
 	hud.refresh(selected)
+	_listen()
 	hud.show_ability(selected, aiming)
+
+
+## Гул схватки: сколько бойцов дерётся там, куда смотрит камера.
+func _listen() -> void:
+	Sfx.ear = camera.focus
+	Sfx.zoom = camera.size
+	var n := 0.0
+	for s in battle.squads:
+		if s.fighting and s.shot <= 0.0:
+			n += s.men.size() * clampf(1.4 - s.center.distance_to(Vector2(camera.focus.x, camera.focus.z)) / maxf(camera.size * 0.7, 6.0), 0.15, 1.0)
+	Sfx.melee(clampf(sqrt(n) / 7.0, 0.0, 1.0) * _speed if not _done else 0.0)
 
 
 ## В осаде волны не кончаются: следующая готовится заранее.
@@ -93,6 +170,8 @@ func select(s: Squad) -> void:
 
 
 func toggle_pause() -> void:
+	if prep:
+		return
 	paused = not paused
 	hud.set_paused(paused)
 	hud.note("Пауза. Приказы принимаются" if paused else "", 2.0)
@@ -111,7 +190,10 @@ func _on_ability() -> void:
 	if UnitTypes.ABILITIES[selected.ability].aim:
 		aiming = not aiming
 		view.set_aim(selected.ability if aiming else "")
-		hud.hint("Укажите цель" if aiming else "")
+		if aiming and selected.ability == "charge":
+			hud.hint("Натиск бежит только по прямой и ровной земле" if view.has_targets() else "Отсюда негде разогнаться: нужна ровная прямая полоса")
+		else:
+			hud.hint("Укажите цель" if aiming else "")
 	else:
 		battle.use_ability(selected)
 		select(null)
@@ -139,13 +221,16 @@ func _on_tap(p: Vector2) -> void:
 	if _done:
 		return
 	var c := cell_under(p)
+	if prep:
+		_prep_tap(p, c)
+		return
 	if aiming and selected:
 		if view.can_target(c):
 			battle.use_ability(selected, world.data.cell_center(c))
 			hud.hint("")
 			select(null)
 		else:
-			hud.note("Слишком далеко", 1.2)
+			hud.note("Туда по прямой не пробежать" if selected.ability == "charge" else "Слишком далеко", 1.2)
 		return
 	var s := squad_at(p)
 	if s and s != selected:
@@ -163,14 +248,41 @@ func _on_tap(p: Vector2) -> void:
 			hud.hint("")
 		select(null)
 	else:
-		hud.note("Туда не пройти", 1.2)
+		hud.note("Отряд дрогнул и пока не слушается" if selected.shaken > 0.0 else "Туда не пройти", 1.2)
+
+
+func _prep_tap(p: Vector2, c: Vector2i) -> void:
+	if fort != "":
+		if battle.fortify(fort, c):
+			Sfx.play("build", -4.0)
+		else:
+			hud.note("Не хватает запаса" if battle.supplies < int(Barrier.COST[fort]) else "Здесь не поставить", 1.2)
+		view.refresh_place()
+		return
+	var s := squad_at(p)
+	if s and s != selected:
+		select(s)
+	elif selected and world.data.is_free(c) and s == null:
+		battle.station(selected, c)
+		Sfx.play("order", -6.0)
+		select(null)
+	else:
+		select(null)
 
 
 func _on_event(kind: String, _pos: Vector3, extra: Variant) -> void:
 	match kind:
 		"wave":
 			Sfx.play("horn", -3.0)
-			hud.note("Волна %d" % int(extra))
+			var boss: String = battle.waves[int(extra) - 1].get("boss", "")
+			if boss != "":
+				hud.note("Идёт %s!" % UnitTypes.T[boss].title, 4.0)
+				Sfx.play("boss", 0.0)
+			else:
+				hud.note("Волна %d" % int(extra))
+		"broken":
+			var b: Squad = extra
+			hud.note("%s: отряд дрогнул!" % b.title if b.team == 0 else "Враги дрогнули и бегут", 2.4)
 		"squad_lost":
 			var s: Squad = extra
 			if s.team == 0:

@@ -49,16 +49,32 @@ static func mesh_of(model: String, node := "") -> Mesh:
 func _terrain() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/ground.gdshader")
-	m.set_shader_parameter("ground_map", load("res://assets/maps/%s_ground.png" % data.id))
+	m.set_shader_parameter("ground_map", _map("ground", data.ground_image))
 	m.set_shader_parameter("map_origin", data.map_origin)
 	m.set_shader_parameter("map_size", data.map_size)
 	for k: String in GROUND[data.biome]:
 		m.set_shader_parameter(k, Color(GROUND[data.biome][k]))
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
-	mi.mesh = mesh_of(data.id)
+	mi.mesh = mesh_of(data.id) if data.terrain.is_empty() else _mesh(data.terrain)
 	mi.material_override = m
 	add_child(mi)
+
+
+func _map(kind: String, made: Image) -> Texture2D:
+	return ImageTexture.create_from_image(made) if made else load("res://assets/maps/%s_%s.png" % [data.id, kind])
+
+
+static func _mesh(t: Array) -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = t[0]
+	a[Mesh.ARRAY_NORMAL] = t[1]
+	a[Mesh.ARRAY_COLOR] = t[2]
+	a[Mesh.ARRAY_TEX_UV] = t[3]
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
 
 
 func _sea() -> void:
@@ -68,7 +84,7 @@ func _sea() -> void:
 	plane.subdivide_depth = 118
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/sea.gdshader")
-	m.set_shader_parameter("shore_map", load("res://assets/maps/%s_shore.png" % data.id))
+	m.set_shader_parameter("shore_map", _map("shore", data.shore_image))
 	m.set_shader_parameter("map_origin", data.map_origin)
 	m.set_shader_parameter("map_size", data.map_size)
 	sea = MeshInstance3D.new()

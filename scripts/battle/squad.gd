@@ -2,6 +2,10 @@ class_name Squad
 extends RefCounted
 ## Отряд: общий приказ, путь, построение, способность.
 
+## Построения: название, значок, промежутки, пояснение.
+const FORMS := [["Каре", "form_square", 1.0, "Обычный строй"], ["Линия", "form_line", 1.0, "Больше бойцов в драке, слабее с боков"],
+	["Рассыпной", "form_loose", 1.65, "Стрелы ранят вдвое слабее, но строй легче прорвать"], ["Стена", "form_wall", 0.84, "Крепче держит удар, идёт медленно"]]
+
 enum Mode { HOLD, MARCH }
 
 var id := 0
@@ -28,6 +32,18 @@ var pierce := false
 var mounted := false
 var leaper := false
 var regen := 1.0
+var cool_k := 1.0            ## множитель перезарядки способности
+var steady := 1.0            ## множитель потери духа
+var relic := ""
+var form := 0                ## построение: Squad.FORMS
+var morale := 1.0
+var shaken := 0.0            ## сколько ещё бежит
+var spent := false           ## одноразовый артефакт уже сработал
+var fed := 0                 ## убитые враги для волчьего клыка
+var boss := ""
+var boss_cd := 5.0
+var dye := 0                 ## номер цвета знамени, 0 - враг
+var clash_t := 0.0           ## сколько длится стычка, для плашки
 
 var mode := Mode.HOLD
 var cell := Vector2i.ZERO    ## клетка, которую держит или куда идёт
@@ -72,6 +88,7 @@ func setup(kind: String, level_power := 1.0) -> void:
 	pierce = t.get("pierce", false)
 	mounted = t.get("mounted", false)
 	ability = t.get("ability", "")
+	boss = t.get("boss", "")
 
 
 func spacing() -> float:
@@ -80,6 +97,10 @@ func spacing() -> float:
 
 func alive() -> bool:
 	return not men.is_empty()
+
+
+func big() -> bool:
+	return mass > 5.0
 
 
 func total_len() -> float:
@@ -98,12 +119,18 @@ func sample(s: float) -> Vector2:
 	return path[-1]
 
 
+func columns() -> int:
+	if form == 1 and wall_t <= 0.0:
+		return clampi(ceili(men.size() / 2.0), 1, 5 if mounted else 7)
+	return maxi(1, ceili(sqrt(men.size() * (1.35 if wall_t > 0.0 or form == 3 else 1.0))))
+
+
 ## Место бойца в строю на клетке: квадрат, развёрнутый к врагу.
 func hold_slot(i: int) -> Vector2:
 	var n := men.size()
-	var cols := maxi(1, ceili(sqrt(n * (1.35 if wall_t > 0.0 else 1.0))))
+	var cols := columns()
 	var rows := ceili(float(n) / cols)
-	var sp := spacing() * (0.86 if wall_t > 0.0 else 1.0)
+	var sp := spacing() * (0.86 if wall_t > 0.0 else float(FORMS[form][2]))
 	var row := i / cols
 	var in_row := mini(cols, n - row * cols)
 	var o := Vector2(((i % cols) - (in_row - 1) * 0.5) * sp, ((rows - 1) * 0.5 - row) * sp)
@@ -112,7 +139,7 @@ func hold_slot(i: int) -> Vector2:
 
 ## Точка колонны, к которой сейчас идёт боец. Он следует по пути, а не срезает угол через обрыв.
 func march_point(m: Soldier) -> Vector2:
-	var cols := 2 if mounted else 3
+	var cols := (3 if mounted else 4) if charge else (2 if mounted else 3)
 	var sp := spacing()
 	var goal := minf(gone - (m.slot / cols) * sp * 1.05, total_len())
 	var side := ((m.slot % cols) - (cols - 1) * 0.5) * sp * (0.9 if m.stuck < 0.6 and m.idle < 0.8 else 0.0)
@@ -144,7 +171,7 @@ func reform() -> void:
 	var f := Vector2(sin(face), cos(face))
 	var side := Vector2(cos(face), -sin(face))
 	men.sort_custom(func(a: Soldier, b: Soldier) -> bool: return a.pos.dot(f) > b.pos.dot(f))
-	var cols := maxi(1, ceili(sqrt(men.size() * (1.35 if wall_t > 0.0 else 1.0))))
+	var cols := columns()
 	var out: Array[Soldier] = []
 	for r in range(0, men.size(), cols):
 		var row := men.slice(r, r + cols)
