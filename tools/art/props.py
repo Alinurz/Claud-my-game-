@@ -55,6 +55,19 @@ def leafy(seed, h=2.1, lo='#6f9a62', hi='#b9cd84', spread=.62, trunk=WOOD, tall=
     return m
 
 
+def bare(seed, h=1.9):
+    """Голое дерево: ветвится трижды."""
+    r = np.random.default_rng(seed); m = Mesh()
+
+    def grow(p, d, L, t, k):
+        q = p + d * L; V, F = beam(p, q, t, t); m.add(V, F, mix(WOOD_D, WOOD, .3 * k), wind=min(1, q[1] / h) * .5, jitter=.04, rng=r)
+        if k < 3:
+            for _ in range(3 if k else 4):
+                e = d + r.normal(0, .55, 3); e[1] = abs(e[1]) * .8 + .25; grow(q - d * .02, e / np.linalg.norm(e), L * r.uniform(.55, .75), t * .62, k + 1)
+    grow(np.array([0, -.1, 0]), np.array([.05, 1, .02]), h * .42, .13, 0)
+    return m
+
+
 def bush(seed, lo='#6d9460', hi='#aec47e', berries=None):
     r = np.random.default_rng(seed); m = Mesh()
     for i in range(4):
@@ -551,6 +564,10 @@ MODELS = {
     'bush_a': lambda: bush(21), 'bush_b': lambda: bush(22, '#7b9a5c', '#c4cc83', '#d9715f'),
     'grass': lambda: blades(31, 7, .24, '#8aa663', '#c3d08a'), 'grass_tall': lambda: blades(32, 9, .42, '#93a765', '#dcd898', .16),
     'flowers': lambda: blades(33, 8, .24, '#8aa663', '#a9bf77', .2, ['#f6efe0', '#eab7bd', '#f0cd78']),
+    'tree_red': lambda: leafy(16, 2.0, '#b5604c', '#e59a6c', .58), 'tree_bare': lambda: bare(17), 'pine_snow': lambda: pine(4, 2.6, '#5d8489', '#f4f8fa'),
+    'bush_gold': lambda: bush(23, '#b98a4e', '#e3c077'), 'bush_snow': lambda: bush(24, '#9db1b8', '#f3f7f9'), 'bush_heath': lambda: bush(25, '#8d6a94', '#cba3c6'),
+    'grass_dry': lambda: blades(35, 7, .24, '#b39a55', '#e2cf8d'), 'tall_dry': lambda: blades(36, 9, .42, '#b09452', '#e6d59a', .16),
+    'grass_snow': lambda: blades(37, 5, .2, '#b9c4c6', '#e9eef0'), 'grass_heath': lambda: blades(38, 8, .22, '#8f7a8c', '#cfa5c4'),
     'reeds': lambda: blades(34, 10, .7, '#8f9c62', '#d9cd93', .18, width=.026),
     'rock_a': lambda: stone(41, .42, (1, .8, 1.1), 3), 'rock_b': lambda: stone(42, .26, (1.2, .7, 1), 2), 'rock_c': lambda: stone(43, .7, (1, 1.05, .9), 3),
     'pebbles': lambda: stone(44, .11, (1.2, .6, 1), 4, '#c9bdb0', '#ddd3c3'),
@@ -565,7 +582,7 @@ MODELS = {
     'stairs': lambda: stairs(87, 1.8, 2.5), 'stairs_tall': lambda: stairs(88, 2.0, 2.6), 'crops': lambda: crops(89), 'sheep': lambda: sheep(90), 'gull': lambda: gull(91), 'log': lambda: log(92),
 }
 NOGROUND = {'gull', 'bridge', 'dock', 'boat', 'rowboat', 'stack_a', 'stack_b', 'stack_c', 'pennant'}
-NOAO = {'grass', 'grass_tall', 'flowers', 'reeds', 'gull', 'pennant'}
+NOAO = {'grass_dry', 'tall_dry', 'grass_snow', 'grass_heath', 'grass', 'grass_tall', 'flowers', 'reeds', 'gull', 'pennant'}
 
 
 def build(name):

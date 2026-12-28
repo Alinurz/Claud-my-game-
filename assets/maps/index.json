@@ -1,0 +1,147 @@
+{
+"island_01": {
+"name": "Тихая гавань",
+"biome": "meadow",
+"houses": 8
+},
+"isle_01": {
+"name": "Зелёный мыс",
+"biome": "meadow",
+"houses": 7
+},
+"isle_02": {
+"name": "Рыжий утёс",
+"biome": "autumn",
+"houses": 8
+},
+"isle_03": {
+"name": "Белый клык",
+"biome": "snow",
+"houses": 8
+},
+"isle_04": {
+"name": "Вересковая пустошь",
+"biome": "heath",
+"houses": 6
+},
+"isle_05": {
+"name": "Овечий луг",
+"biome": "meadow",
+"houses": 7
+},
+"isle_06": {
+"name": "Листопад",
+"biome": "autumn",
+"houses": 5
+},
+"isle_07": {
+"name": "Стылый залив",
+"biome": "snow",
+"houses": 8
+},
+"isle_08": {
+"name": "Лиловая гряда",
+"biome": "heath",
+"houses": 7
+},
+"isle_09": {
+"name": "Долгая коса",
+"biome": "meadow",
+"houses": 5
+},
+"isle_10": {
+"name": "Кленовая бухта",
+"biome": "autumn",
+"houses": 7
+},
+"isle_11": {
+"name": "Метельный гребень",
+"biome": "snow",
+"houses": 5
+},
+"isle_12": {
+"name": "Ветреный дол",
+"biome": "heath",
+"houses": 8
+},
+"isle_13": {
+"name": "Старый брод",
+"biome": "meadow",
+"houses": 6
+},
+"isle_14": {
+"name": "Янтарный склон",
+"biome": "autumn",
+"houses": 6
+},
+"isle_15": {
+"name": "Ледяная пристань",
+"biome": "snow",
+"houses": 6
+},
+"isle_16": {
+"name": "Каменный вереск",
+"biome": "heath",
+"houses": 5
+},
+"isle_17": {
+"name": "Белая отмель",
+"biome": "meadow",
+"houses": 8
+},
+"isle_18": {
+"name": "Тихий омут",
+"biome": "autumn",
+"houses": 7
+},
+"isle_19": {
+"name": "Снежный приют",
+"biome": "snow",
+"houses": 8
+},
+"isle_20": {
+"name": "Сумеречный берег",
+"biome": "heath",
+"houses": 5
+},
+"isle_21": {
+"name": "Медовый холм",
+"biome": "meadow",
+"houses": 7
+},
+"isle_22": {
+"name": "Костровая гряда",
+"biome": "autumn",
+"houses": 6
+},
+"isle_23": {
+"name": "Полуночный мыс",
+"biome": "snow",
+"houses": 5
+},
+"isle_24": {
+"name": "Вдовий холм",
+"biome": "heath",
+"houses": 7
+},
+"isle_25": {
+"name": "Чаячий берег",
+"biome": "meadow",
+"houses": 5
+},
+"isle_26": {
+"name": "Последняя жатва",
+"biome": "autumn",
+"houses": 7
+},
+"isle_27": {
+"name": "Серебряный камень",
+"biome": "snow",
+"houses": 8
+},
+"isle_28": {
+"name": "Край прилива",
+"biome": "heath",
+"houses": 6
+}
+}

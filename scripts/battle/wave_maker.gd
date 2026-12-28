@@ -1,0 +1,41 @@
+class_name WaveMaker
+extends RefCounted
+## Составляет волны под уровень сложности (1 - первый остров, дальше растёт).
+
+const MODEL := [["ship_s", 10], ["ship_m", 18], ["ship_l", 30]]
+
+
+static func make(difficulty: float, seed_value: int, count := -1) -> Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	var n := count if count > 0 else clampi(3 + int(difficulty / 2.0), 3, 7)
+	var out: Array = []
+	for i in n:
+		out.append(one(difficulty, i, r))
+	return out
+
+
+static func one(difficulty: float, i: int, r: RandomNumberGenerator) -> Dictionary:
+	var budget := (9.0 + difficulty * 3.6) * (1.0 + i * 0.22)
+	var pool: Array = ["e_grunt", "e_grunt"]
+	if difficulty >= 1.5 or i >= 2:
+		pool.append("e_runner")
+	if difficulty >= 2.0 or i >= 3:
+		pool.append("e_bow")
+	if difficulty >= 3.0:
+		pool.append_array(["e_shield", "e_shield"])
+	var ships: Array = []
+	var number := clampi(1 + int(budget / 17.0) + (1 if r.randf() < 0.35 and i > 0 else 0), 1, 5)
+	if difficulty >= 4.0 and i % 3 == 2:
+		ships.append({"model": "ship_m", "squads": [["e_brute", clampi(int(difficulty / 4.0), 1, 4)]], "side": r.randi_range(0, 7)})
+		budget -= 9.0
+	for k in number:
+		var cls: String = pool[r.randi() % pool.size()]
+		var men := clampi(roundi(budget / number / float(UnitTypes.T[cls].cost)), 4, 20)
+		var squads: Array = [[cls, men]]
+		if men > 14:
+			var second: String = pool[r.randi() % pool.size()]
+			squads = [[cls, men / 2], [second, men - men / 2]]
+		var model := "ship_s" if men <= 10 else ("ship_m" if men <= 16 else "ship_l")
+		ships.append({"model": model, "squads": squads, "side": r.randi_range(0, 7)})
+	return {"ships": ships, "pause": 34.0 + number * 3.0}

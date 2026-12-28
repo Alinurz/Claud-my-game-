@@ -1,9 +1,10 @@
 class_name Hud
 extends CanvasLayer
-## Интерфейс первого этапа. Всё управление - у правого большого пальца.
+## Интерфейс прогулки. Всё управление - у правого большого пальца.
 
 signal weather_pressed
 signal home_pressed
+signal exit_pressed
 signal setting_changed(key: String, value: bool)
 signal benchmark_pressed
 
@@ -56,7 +57,9 @@ func _ready() -> void:
 	_root.add_child(col)
 	var menu := RoundButton.new("menu")
 	var home := RoundButton.new("home")
-	for b: RoundButton in [menu, home, _weather]:
+	var out := RoundButton.new("back")
+	out.pressed.connect(exit_pressed.emit)
+	for b: RoundButton in [out, menu, home, _weather]:
 		col.add_child(b)
 	menu.pressed.connect(func() -> void: _panel.visible = not _panel.visible)
 	home.pressed.connect(home_pressed.emit)
@@ -97,7 +100,7 @@ func _build_panel() -> void:
 		_switches[s[0]] = c
 		v.add_child(c)
 	var b := Button.new()
-	b.text = "Замерить скорость (20 с)"
+	b.text = "Замерить скорость (40 с)"
 	b.custom_minimum_size = Vector2(300, 54)
 	for st: String in ["normal", "hover", "pressed", "focus"]:
 		var x := StyleBoxFlat.new()

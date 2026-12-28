@@ -23,6 +23,7 @@ var focus := Vector3.ZERO
 var cam := Camera3D.new()
 var sun: DirectionalLight3D
 var input_enabled := true
+var instant_taps := false       ## в бою касание срабатывает сразу, без ожидания двойного
 
 var _yaw_t := yaw
 var _pitch_t := pitch
@@ -131,6 +132,9 @@ func _on_drag(e: InputEventScreenDrag) -> void:
 
 
 func _on_tap(p: Vector2) -> void:
+	if instant_taps:
+		tapped.emit(p)
+		return
 	if _now - _last_tap < DOUBLE_TAP_TIME and p.distance_to(_last_tap_pos) < 60.0:
 		_pending = Vector2.INF
 		_last_tap = -1.0
@@ -149,6 +153,12 @@ func reset_view() -> void:
 	_size_t = HOME_SIZE
 	_focus_t = Vector3.ZERO
 	_pitch_t = deg_to_rad(37)
+
+
+func look_to(p: Vector3, s := 0.0) -> void:
+	if s > 0.0:
+		_size_t = s
+	_focus_t = _limit(p)
 
 
 func view(y: float, p: float, s: float, f := Vector3.ZERO) -> void:

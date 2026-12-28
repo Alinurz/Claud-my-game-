@@ -1,0 +1,260 @@
+class_name CampaignScreen
+extends CanvasLayer
+## Карта архипелага, сведения об острове и лагерь отрядов.
+
+signal battle_chosen(node: Dictionary, ids: Array)
+signal left
+
+const STEP := 232.0
+var camp: Campaign
+var _root: MarginContainer
+var _map := MapView.new()
+var _side := Ui.column(8)
+var _panel: PanelContainer
+var _coins := Ui.label("", 26, true)
+var _chosen: Dictionary = {}
+var _team: Array = []
+var _hero: Dictionary = {}
+var _camp_mode := false
+
+
+func setup(c: Campaign) -> void:
+	camp = c
+	var back := ColorRect.new()
+	back.color = Color("a9cfca")
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(back)
+	_map.screen = self
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	add_child(scroll)
+	_map.custom_minimum_size = Vector2(STEP * Campaign.COLUMNS + 560, 0)
+	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(_map)
+	_root = Ui.root(self)
+
+	var top := Ui.row(12)
+	top.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var exit := RoundButton.new("back", 52.0)
+	exit.pressed.connect(left.emit)
+	top.add_child(exit)
+	var purse := Ui.row(6)
+	purse.add_child(Ui.Icon.new("coin", 30.0, Color("d8a03c")))
+	purse.add_child(_coins)
+	var pp := Ui.panel(purse)
+	pp.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 26, 11))
+	top.add_child(pp)
+	_root.add_child(top)
+	var camp_btn := Ui.button("Отряды", func() -> void:
+		_camp_mode = not _camp_mode
+		_show(), Color("3f6f78"), 170.0)
+	camp_btn.size_flags_vertical = Control.SIZE_SHRINK_END
+	camp_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_root.add_child(camp_btn)
+	_panel = Ui.panel(_side, Color("fffdf6"))
+	_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_panel.custom_minimum_size = Vector2(430, 0)
+	_root.add_child(_panel)
+	_team = camp.heroes.map(func(h: Dictionary) -> int: return h.id).slice(0, camp.limit())
+	_hero = camp.heroes[0]
+	var open := camp.open_nodes()
+	if not open.is_empty():
+		_chosen = open[0]
+	_show()
+	await get_tree().process_frame
+	scroll.scroll_horizontal = int(maxf(0.0, (camp.col - 0.3) * STEP))
+
+
+func choose(n: Dictionary) -> void:
+	_chosen = n
+	_camp_mode = false
+	Sfx.play("tap", -5.0)
+	_show()
+
+
+func _show() -> void:
+	_coins.text = str(camp.coins)
+	for c in _side.get_children():
+		_side.remove_child(c)
+		c.queue_free()
+	if _camp_mode:
+		_show_camp()
+	else:
+		_show_island()
+	_map.queue_redraw()
+
+
+func _show_island() -> void:
+	if _chosen.is_empty():
+		return
+	var d: Dictionary = IslandNames.info(_chosen.island)
+	_side.add_child(Ui.label(d.name, 30, true))
+	var line := Ui.row(6)
+	for i in clampi(ceili(_chosen.diff / 2.0), 1, 5):
+		line.add_child(Ui.Icon.new("skull", 24.0, Ui.CORAL))
+	line.add_child(Ui.label("  домов: %d, %s" % [d.houses, String(Weather.PRESETS[_chosen.weather].title).to_lower()], 19, false, Ui.SOFT))
+	_side.add_child(line)
+	var prize := Ui.row(8)
+	prize.add_child(Ui.Icon.new({"coins": "coin", "recruit": "recruit", "relic": "relic"}[_chosen.reward], 28.0, Color("d8a03c")))
+	var what := ""
+	match _chosen.reward:
+		"coins": what = "Награда: %s монет сверх домов" % _chosen.prize
+		"recruit": what = "Награда: командир, %s" % String(UnitTypes.T[_chosen.prize].title).to_lower()
+		"relic": what = "Награда: %s" % Roster.RELICS[_chosen.prize][0]
+	prize.add_child(Ui.label(what, 20))
+	_side.add_child(prize)
+	if _chosen.state != "open":
+		var why: String = {"won": "Остров спасён", "lost": "Остров потерян", "closed": "Воды сомкнулись, пути туда нет", "ahead": "Сюда ещё нужно доплыть"}[_chosen.state]
+		_side.add_child(Ui.label(why, 21, true, Ui.SOFT))
+		return
+	_side.add_child(Ui.label("Идут в бой: %d из %d" % [_team.size(), mini(camp.limit(), camp.heroes.size())], 20, true))
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for h: Dictionary in camp.heroes:
+		var t := HeroTile.new(h, h.id in _team)
+		t.pressed.connect(func() -> void:
+			if h.id in _team:
+				if _team.size() > 1:
+					_team.erase(h.id)
+			elif _team.size() < camp.limit():
+				_team.append(h.id)
+			_show())
+		grid.add_child(t)
+	_side.add_child(grid)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side.add_child(gap)
+	_side.add_child(Ui.button("В бой", func() -> void: battle_chosen.emit(_chosen, _team.duplicate()), Ui.CORAL, 390.0))
+
+
+func _show_camp() -> void:
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for h: Dictionary in camp.heroes:
+		var t := HeroTile.new(h, h == _hero)
+		t.pressed.connect(func() -> void:
+			_hero = h
+			_show())
+		grid.add_child(t)
+	_side.add_child(grid)
+	if not _hero in camp.heroes:
+		_hero = camp.heroes[0]
+	var u: Dictionary = UnitTypes.T[_hero.cls]
+	_side.add_child(Ui.label("%s, %s" % [_hero.name, String(u.title).to_lower()], 27, true))
+	for line: String in [u.note, "%s. %s" % [Roster.TRAITS[_hero.trait][0], Roster.TRAITS[_hero.trait][1]], "%d бойцов, способность: %s" % [UnitTypes.squad_size(_hero.cls, _hero.level), String(UnitTypes.ABILITIES[u.ability].title).to_lower()]]:
+		var l := Ui.label(line, 19)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(390, 0)
+		_side.add_child(l)
+	if _hero.relic != "":
+		_side.add_child(Ui.label("Снаряжение: %s" % Roster.RELICS[_hero.relic][0], 20, true))
+	for k: String in camp.relics:
+		var b := Ui.button("Выдать: %s" % Roster.RELICS[k][0], func() -> void:
+			camp.give_relic(_hero, k)
+			camp.save()
+			_show(), Color("b99a5b"), 390.0)
+		b.tooltip_text = Roster.RELICS[k][1]
+		_side.add_child(b)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side.add_child(gap)
+	var cost := camp.level_cost(_hero)
+	var up := Ui.button("Высший уровень" if cost < 0 else "Уровень %d за %d монет" % [_hero.level + 2, cost], func() -> void:
+		if camp.level_up(_hero):
+			camp.save()
+			Sfx.play("order")
+		_show(), Ui.TEAL, 390.0)
+	up.disabled = cost < 0 or camp.coins < cost
+	_side.add_child(up)
+
+
+class HeroTile extends Control:
+	signal pressed
+	var hero: Dictionary
+	var on := false
+
+	func _init(h: Dictionary, chosen: bool) -> void:
+		hero = h
+		on = chosen
+		custom_minimum_size = Vector2(70, 70)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			accept_event()
+			Sfx.play("tap", -6.0)
+			pressed.emit()
+
+	func _draw() -> void:
+		var sb := Ui.box(Color("dfeceb") if on else Color(0.9, 0.9, 0.88, 0.7), 14, 0)
+		if on:
+			sb.set_border_width_all(3)
+			sb.border_color = Ui.TEAL
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		Glyph.draw(self, hero.cls, Vector2(35, 30), 1.0, Ui.INK if on else Color("9aa2a7"))
+		for i in 3:
+			draw_circle(Vector2(23 + i * 12, 58), 3.6, Color("d8a03c") if i < hero.level else Color(0.29, 0.33, 0.38, 0.2), true, -1, true)
+		if hero.relic != "":
+			Glyph.draw(self, "relic", Vector2(59, 12), 0.45, Color("d8a03c"))
+
+
+class MapView extends Control:
+	var screen: CampaignScreen
+	var _thumbs: Dictionary = {}
+	var _press := Vector2.ZERO
+
+	func at(n: Dictionary) -> Vector2:
+		return Vector2(190 + n.col * CampaignScreen.STEP, 60 + n.y * (size.y - 130))
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_press = e.global_position
+			elif e.global_position.distance_to(_press) < 14.0:
+				for n: Dictionary in screen.camp.nodes:
+					if at(n).distance_to(e.position) < 78.0:
+						screen.choose(n)
+						return
+
+	func _draw() -> void:
+		var c := screen.camp
+		# прилив: пройденные воды темнеют
+		var x := 190 + (c.col + 0.35) * CampaignScreen.STEP
+		if c.col >= 0:
+			for i in 10:
+				draw_rect(Rect2(0, 0, x - i * 22, size.y), Color(0.33, 0.5, 0.56, 0.07))
+		for i in 60:
+			var p := Vector2(fmod(i * 397.0, size.x), fmod(i * 173.0, maxf(size.y, 1.0)))
+			draw_line(p, p + Vector2(34 + i % 4 * 12, 0), Color(1, 1, 1, 0.22), 3.0, true)
+		for n: Dictionary in c.nodes:
+			for id: int in n.next:
+				var a := at(n)
+				var b := at(c.nodes[id])
+				var live: bool = n.state == "won" or n.state == "lost" or n.state == "open" or n.state == "ahead"
+				var d := (b - a).normalized()
+				var t := 74.0
+				while t < a.distance_to(b) - 70.0:
+					draw_circle(a + d * t, 3.4, Color(1, 1, 1, 0.75 if live else 0.25), true, -1, true)
+					t += 15.0
+		for n: Dictionary in c.nodes:
+			var p := at(n)
+			if not _thumbs.has(n.island):
+				_thumbs[n.island] = load("res://assets/thumbs/%s.png" % n.island)
+			var dim: float = {"open": 1.0, "won": 0.8, "lost": 0.4, "closed": 0.18, "ahead": 0.7}[n.state]
+			if n == screen._chosen:
+				draw_arc(p, 74, 0, TAU, 60, Ui.CORAL, 4.0, true)
+			elif n.state == "open":
+				draw_arc(p, 74, 0, TAU, 60, Color(1, 1, 1, 0.9), 3.0, true)
+			draw_texture_rect(_thumbs[n.island], Rect2(p - Vector2(92, 69), Vector2(184, 138)), false, Color(1, 1, 1, dim))
+			var icon: String = {"won": "star", "lost": "skull"}.get(n.state, {"coins": "coin", "recruit": "recruit", "relic": "relic"}[n.reward])
+			if n.state != "closed":
+				draw_circle(p + Vector2(50, 46), 18, Ui.PAPER, true, -1, true)
+				Glyph.draw(self, icon, p + Vector2(50, 46), 0.75, Ui.CORAL if n.state == "lost" else Color("d8a03c"))

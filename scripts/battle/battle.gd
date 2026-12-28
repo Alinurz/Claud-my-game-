@@ -1,0 +1,946 @@
+class_name Battle
+extends RefCounted
+## Бой без графики. Шаг фиксирован (TICK), поэтому бой одинаков в игре, в тестах и в нагрузочных прогонах.
+
+signal event(kind: String, pos: Vector3, extra: Variant)
+
+const TICK := 0.05
+const G := 9.0
+const AGGRO := 2.1
+const LEASH := 2.7
+const RADIUS := 0.15
+
+var data: IslandData
+var rng := RandomNumberGenerator.new()
+var squads: Array[Squad] = []
+var corpses: Array[Soldier] = []
+var arrows: Array[Dictionary] = []
+var stuck: Array[Dictionary] = []
+var ships: Array[Ship] = []
+var houses: Array[House] = []
+var time := 0.0
+var step_no := 0
+var landing_cells: Array[Dictionary] = []
+var waves: Array = []          ## [{at, ships: [{model, squads: [[класс, число]], side}]}]
+var wave := 0
+var wave_timer := 6.0
+var over := 0                  ## 0 идёт, 1 победа, -1 поражение
+var brain: EnemyBrain
+var kills := 0
+var last_action := 0.0       ## когда в последний раз кого-то ранили или жгли дом
+var _next := 1
+var _grid: Dictionary = {}
+var _all: Array[Soldier] = []
+
+
+func _init(d: IslandData, seed_value := 1) -> void:
+	data = d
+	rng.seed = seed_value
+	landing_cells = d.landings()
+	brain = EnemyBrain.new(self)
+	for m: String in ["house_a", "house_b", "house_c", "house_d", "chapel"]:
+		var i := 0
+		for p: Array in d.props.get(m, []):
+			var h := House.new()
+			h.model = m
+			h.index = i
+			h.pos = Vector2(p[0], p[2])
+			h.y = p[1]
+			h.cell = d.cell_at(h.pos)
+			for o: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN, Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+				if d.is_free(h.cell + o) and d.level(h.cell + o) == d.level(h.cell):
+					h.doors.append(h.cell + o)
+			houses.append(h)
+			i += 1
+
+
+# ---------- состав ----------
+func add_squad(team: int, cls: String, count: int, cell: Vector2i, power := 1.0) -> Squad:
+	var s := Squad.new()
+	s.setup(cls, power)
+	s.id = _next
+	s.team = team
+	s.full = count
+	s.cell = cell
+	s.anchor = data.cell_center(cell)
+	s.center = s.anchor
+	s.title = UnitTypes.T[cls].title
+	s.face = atan2(s.anchor.x, s.anchor.y)
+	for i in count:
+		_add_man(s)
+	s.take_slots()
+	for m in s.men:
+		_place(m, s.hold_slot(m.slot))
+	squads.append(s)
+	_next += 1
+	return s
+
+
+func _add_man(s: Squad) -> Soldier:
+	var m := Soldier.new()
+	m.id = _next * 100 + s.men.size()
+	m.squad = s
+	m.team = s.team
+	m.hp = s.hp
+	m.yaw = s.face
+	m.cool = rng.randf() * 0.6
+	m.walk = rng.randf() * TAU
+	s.men.append(m)
+	return m
+
+
+func _place(m: Soldier, p: Vector2) -> void:
+	m.pos = data.push_out(p, RADIUS)
+	m.prev = m.pos
+	m.home = p
+	m.y = data.floor_at(m.pos, data.height_at(m.squad.anchor) + 0.3)
+	m.prev_y = m.y
+
+
+func player_squads() -> Array[Squad]:
+	return squads.filter(func(s: Squad) -> bool: return s.team == 0)
+
+
+func count(team: int) -> int:
+	var n := 0
+	for s in squads:
+		if s.team == team:
+			n += s.men.size()
+	return n
+
+
+## Клетки для начальной расстановки: у дверей домов, по одной на дом.
+func deploy_cells(n: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for pass_no in 2:
+		for h in houses:
+			for c in h.doors:
+				if out.size() < n and not c in out:
+					out.append(c)
+					if pass_no == 0:
+						break
+	return out
+
+
+## Отряд из похода: {cls, level, title, hero}.
+func add_squad_hero(t: Dictionary, cell: Vector2i) -> Squad:
+	var h: Dictionary = t.get("hero", {})
+	var n := UnitTypes.squad_size(t.cls, t.level) + (2 if h.get("trait", "") == "drill" else 0)
+	var s := add_squad(0, t.cls, n, cell, UnitTypes.LEVEL_POWER[t.level])
+	s.title = t.get("title", s.title)
+	s.hero = h
+	return s
+
+
+# ---------- приказы ----------
+func can_go(s: Squad, cell: Vector2i) -> bool:
+	return data.is_free(cell) and not find_route(s, cell).is_empty()
+
+
+func occupant(cell: Vector2i, team: int) -> Squad:
+	for s in squads:
+		if s.team == team and s.cell == cell:
+			return s
+	return null
+
+
+## Приказ игрока. Если клетка занята своим отрядом, отряды меняются местами.
+func order(s: Squad, cell: Vector2i, charge := false) -> bool:
+	if not s.alive() or not data.is_free(cell):
+		return false
+	var other := occupant(cell, s.team)
+	var from := s.cell
+	if not go(s, cell, {}, charge):
+		return false
+	if other and other != s:
+		go(other, from)
+	return true
+
+
+func go(s: Squad, cell: Vector2i, extra: Dictionary = {}, charge := false) -> bool:
+	var route := find_route(s, cell, extra)
+	if route.is_empty():
+		return false
+	s.path.assign(route.map(func(r: Array) -> Vector2: return r[0]))
+	s.path_cells.assign(route.map(func(r: Array) -> Vector2i: return r[1]))
+	s.lengths = PackedFloat32Array([0.0])
+	for i in range(1, s.path.size()):
+		s.lengths.append(s.lengths[-1] + s.path[i].distance_to(s.path[i - 1]))
+	s.cell = cell
+	s.gone = 0.0
+	s.charge = charge
+	s.wall_t = 0.0
+	s.volley = Vector2.INF
+	s.mode = Squad.Mode.MARCH
+	var seg := s.path[1] - s.path[0]
+	for m in s.men:
+		m.prog = clampf((m.pos - s.path[0]).dot(seg.normalized()), 0.0, seg.length())
+		m.best = m.prog
+	return true
+
+
+## Маршрут: массив [точка, клетка]. На подъёме отряд сначала доходит до ближайшего его конца.
+func find_route(s: Squad, cell: Vector2i, extra: Dictionary = {}) -> Array:
+	var starts: Array = []       # [клетка, точки до неё]
+	if s.mode == Squad.Mode.MARCH and s.path.size() > 1:
+		var i := 1
+		while i < s.path.size() - 1 and s.lengths[i] < s.gone:
+			i += 1
+		var ahead: Array = []
+		for k in range(i, s.path.size()):
+			ahead.append([s.path[k], s.path_cells[k]])
+			if s.path_cells[k].x >= 0:
+				starts.append([s.path_cells[k], ahead])
+				break
+		var back: Array = []
+		for k in range(i - 1, -1, -1):
+			back.append([s.path[k], s.path_cells[k]])
+			if s.path_cells[k].x >= 0:
+				starts.append([s.path_cells[k], back])
+				break
+	if starts.is_empty():
+		starts.append([data.cell_at(s.anchor) if data.is_free(data.cell_at(s.anchor)) else s.cell, []])
+	var best: Array = []
+	var best_len := INF
+	for st: Array in starts:
+		var cells := data.find_path(st[0], {cell: true}, extra)
+		if cells.is_empty():
+			continue
+		var pts: Array = [[s.anchor, Vector2i(-1, -1)]]
+		pts.append_array(st[1])
+		if st[1].is_empty():
+			pts[0][1] = cells[0]
+		for i in range(1, cells.size()):
+			for v in data.link_between(cells[i - 1], cells[i]):
+				pts.append([v, Vector2i(-1, -1)])
+			pts.append([data.cell_center(cells[i]), cells[i]])
+		if pts.size() == 1:
+			pts.append([data.cell_center(cells[0]), cells[0]])
+		pts = _shorten(pts)
+		var l := 0.0
+		for i in range(1, pts.size()):
+			l += (pts[i][0] as Vector2).distance_to(pts[i - 1][0])
+		if l < best_len:
+			best_len = l
+			best = pts
+	return best
+
+
+func _shorten(pts: Array) -> Array:
+	var out: Array = [pts[0]]
+	var i := 0
+	while i < pts.size() - 1:
+		var j := i + 1
+		var k := mini(i + 7, pts.size() - 1)
+		while k > j:
+			var all_cells := true
+			for q in range(i + 1, k + 1):
+				if pts[q][1].x < 0:
+					all_cells = false
+			if all_cells and data.level(data.cell_at(pts[i][0])) == data.level(pts[k][1]) and data.straight(pts[i][0], pts[k][0]):
+				break
+			k -= 1
+		out.append(pts[k])
+		i = k
+	return out
+
+
+func use_ability(s: Squad, at := Vector2.INF) -> bool:
+	if s.ability_cd > 0.0 or not s.alive():
+		return false
+	var ok := true
+	match s.ability:
+		"wall":
+			s.wall_t = 9.0
+			s.reform()
+		"rage":
+			s.rage_t = 7.0
+		"slam":
+			for m in s.men:
+				m.swing = 0.0
+				m.fired = true
+			for e in _enemies_near(s.center, 2.4, s.team):
+				var d := (e.pos - s.center)
+				_hurt(e, s.dmg * 1.1, d.normalized() * 5.5, null)
+			event.emit("slam", Vector3(s.center.x, data.height_at(s.center), s.center.y), s)
+		"charge":
+			ok = at != Vector2.INF and s.center.distance_to(at) <= float(UnitTypes.ABILITIES.charge.reach) + 0.5 and go(s, data.cell_at(at), {}, true)
+		"volley":
+			ok = at != Vector2.INF and s.mode == Squad.Mode.HOLD and s.center.distance_to(at) <= float(UnitTypes.ABILITIES.volley.reach) + 0.5
+			if ok:
+				s.volley = at
+				s.volley_n = s.men.size() * (1 if s.pierce else 3)
+				for m in s.men:
+					m.cool = rng.randf() * 0.4
+	if ok:
+		s.ability_cd = UnitTypes.T[s.cls].cooldown * (0.75 if s.hero.get("trait", "") == "fast" else 1.0)
+		if s.hero.get("relic", "") == "horn":
+			s.ability_cd *= 0.75
+		event.emit("ability", Vector3(s.center.x, data.height_at(s.center), s.center.y), s)
+	return ok
+
+
+# ---------- шаг ----------
+func tick() -> void:
+	time += TICK
+	step_no += 1
+	if over == 0:
+		_waves()
+	for sh in ships:
+		_ship(sh)
+	_all.clear()
+	for s in squads:
+		var c := Vector2.ZERO
+		for m in s.men:
+			c += m.pos
+			_all.append(m)
+		if not s.men.is_empty():
+			s.center = c / s.men.size()
+	if step_no % 5 == 0:
+		_find_near()
+	for s in squads:
+		_squad(s)
+	if step_no % 2 == 0:
+		_fill_grid()
+	for m in _all:
+		if m.hp > 0.0:
+			_man(m)
+	_arrows()
+	_houses()
+	for m in corpses:
+		m.dead += TICK
+	if not corpses.is_empty() and corpses[0].dead > 4.0:
+		corpses.pop_front()
+	squads = squads.filter(func(s: Squad) -> bool: return s.alive())
+	ships = ships.filter(func(s: Ship) -> bool: return s.state != Ship.State.GONE)
+	brain.think(TICK)
+	if over == 0:
+		_check_end()
+
+
+func _find_near() -> void:
+	for a in squads:
+		a.near.clear()
+	for i in squads.size():
+		for j in range(i + 1, squads.size()):
+			var a := squads[i]
+			var b := squads[j]
+			if a.team == b.team:
+				continue
+			var d := a.center.distance_to(b.center)
+			if d < 5.2:
+				a.near.append(b)
+				b.near.append(a)
+			else:
+				if a.shot > 0.0 and d < a.shot + 5.0:
+					a.near.append(b)
+				if b.shot > 0.0 and d < b.shot + 5.0:
+					b.near.append(a)
+
+
+func _squad(s: Squad) -> void:
+	s.ability_cd = maxf(0.0, s.ability_cd - TICK)
+	s.wall_t = maxf(0.0, s.wall_t - TICK)
+	s.rage_t = maxf(0.0, s.rage_t - TICK)
+	s.fighting = false
+	for m in s.men:
+		if m.target != null:
+			s.fighting = true
+			break
+	if s.mode == Squad.Mode.MARCH:
+		# враг останавливается, чтобы принять бой; игрок идёт куда приказано
+		if s.team == 0 or not s.fighting or s.shot > 0.0:
+			var v := s.speed * (2.0 if s.charge else 1.0) * (1.35 if s.rage_t > 0.0 else 1.0)
+			# голова колонны ждёт отставших
+			if s.center.distance_to(s.sample(s.gone - s.men.size() * 0.06)) > 1.5 and not s.charge:
+				v *= 0.35
+			s.gone += v * TICK
+		var tail := (s.men.size() / 3) * 0.3
+		s.anchor = s.sample(s.gone)
+		var ahead := s.sample(s.gone + 0.4) - s.sample(s.gone - 0.2)
+		if ahead.length() > 0.05:
+			s.face = atan2(ahead.x, ahead.y)
+		if s.gone >= s.total_len() + minf(tail, 0.4):
+			s.mode = Squad.Mode.HOLD
+			s.charge = false
+			s.anchor = data.cell_center(s.cell)
+			s.reform()
+	elif step_no % 40 == s.id % 40 and s.ship == null and not s.fighting and s.center.distance_to(s.anchor) > 2.0:
+		# бой увёл отряд в сторону: возвращаемся по дороге, а не через обрыв
+		var c := _nearest_free(s.center, s.men[0].y)
+		if c != s.cell and c.x >= 0:
+			s.anchor = data.cell_center(c)
+			go(s, s.cell)
+	elif step_no % 10 == s.id % 10:
+		# строй поворачивается к ближайшей угрозе
+		var best := 7.0
+		var to := Vector2.ZERO
+		for e in s.near:
+			var d := e.center.distance_to(s.anchor)
+			if d < best:
+				best = d
+				to = e.center - s.anchor
+		if to != Vector2.ZERO and absf(angle_difference(s.face, atan2(to.x, to.y))) > 0.6:
+			s.face = atan2(to.x, to.y)
+			s.reform()
+	if s.team == 0 and s.men.size() < s.full:
+		_refill(s)
+
+
+## Пополнение: отряд отдыхает у целого дома, врагов рядом нет.
+func _refill(s: Squad) -> void:
+	var home := refill_house(s)
+	if home == null:
+		s.heal_t = 0.0
+		return
+	s.heal_t += TICK * s.regen
+	if s.heal_t >= 2.4:
+		s.heal_t = 0.0
+		var m := _add_man(s)
+		m.slot = s.men.size() - 1
+		_place(m, home.pos + (s.anchor - home.pos).normalized() * 0.95)
+		m.home = s.hold_slot(m.slot)
+		event.emit("refill", Vector3(m.pos.x, m.y, m.pos.y), s)
+
+
+func _nearest_free(p: Vector2, y: float) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var d := INF
+	var c := data.cell_at(p)
+	for x in range(-2, 3):
+		for z in range(-2, 3):
+			var k := c + Vector2i(x, z)
+			if data.is_free(k):
+				var q := data.cell_center(k)
+				var w := q.distance_to(p) + absf(data.height_at(q) - y) * 4.0
+				if w < d:
+					d = w
+					best = k
+	return best
+
+
+func refill_house(s: Squad) -> House:
+	if s.mode != Squad.Mode.HOLD or s.fighting:
+		return null
+	for e in s.near:
+		if e.center.distance_to(s.anchor) < 5.0:
+			return null
+	for h in houses:
+		if not h.burnt and h.heat <= 0.0 and s.cell in h.doors:
+			return h
+	return null
+
+
+func _fill_grid() -> void:
+	_grid.clear()
+	for m in _all:
+		if m.aboard:
+			continue
+		var k := Vector2i(floori(m.pos.x * 2.0), floori(m.pos.y * 2.0))
+		var a: Variant = _grid.get(k)
+		if a == null:
+			_grid[k] = [m]
+		else:
+			a.append(m)
+
+
+func _separation(m: Soldier) -> Vector2:
+	var out := Vector2.ZERO
+	var kx := floori(m.pos.x * 2.0 - 0.5)
+	var kz := floori(m.pos.y * 2.0 - 0.5)
+	var big := 0.32 if m.squad.mounted or m.squad.mass > 5.0 else 0.0
+	var need := 0.27 + big
+	for x in range(kx, kx + 2):
+		for z in range(kz, kz + 2):
+			var a: Variant = _grid.get(Vector2i(x, z))
+			if a == null:
+				continue
+			for o: Soldier in a:
+				if o == m:
+					continue
+				var d := m.pos - o.pos
+				var l := d.length_squared()
+				if l < need * need:
+					if l < 0.0001:
+						d = Vector2.from_angle(m.id * 1.7)
+						l = 1.0
+					var q := sqrt(l)
+					out += d / q * (need - q) * (1.0 if o.squad.mass >= m.squad.mass else 0.4)
+	return out
+
+
+func _man(m: Soldier) -> void:
+	var s := m.squad
+	m.prev = m.pos
+	m.prev_y = m.y
+	m.prev_yaw = m.yaw
+	m.prev_walk = m.walk
+	m.flash = maxf(0.0, m.flash - TICK * 5.0)
+	m.cool -= TICK
+	m.charged -= TICK
+	m.torch = false
+	if m.aboard:
+		m.amp = 0.0
+		return
+	var marching := s.mode == Squad.Mode.MARCH
+	# отставшие догоняют по пути и после того, как отряд уже встал
+	var late := not marching and m.prog < s.total_len() - 0.3 and m.pos.distance_squared_to(s.anchor) > 1.7
+	m.home = s.march_point(m) if marching or late else s.hold_slot(m.slot)
+	var rage := s.rage_t > 0.0
+	if (step_no + m.id) % 5 == 0 or (m.target and m.target.hp <= 0.0):
+		m.target = _pick(m, marching)
+	var want := m.home
+	var stop := 0.06
+	var speed := s.speed * (1.35 if marching or m.pos.distance_squared_to(m.home) > 1.0 else 1.0) * (1.4 if rage else 1.0) * (2.05 if s.charge else 1.0)
+	var look := s.face
+	var t := m.target
+	if t:
+		var d := t.pos - m.pos
+		var dist := d.length()
+		look = atan2(d.x, d.y)
+		if s.shot > 0.0 and dist > 0.9:
+			if not marching and m.cool <= 0.0 and m.swing < 0.0:
+				m.swing = 0.0
+				m.fired = false
+		elif s.charge:
+			if dist < s.reach + 0.15 and m.charged <= 0.0:
+				m.charged = 0.7
+				m.swing = 0.25
+				m.fired = true
+				_strike(m, t, 2.4, 4.5)
+		else:
+			var r := s.reach + (0.25 if t.squad.mass > 5.0 else 0.0)
+			if dist < r:
+				want = m.pos
+				if m.cool <= 0.0 and m.swing < 0.0:
+					m.swing = 0.0
+					m.fired = false
+			elif not (marching and s.team == 0):
+				want = t.pos - d / dist * r * 0.85
+				speed = s.speed * (1.55 if rage else 1.15)
+	elif s.volley != Vector2.INF:
+		var d := s.volley - m.pos
+		look = atan2(d.x, d.y)
+		if m.cool <= 0.0 and m.swing < 0.0:
+			m.swing = 0.0
+			m.fired = false
+	elif s.goal and not marching and s.team == 1 and not s.goal.burnt:
+		var d := s.goal.pos - m.pos
+		if d.length() < 3.6:
+			look = atan2(d.x, d.y)
+			want = s.goal.pos - d.normalized() * 1.1
+			if d.length() < 1.75:
+				m.torch = true
+				s.goal.heat = 2.0
+				last_action = time
+				s.goal.hp -= TICK * (4.0 if s.mass > 5.0 else 1.0)
+				if m.cool <= 0.0:
+					m.swing = 0.0
+					m.fired = true
+					m.cool = 1.6
+	if m.swing >= 0.0:
+		m.swing += TICK * (1.6 if rage else 1.0)
+		var hit := 0.55 if s.shot > 0.0 else 0.32
+		if m.swing >= hit and not m.fired:
+			m.fired = true
+			m.cool = s.cd * rng.randf_range(0.85, 1.15) * (0.55 if rage else 1.0)
+			if s.volley != Vector2.INF and (t == null or m.pos.distance_to(t.pos) > 0.9):
+				_shoot(m, s.volley + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 0.8, 0.0)
+				m.cool = 0.75 if not s.pierce else 9.0
+				s.volley_n -= 1
+				if s.volley_n <= 0:
+					s.volley = Vector2.INF
+			elif t and t.hp > 0.0:
+				if s.shot > 0.0 and m.pos.distance_to(t.pos) > 0.9:
+					_shoot(m, t.pos + _lead(t), 1.0)
+				elif m.pos.distance_to(t.pos) < s.reach + 0.4:
+					_strike(m, t, 0.35 if s.shot > 0.0 else 1.0, 1.0)
+					if s.sweep > 1:
+						var left := s.sweep - 1
+						for e in _enemies_near(t.pos, 0.6, m.team):
+							if e != t and left > 0:
+								left -= 1
+								_strike(m, e, 0.6, 1.2)
+		if m.swing >= (0.95 if s.shot > 0.0 else 0.72):
+			m.swing = -1.0
+	# движение
+	var step := want - m.pos
+	var l := step.length()
+	var v := Vector2.ZERO
+	if l > stop and s.wall_t <= 0.0 or l > 0.5:
+		v = step / l * minf(speed, l / TICK * 0.5)
+	if m.swing >= 0.0 and not s.charge:
+		v *= 0.25
+	if step_no % 2 == 0:
+		v += _separation(m) * 7.0
+	v += m.push
+	m.push *= 0.78
+	if v.length_squared() > 0.0004:
+		_move(m, v * TICK)
+	var moved := m.pos.distance_to(m.prev)
+	var real := moved / TICK
+	if (marching or late) and l > 0.3 and real < 0.35 and m.target == null:
+		m.stuck += TICK
+	elif not marching and l > 1.6 and real < 0.35 and m.target == null and not m.torch:
+		m.stuck += TICK
+	else:
+		m.stuck = maxf(0.0, m.stuck - TICK * 0.7)
+	# толкотня на месте тоже считается: важно, продвинулся ли боец по дороге
+	if m.target or m.torch or (l < 1.6 and not marching and not late) or m.prog > m.best + 0.1 or (marching and m.prog > s.gone - 2.2):
+		m.best = m.prog
+		m.idle = 0.0
+	else:
+		m.idle += TICK
+	if m.stuck > 7.0 or m.idle > 7.0:  # крайний случай: отбившийся возвращается в строй
+		m.stuck = 0.0
+		m.idle = 0.0
+		m.prog = maxf(s.gone - 1.0, 0.0) if marching else 1e6
+		m.best = m.prog
+		_place(m, s.hold_slot(m.slot) if not marching else s.sample(m.prog))
+	m.amp = lerpf(m.amp, clampf(real / 1.2, 0.0, 1.0) if real > 0.18 else 0.0, 0.35)
+	m.walk += moved * (6.5 if s.mounted else 11.0) / UnitTypes.T[s.cls].size
+	if m.target == null and not m.torch and s.volley == Vector2.INF and real > 0.3 and l > 0.15:
+		look = atan2(step.x, step.y)
+	m.yaw = rotate_toward(m.yaw, look, TICK * 9.0)
+
+
+## Шаг с проверкой обрыва: на крутой перепад не ступить, вдоль стены можно скользить.
+func _move(m: Soldier, d: Vector2) -> void:
+	var l := d.length()
+	if l > 0.3:
+		d *= 0.3 / l
+	# упёрлись в ствол или колодец - обходим сбоку, а не толкаемся лбом
+	var ahead := data.push_out(m.pos + d, RADIUS) - m.pos
+	var turn := 0.0
+	if ahead.dot(d) < d.length_squared() * 0.45:
+		var side := d.cross(ahead)
+		turn = 1.25 * (signf(side) if absf(side) > 0.00002 else (1.0 if m.id % 2 == 0 else -1.0))
+		d = d.rotated(turn)
+	for t: Vector2 in [d, Vector2(d.x, 0), Vector2(0, d.y)]:
+		var dist := t.length()
+		if dist < 0.0005:
+			continue
+		var p := data.push_out(m.pos + t, RADIUS)
+		var h := data.floor_at(p, m.y)
+		# заглядываем чуть вперёд, чтобы не сползать с обрыва мелкими шажками
+		var look := data.floor_at(m.pos + t / dist * 0.16, m.y)
+		var limit := 0.27 if m.stuck < 0.6 else 0.6  # застрявший идёт точно по середине прохода
+		if h < 0.0 or absf(look - m.y) > limit or absf(h - m.y) > limit:
+			continue
+		m.pos = p
+		m.y = h
+		return
+
+
+func _pick(m: Soldier, marching: bool) -> Soldier:
+	var s := m.squad
+	if s.near.is_empty():
+		return null
+	var best: Soldier = null
+	var best_d := INF
+	var melee := AGGRO
+	if s.team == 0 and marching:
+		melee = s.reach + 0.2
+	elif s.wall_t > 0.0:
+		melee = s.reach + 0.25
+	elif s.team == 1:
+		melee = 2.6
+	for e in s.near:
+		for o in e.men:
+			if o.hp <= 0.0:
+				continue
+			var d := m.pos.distance_squared_to(o.pos)
+			if d >= best_d:
+				continue
+			if d < melee * melee and not o.aboard and absf(o.y - m.y) < 0.75:
+				var leash := LEASH + (1.3 if o.target and o.target.squad == s else 0.0)  # кто напал сам, того достаём дальше
+				if s.team == 0 and not marching and o.pos.distance_squared_to(s.anchor) > leash * leash:
+					continue
+				best = o
+				best_d = d
+	if s.shot > 0.0 and best_d > 0.8 and not marching and s.volley == Vector2.INF:
+		best = null
+		var r2 := INF
+		var hi := m.y
+		for e in s.near:
+			# каждый стрелок берёт свою цель, чтобы залп не ушёл в одного
+			for k in mini(5, e.men.size()):
+				var o := e.men[(m.id * 7 + k * 3 + step_no) % e.men.size()]
+				if o.hp <= 0.0:
+					continue
+				var r := s.shot + clampf((hi - o.y) * 0.7, -1.5, 2.8)
+				var d := m.pos.distance_squared_to(o.pos)
+				if d < r * r and d < r2:
+					r2 = d
+					best = o
+	return best
+
+
+func _enemies_near(p: Vector2, r: float, team: int) -> Array[Soldier]:
+	var out: Array[Soldier] = []
+	for s in squads:
+		if s.team != team and s.center.distance_to(p) < r + 4.0:
+			for m in s.men:
+				if m.hp > 0.0 and not m.aboard and m.pos.distance_squared_to(p) < r * r:
+					out.append(m)
+	return out
+
+
+func _strike(a: Soldier, t: Soldier, k: float, knock: float) -> void:
+	var s := a.squad
+	var d := t.pos - a.pos
+	d = d.normalized() if d.length() > 0.01 else Vector2.RIGHT
+	var dmg := s.dmg * k
+	if a.y > t.y + 0.35:
+		dmg *= 1.3
+	elif a.y < t.y - 0.35:
+		dmg *= 0.8
+	var front := d.dot(Vector2(sin(t.yaw), cos(t.yaw))) < -0.2
+	if not front:
+		dmg *= 1.5
+	if s.cls == "spear":
+		if t.squad.mounted or t.squad.charge or t.squad.cls == "e_runner":
+			dmg *= 1.6
+		if s.mode == Squad.Mode.MARCH and not s.charge:
+			dmg *= 0.5
+	elif t.squad.cls == "spear" and s.mounted and not t.squad.fighting:
+		dmg *= 0.7
+	var chance := t.squad.block
+	if t.squad.wall_t > 0.0:
+		chance = 0.85
+	if front and rng.randf() < chance:
+		t.push += d * knock * 0.5 / t.squad.mass
+		event.emit("block", Vector3(t.pos.x, t.y + 0.35, t.pos.y), null)
+		return
+	_hurt(t, dmg, d * knock * 1.5, a)
+
+
+func _hurt(t: Soldier, dmg: float, push: Vector2, by: Soldier) -> void:
+	if t.hp <= 0.0:
+		return
+	if t.squad.rage_t > 0.0:
+		dmg *= 1.15
+	if t.squad.hero.get("trait", "") == "tough":
+		dmg *= 0.85
+	t.hp -= dmg
+	last_action = time
+	t.flash = 1.0
+	t.push += push / t.squad.mass
+	if by and t.target == null and by.squad.shot <= 0.0 and not t.aboard and absf(by.y - t.y) < 0.75:
+		t.target = by
+	event.emit("hit", Vector3(t.pos.x, t.y + 0.35, t.pos.y), t)
+	if t.hp <= 0.0:
+		t.dead = 0.0
+		t.target = null
+		t.squad.men.erase(t)
+		t.squad.take_slots()
+		if t.team == 1:
+			kills += 1
+		corpses.append(t)
+		event.emit("death", Vector3(t.pos.x, t.y, t.pos.y), t)
+		if t.squad.men.is_empty():
+			event.emit("squad_lost", Vector3(t.pos.x, t.y, t.pos.y), t.squad)
+
+
+# ---------- стрелы ----------
+func _lead(t: Soldier) -> Vector2:
+	return (t.pos - t.prev) / TICK * 0.6
+
+
+func _shoot(m: Soldier, to: Vector2, aim: float) -> void:
+	var s := m.squad
+	var d := m.pos.distance_to(to)
+	var spread := 0.05 * d * (0.55 if s.pierce else 1.0) * (0.65 if s.hero.get("trait", "") == "eye" else 1.0)
+	to += Vector2(rng.randfn(), rng.randfn()) * spread * (0.6 if aim > 0.0 else 1.0)
+	d = maxf(0.5, m.pos.distance_to(to))
+	var flat := 13.0 if s.pierce else 8.2
+	var t := d / flat
+	var y0 := m.y + 0.36
+	var y1 := maxf(data.height_at(to), 0.0) + 0.2
+	arrows.append({"p": Vector3(m.pos.x, y0, m.pos.y), "q": Vector3(m.pos.x, y0, m.pos.y), "v": Vector3((to.x - m.pos.x) / t, (y1 - y0) / t + G * t * 0.5, (to.y - m.pos.y) / t),
+		"team": m.team, "dmg": s.dmg, "pierce": s.pierce, "from_y": m.y, "hits": 0})
+	event.emit("shot", Vector3(m.pos.x, y0, m.pos.y), s)
+
+
+func _arrows() -> void:
+	var live: Array[Dictionary] = []
+	for a in arrows:
+		a.q = a.p
+		var v: Vector3 = a.v
+		var p: Vector3 = a.p + v * TICK
+		v.y -= G * TICK
+		a.v = v
+		a.p = p
+		var flat := Vector2(p.x, p.z)
+		var h := maxf(data.height_at(flat), -0.05)
+		var hit := false
+		if v.y < 0.0 and p.y < h + 1.1 or a.pierce:
+			# проверяем отрезок полёта, а не только его конец
+			for k: float in [0.33, 0.66, 1.0]:
+				var q: Vector3 = (a.q as Vector3).lerp(p, k)
+				for s in squads:
+					if s.team == a.team or s.center.distance_squared_to(Vector2(q.x, q.z)) > 9.0:
+						continue
+					for m in s.men:
+						var tall := 0.62 * float(UnitTypes.T[s.cls].size) + (0.27 if s.mounted else 0.0)
+						if m.hp > 0.0 and absf(m.pos.x - q.x) < 0.17 and absf(m.pos.y - q.z) < 0.17 and q.y > m.y - 0.05 and q.y < m.y + tall:
+							_arrow_hit(a, m)
+							hit = not a.pierce or a.hits >= 3
+							break
+					if hit:
+						break
+				if hit:
+					break
+		if hit:
+			continue
+		if p.y <= h:
+			if h > 0.0:
+				stuck.append({"p": Vector3(p.x, h + 0.05, p.z), "v": v, "t": time})
+				if stuck.size() > 120:
+					stuck.pop_front()
+			continue
+		live.append(a)
+	arrows = live
+	while not stuck.is_empty() and time - float(stuck[0].t) > 9.0:
+		stuck.pop_front()
+
+
+func _arrow_hit(a: Dictionary, m: Soldier) -> void:
+	a.hits += 1
+	var v := Vector2(a.v.x, a.v.z).normalized()
+	var front := v.dot(Vector2(sin(m.yaw), cos(m.yaw))) < 0.1
+	var chance := m.squad.block_arrow * (0.45 if a.pierce else 1.0)
+	if m.squad.wall_t > 0.0:
+		chance = 0.97
+	if front and rng.randf() < chance:
+		event.emit("block", Vector3(m.pos.x, m.y + 0.35, m.pos.y), null)
+		return
+	var dmg: float = a.dmg * (1.0 if front else 1.25)
+	if float(a.from_y) > m.y + 0.8:
+		dmg *= 1.25
+	_hurt(m, dmg, v * 1.2, null)
+
+
+# ---------- корабли, волны, дома ----------
+func _waves() -> void:
+	if wave >= waves.size():
+		return
+	wave_timer -= TICK
+	# следующая волна приходит по таймеру или раньше, если поле почти чистое
+	if wave > 0 and wave_timer > 5.0 and count(1) <= 3 and ships.is_empty():
+		wave_timer = 5.0
+	if wave_timer <= 0.0:
+		var w: Dictionary = waves[wave]
+		wave += 1
+		wave_timer = w.get("pause", 38.0)
+		for s: Dictionary in w.ships:
+			send_ship(s)
+		event.emit("wave", Vector3.ZERO, wave)
+
+
+func send_ship(info: Dictionary) -> Ship:
+	var sh := Ship.new()
+	var spot := brain.pick_landing(info.get("side", -1))
+	sh.model = info.model
+	sh.cell = spot.cell
+	sh.land = spot.land
+	sh.dir = spot.dir
+	sh.dist = Ship.START + rng.randf_range(0, 6)
+	sh.prev_dist = sh.dist
+	for q: Array in info.squads:
+		var s := add_squad(1, q[0], q[1], sh.cell, info.get("power", 1.0))
+		s.ship = sh
+		s.anchor = sh.land
+		sh.squads.append(s)
+		for m in s.men:
+			m.aboard = true
+			sh.queue.append(m)
+	_deck(sh)
+	for m in sh.queue:
+		m.prev = m.pos
+	ships.append(sh)
+	event.emit("ship", Vector3(sh.land.x, 0, sh.land.y), sh)
+	return sh
+
+
+func _deck(sh: Ship) -> void:
+	for i in sh.queue.size():
+		var m := sh.queue[i]
+		m.prev = m.pos
+		m.pos = sh.deck(i, sh.queue.size()) if sh.state == Ship.State.SAIL else m.pos
+		m.y = 0.12
+		m.prev_y = 0.12
+		m.yaw = sh.yaw()
+		m.prev_yaw = m.yaw
+
+
+func _ship(sh: Ship) -> void:
+	sh.prev_dist = sh.dist
+	sh.queue = sh.queue.filter(func(m: Soldier) -> bool: return m.hp > 0.0)
+	match sh.state:
+		Ship.State.SAIL:
+			sh.dist = maxf(0.0, sh.dist - Ship.SPEED * clampf(sh.dist / 4.0, 0.18, 1.0) * TICK)
+			_deck(sh)
+			if sh.dist <= 0.02:
+				sh.state = Ship.State.UNLOAD
+				event.emit("landed", Vector3(sh.land.x, 0, sh.land.y), sh)
+		Ship.State.UNLOAD:
+			sh.timer -= TICK
+			if not sh.queue.is_empty():
+				if sh.timer <= 0.0:
+					sh.timer = 0.13
+					_jump(sh, sh.queue.pop_front())
+			elif sh.timer < -5.0:
+				sh.state = Ship.State.LEAVE
+		Ship.State.LEAVE:
+			sh.dist += Ship.SPEED * 0.8 * clampf((sh.dist + 0.4) / 3.0, 0.1, 1.0) * TICK
+			if sh.dist > Ship.START:
+				sh.state = Ship.State.GONE
+
+
+## Боец спрыгивает на песок и встаёт в строй на клетке высадки.
+func _jump(sh: Ship, m: Soldier) -> void:
+	m.aboard = false
+	var p := sh.land
+	while data.height_at(p) < 0.08 and p.distance_to(sh.land) < 2.0:
+		p -= sh.dir * 0.08
+	m.prog = 1e6
+	m.pos = p - sh.dir * 0.1 + Vector2(sh.dir.y, -sh.dir.x) * rng.randf_range(-0.35, 0.35)
+	m.y = maxf(data.height_at(m.pos), 0.02)
+	m.squad.ship = null
+	m.squad.anchor = data.cell_center(sh.cell)
+
+
+func _houses() -> void:
+	for h in houses:
+		if h.burnt:
+			continue
+		if h.heat > 0.0:
+			h.heat -= TICK
+			if h.hp <= 0.0:
+				h.burnt = true
+				h.heat = 14.0
+				event.emit("house_lost", Vector3(h.pos.x, h.y, h.pos.y), h)
+
+
+func houses_left() -> int:
+	var n := 0
+	for h in houses:
+		if not h.burnt:
+			n += 1
+	return n
+
+
+func _check_end() -> void:
+	# Волны кончились, а драки давно нет: последние налётчики застряли или струсили и бегут.
+	if wave >= waves.size() and ships.is_empty() and time - last_action > 45.0:
+		for s in squads:
+			if s.team == 1:
+				for m: Soldier in s.men.duplicate():
+					_hurt(m, 1e4, Vector2.ZERO, null)
+	if houses_left() == 0 or player_squads().is_empty():
+		over = -1
+		event.emit("over", Vector3.ZERO, -1)
+	elif wave >= waves.size() and not waves.is_empty() and count(1) == 0:
+		over = 1
+		event.emit("over", Vector3.ZERO, 1)

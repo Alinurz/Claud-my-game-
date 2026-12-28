@@ -1,0 +1,54 @@
+extends SceneTree
+## Бот проходит целый поход: сложность, экономика, потери.
+## godot --headless --path . --script tests/campaign_sim.gd -- ЗЕРНО
+
+
+func _initialize() -> void:
+	var c := Campaign.start(int(OS.get_cmdline_user_args()[0]))
+	var out: PackedStringArray = []
+	while c.finished == 0:
+		var open := c.open_nodes()
+		var node: Dictionary = open[0]
+		for n: Dictionary in open:
+			if n.reward == "recruit" and c.heroes.size() < c.limit() or n.reward != "recruit" and node.reward == "recruit" and c.heroes.size() >= c.limit():
+				node = n
+		for k: String in c.relics.duplicate():
+			for h: Dictionary in c.heroes:
+				if h.relic == "":
+					c.give_relic(h, k)
+					break
+		while true:
+			var h: Dictionary = c.heroes[0]
+			for q: Dictionary in c.heroes:
+				if q.level < h.level:
+					h = q
+			if not c.level_up(h):
+				break
+		var ids: Array = c.heroes.map(func(h: Dictionary) -> int: return h.id).slice(-c.limit())
+		var d := IslandData.load_file("res://assets/maps/%s.json" % node.island)
+		var b := Battle.new(d, c.seed_value + node.id)
+		b.waves = WaveMaker.make(node.diff, c.seed_value + node.id * 31)
+		b.wave_timer = 16.0
+		var team := c.team(ids)
+		var cells := b.deploy_cells(team.size())
+		for i in team.size():
+			var t: Dictionary = team[i]
+			Roster.apply(b.add_squad_hero(t, cells[i]), t.hero)
+		var bot := BattleBot.new(b)
+		while b.over == 0 and b.time < 900:
+			b.tick()
+			bot.think(Battle.TICK)
+		if b.over == 0:
+			print("ЗАСТРЯЛ бой на %s, волна %d/%d" % [node.island, b.wave, b.waves.size()])
+			for q: Squad in b.squads:
+				print("  ", q.team, " ", q.cls, " ", q.men.size(), " клетка ", q.cell, " центр ", d.cell_at(q.center), " режим ", q.mode, " цель ", q.goal, " бой ", q.fighting, " якорь ", q.anchor, " корабль ", q.ship)
+				if q.team == 1:
+					for m in q.men:
+						print("      ", m.pos, " y ", m.y, " клетка ", d.cell_at(m.pos), " свободна ", d.is_free(d.cell_at(m.pos)))
+			for sh in b.ships:
+				print("  корабль ", sh.state, " ", sh.cell, " ", sh.queue.size())
+		var alive := b.player_squads().map(func(s: Squad) -> int: return s.hero.id)
+		var got := c.settle(node, ids, {"result": b.over, "houses": b.houses_left(), "alive": alive})
+		out.append("%d) %s сл.%.1f отр.%d итог %d дома %d/%d пал %d %.0fс м.%d" % [node.col + 1, node.island, node.diff, ids.size(), b.over, b.houses_left(), b.houses.size(), got.fallen.size(), b.time, c.coins])
+	print("поход %s: %s\n  " % [OS.get_cmdline_user_args()[0], "ПОБЕДА" if c.finished > 0 else "ПОРАЖЕНИЕ"], "\n  ".join(out))
+	quit()

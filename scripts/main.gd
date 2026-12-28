@@ -1,99 +1,199 @@
-extends Node3D
-## Точка входа: собирает остров, камеру, погоду и интерфейс.
+extends Node
+## Приложение: переходы между меню, картой похода, боем и прогулкой; настройки и звук моря.
 
-const MAP := "res://assets/maps/island_01.json"
 const SETTINGS := "user://settings.cfg"
 
-var data: IslandData
-var island := IslandView.new()
-var camera := OrbitCamera.new()
-var weather := Weather.new()
-var hud := Hud.new()
-var marker := CellMarker.new()
-var bench := Benchmark.new()
+var world: World
+var screen: Node
+var camp: Campaign
+var settings := {"sound": true, "fps60": true, "shadows": true, "fps": false, "record": 0}
 var sound := AudioStreamPlayer.new()
-var settings := {"sound": true, "fps60": true, "shadows": true, "fps": false}
+var fade := ColorRect.new()
 
 
 func _ready() -> void:
-	data = IslandData.load_file(MAP)
-	add_child(weather)
-	add_child(island)
-	island.build(data)
-	var flock := Flock.new()
-	flock.setup(data, island.surface)
-	add_child(flock)
-	add_child(Gulls.new())
-	add_child(marker)
-	camera.sun = weather.sun
-	add_child(camera)
-	var ground := (island.get_node("Terrain") as MeshInstance3D).material_override as ShaderMaterial
-	weather.surfaces = [island.surface, island.cloth, ground]
-	weather.set_now("clear")
-	add_child(hud)
-	bench.camera = camera
-	add_child(bench)
+	add_child(Sfx.new())
 	sound.stream = preload("res://assets/audio/sea.ogg")
 	(sound.stream as AudioStreamOggVorbis).loop = true
-	sound.volume_db = -9.0
+	sound.volume_db = -11.0
 	add_child(sound)
-
-	hud.set_title(data.title)
-	hud.weather_pressed.connect(func() -> void:
-		var t := weather.next()
-		hud.set_weather_icon(weather.current)
-		hud.hint(t, 1.2))
-	hud.home_pressed.connect(func() -> void:
-		camera.reset_view()
-		marker.hide_marker())
-	hud.setting_changed.connect(_on_setting)
-	hud.benchmark_pressed.connect(func() -> void:
-		hud.report("Идёт замер, не трогайте экран")
-		bench.run())
-	bench.finished.connect(func(t: String) -> void:
-		print(t)
-		hud.report(t))
-	camera.tapped.connect(_on_tap)
-	_load_settings()
-	hud.hint("Палец вращает остров, два пальца приближают и двигают", 5.0)
-	if OS.has_feature("editor") or OS.has_feature("pc"):
-		var args := OS.get_cmdline_user_args()
-		if not args.is_empty():
-			add_child(preload("res://tests/shots.gd").new(self, args))
+	var top := CanvasLayer.new()
+	top.layer = 20
+	fade.color = Color("dfeae6")
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(fade)
+	add_child(top)
+	var f := ConfigFile.new()
+	if f.load(SETTINGS) == OK:
+		for k: String in settings:
+			settings[k] = f.get_value("main", k, settings[k])
+	camp = Campaign.load_saved()
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty() and OS.has_feature("pc"):
+		add_child(load("res://tests/shots.gd").new(self, args))
+		return
+	menu()
 
 
-func _on_tap(p: Vector2) -> void:
-	var hit := data.raycast(camera.cam.project_ray_origin(p), camera.cam.project_ray_normal(p))
-	if hit != Vector3.INF:
-		var c := data.cell_at(Vector2(hit.x, hit.z))
-		if data.is_free(c):
-			marker.show_at(data, c)
-			return
-	marker.hide_marker()
+# ---------- переходы ----------
+func _cover(to: float) -> void:
+	var t := create_tween()
+	t.tween_property(fade, "color:a", to, 0.35)
+	await t.finished
 
 
-func _on_setting(key: String, on: bool) -> void:
-	settings[key] = on
-	_apply_settings()
+func open_world(id: String, sky: String) -> void:
+	await _cover(1.0)
+	_drop()
+	world = World.create(id, sky)
+	add_child(world)
+	apply_settings()
+
+
+func _drop() -> void:
+	for n: Node in [screen, world]:
+		if n:
+			remove_child(n)
+			n.queue_free()
+	screen = null
+	world = null
+
+
+func _set_screen(s: Node) -> void:
+	screen = s
+	add_child(s)
+
+
+func menu() -> void:
+	await open_world("island_01", "clear")
+	world.camera.view(0.62, deg_to_rad(33), 25.0, Vector3(-7, 0, 1).rotated(Vector3.UP, 0.62))
+	world.camera.input_enabled = false
+	var m := MenuScreen.new()
+	_set_screen(m)
+	m.setup(camp != null and camp.finished == 0, int(settings.record))
+	m.picked.connect(_on_menu)
+	_cover(0.0)
+
+
+func _on_menu(what: String) -> void:
+	match what:
+		"new":
+			camp = Campaign.start(randi())
+			camp.save()
+			map()
+		"continue":
+			map()
+		"endless":
+			endless()
+		"walk":
+			walk()
+
+
+func map() -> void:
+	await _cover(1.0)
+	_drop()
+	var s := CampaignScreen.new()
+	_set_screen(s)
+	s.setup(camp)
+	s.left.connect(menu)
+	s.battle_chosen.connect(fight)
+	_cover(0.0)
+
+
+func fight(node: Dictionary, ids: Array) -> void:
+	await open_world(node.island, node.weather)
+	var b := BattleScreen.new()
+	b.tutorial = camp.battles == 0
+	_set_screen(b)
+	b.setup(world, camp.team(ids), WaveMaker.make(node.diff, camp.seed_value + node.id * 31), camp.seed_value + node.id)
+	_cover(0.0)
+	var r: Dictionary = await b.finished
+	var got := camp.settle(node, ids, r)
+	camp.save()
+	var lines: Array = [["house", Ui.INK, "Уцелело домов: %d из %d" % [r.houses, r.total]], ["skull", Ui.INK, "Повержено налётчиков: %d" % r.kills]]
+	if got.coins > 0:
+		lines.append(["coin", Color("d8a03c"), "Получено монет: %d" % got.coins])
+	if got.recruit:
+		lines.append(["recruit", Color("d8a03c"), "К походу примыкает %s, %s" % [got.recruit.name, String(UnitTypes.T[got.recruit.cls].title).to_lower()]])
+	if got.relic != "":
+		lines.append(["relic", Color("d8a03c"), "%s. %s" % Roster.RELICS[got.relic]])
+	if not got.fallen.is_empty():
+		lines.append(["skull", Ui.CORAL, "Погибшие командиры: %s" % ", ".join(got.fallen)])
+	var res := ResultScreen.new()
+	add_child(res)
+	res.setup("Остров спасён" if r.result > 0 else "Остров потерян", lines)
+	await res.closed
+	res.queue_free()
+	if camp.finished != 0:
+		await _ending()
+	else:
+		map()
+
+
+func _ending() -> void:
+	var res := ResultScreen.new()
+	add_child(res)
+	var won := camp.finished > 0
+	res.setup("Прилив отступил" if won else "Поход окончен", [["star" if won else "skull", Color("d8a03c") if won else Ui.CORAL, "Боёв: %d. Погибших командиров: %d" % [camp.battles, camp.fallen.size()]]], "В меню")
+	await res.closed
+	res.queue_free()
+	Campaign.erase()
+	camp = null
+	menu()
+
+
+func endless() -> void:
+	await open_world("island_01", ["clear", "sunset"].pick_random())
+	var b := BattleScreen.new()
+	b.endless = true
+	b.difficulty = 1.5
+	_set_screen(b)
+	var team: Array = []
+	for cls: String in ["sword", "spear", "archer", "sword", "heavy", "archer"]:
+		team.append({"cls": cls, "level": 1, "title": UnitTypes.T[cls].title})
+	b.setup(world, team, WaveMaker.make(1.5, randi(), 3), randi())
+	_cover(0.0)
+	var r: Dictionary = await b.finished
+	var best: bool = r.wave > int(settings.record)
+	if best:
+		settings.record = r.wave
+		save_settings()
+	var res := ResultScreen.new()
+	add_child(res)
+	res.setup("Новый рекорд" if best else "Осада окончена", [["ship", Ui.INK, "Волн отбито: %d. Лучший результат: %d" % [r.wave - 1, int(settings.record)]], ["skull", Ui.INK, "Повержено налётчиков: %d" % r.kills]], "В меню")
+	await res.closed
+	res.queue_free()
+	menu()
+
+
+func walk() -> void:
+	await open_world("island_01", "clear")
+	var w := WalkScreen.new()
+	_set_screen(w)
+	w.setup(self)
+	_cover(0.0)
+
+
+# ---------- настройки ----------
+func set_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	apply_settings()
+	save_settings()
+
+
+func save_settings() -> void:
 	var f := ConfigFile.new()
 	for k: String in settings:
 		f.set_value("main", k, settings[k])
 	f.save(SETTINGS)
 
 
-func _load_settings() -> void:
-	var f := ConfigFile.new()
-	if f.load(SETTINGS) == OK:
-		for k: String in settings:
-			settings[k] = f.get_value("main", k, settings[k])
-	for k: String in settings:
-		hud.set_switch(k, settings[k])
-	_apply_settings()
-
-
-func _apply_settings() -> void:
+func apply_settings() -> void:
 	Engine.max_fps = 60 if settings.fps60 else 30
-	weather.sun.shadow_enabled = settings.shadows
+	Sfx.enabled = settings.sound
+	if world:
+		world.weather.sun.shadow_enabled = settings.shadows
 	if settings.sound and not sound.playing:
 		sound.play()
 	elif not settings.sound:
@@ -103,5 +203,15 @@ func _apply_settings() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		sound.stream_paused = true
+		if screen is BattleScreen and not screen.paused:
+			screen.toggle_pause()  # звонок не должен стоить острова
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		sound.stream_paused = false
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and fade.color.a < 0.05:
+		# системная кнопка «назад»: из боя без вопроса не выходим
+		if screen is BattleScreen:
+			screen.hud.toggle_menu()
+		elif screen is MenuScreen:
+			get_tree().quit()
+		else:
+			menu()

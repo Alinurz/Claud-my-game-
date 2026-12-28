@@ -1,0 +1,33 @@
+class_name Soldier
+extends RefCounted
+## Один воин. Все решения принимает Battle, здесь только состояние.
+
+var id := 0
+var squad: Squad
+var team := 0
+var pos := Vector2.ZERO
+var prev := Vector2.ZERO
+var y := 0.0
+var prev_y := 0.0
+var push := Vector2.ZERO     ## скорость от удара
+var yaw := 0.0
+var prev_yaw := 0.0
+var hp := 1.0
+var slot := 0
+var home := Vector2.ZERO     ## место в строю
+var prog := 0.0             ## пройдено по пути отряда
+var idle := 0.0             ## сколько секунд не продвигается по дороге
+var best := 0.0             ## докуда дошёл
+var stuck := 0.0            ## сколько секунд топчется на месте в походе
+var target: Soldier
+var cool := 0.0
+var swing := -1.0            ## время с начала удара, -1 - не бьёт
+var fired := false
+var walk := 0.0
+var prev_walk := 0.0
+var amp := 0.0
+var flash := 0.0
+var dead := -1.0             ## время с момента гибели
+var aboard := false
+var charged := 0.0           ## пауза между таранными ударами
+var torch := false

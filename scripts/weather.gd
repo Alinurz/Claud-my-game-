@@ -52,6 +52,12 @@ func set_now(id: String) -> void:
 	_push()
 
 
+func add_surface(m: ShaderMaterial) -> void:
+	surfaces.append(m)
+	if not _state.is_empty():
+		m.set_shader_parameter("shade_color", _state.shade)
+
+
 func next() -> String:
 	change(ORDER[(ORDER.find(current) + 1) % ORDER.size()])
 	return PRESETS[current].title

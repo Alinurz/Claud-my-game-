@@ -16,7 +16,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_map()
+	_islands()
 	await _gestures()
+	_campaign()
 	print("Провалено: %d" % failed)
 	quit(1 if failed else 0)
 
@@ -54,6 +56,22 @@ func _map() -> void:
 	# луч сверху попадает в рельеф, мимо острова - в море
 	check(d.raycast(Vector3(-4, 40, 4), Vector3.DOWN) != Vector3.INF, "касание попадает в остров")
 	check(d.raycast(Vector3(35, 40, 0), Vector3.DOWN) == Vector3.INF, "касание по морю не выбирает клетку")
+
+
+## Все острова: ни одного отрезанного места, у каждого дома есть подход, есть куда причалить с разных сторон.
+func _islands() -> void:
+	print("Острова")
+	for id: String in JSON.parse_string(FileAccess.get_file_as_string("res://assets/maps/index.json")):
+		var d := IslandData.load_file("res://assets/maps/%s.json" % id)
+		var b := Battle.new(d, 1)
+		var seen := d.reachable_from(b.landing_cells[0].cell)
+		var lost := 0
+		for r in d.rows:
+			for c in d.cols:
+				if d.is_free(Vector2i(c, r)) and not seen.has(Vector2i(c, r)):
+					lost += 1
+		var doors: int = b.houses.map(func(h: House) -> int: return h.doors.size()).min()
+		check(lost == 0 and doors > 0 and b.landing_cells.size() >= 8, "%s: отрезано клеток %d, подходов к дому от %d, причалов %d" % [id, lost, doors, b.landing_cells.size()])
 
 
 func _touch(cam: OrbitCamera, i: int, p: Vector2, down: bool) -> void:
@@ -141,3 +159,45 @@ func _drag_two(cam: OrbitCamera, c: Vector2, d: Vector2) -> void:
 	_drag(cam, 1, c + Vector2(60, 0), c + Vector2(60, 0) + d)
 	_touch(cam, 0, c, false)
 	_touch(cam, 1, c, false)
+
+
+## Поход: карта связна, потери и награды верны, сохранение возвращает то же самое.
+func _campaign() -> void:
+	var bad := 0
+	for s in 60:
+		var c := Campaign.start(s)
+		var seen := {0: true}
+		for n: Dictionary in c.nodes:
+			if seen.has(n.id):
+				for id: int in n.next:
+					seen[id] = true
+			if n.next.is_empty() and n.col < Campaign.COLUMNS - 1:
+				bad += 1
+		if seen.size() != c.nodes.size():
+			bad += 1
+		var used := {}
+		for n: Dictionary in c.nodes:
+			used[n.island] = true
+		if used.size() != c.nodes.size():
+			bad += 1
+	check(bad == 0, "60 карт похода: все острова достижимы и не повторяются")
+	Campaign.erase()
+	var c := Campaign.start(5)
+	var first: Dictionary = c.nodes[0]
+	var got := c.settle(first, [0, 1, 2, 3], {"result": 1, "houses": 5, "alive": [0, 2, 3]})
+	check(c.heroes.size() == 4 and got.fallen.size() == 1 and got.recruit != null, "погибший командир выбыл, новый пришёл")
+	check(c.coins == 6 + got.coins and first.state == "won", "монеты начислены: %d" % got.coins)
+	c.coins = 8
+	check(c.level_up(c.heroes[0]) and c.coins == 0 and not c.level_up(c.heroes[0]), "уровень стоит монет")
+	c.relics = ["mail", "horn"]
+	c.give_relic(c.heroes[0], "mail")
+	c.give_relic(c.heroes[0], "horn")
+	check(c.relics == ["mail"] and c.heroes[0].relic == "horn", "снаряжение меняется без потерь")
+	c.save()
+	var l := Campaign.load_saved()
+	check(JSON.stringify(l.nodes) == JSON.stringify(c.nodes) and JSON.stringify(l.heroes) == JSON.stringify(c.heroes) and l.coins == c.coins and l.col == c.col, "сохранение читается без потерь")
+	var f := FileAccess.open(Campaign.PATH, FileAccess.WRITE)
+	f.store_string("{обрыв")
+	f.close()
+	check(Campaign.load_saved() == null, "испорченное сохранение не роняет игру")
+	Campaign.erase()

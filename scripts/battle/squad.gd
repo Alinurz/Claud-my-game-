@@ -1,0 +1,152 @@
+class_name Squad
+extends RefCounted
+## Отряд: общий приказ, путь, построение, способность.
+
+enum Mode { HOLD, MARCH }
+
+var id := 0
+var team := 0                ## 0 - игрок, 1 - враг
+var cls := "sword"
+var men: Array[Soldier] = []
+var full := 12               ## полная численность
+var power := 1.0             ## множитель уровня
+var title := ""
+var color := Color.WHITE
+var hero: Dictionary = {}    ## командир из кампании
+
+var hp := 1.0
+var speed := 1.5
+var dmg := 1.0
+var reach := 0.5
+var cd := 1.0
+var block := 0.0
+var block_arrow := 0.0
+var mass := 1.0
+var shot := 0.0              ## дальность стрельбы
+var sweep := 1
+var pierce := false
+var mounted := false
+var regen := 1.0
+
+var mode := Mode.HOLD
+var cell := Vector2i.ZERO    ## клетка, которую держит или куда идёт
+var anchor := Vector2.ZERO
+var center := Vector2.ZERO   ## среднее положение живых
+var face := 0.0
+var path: Array[Vector2] = []
+var path_cells: Array[Vector2i] = []   ## клетка, если точка пути - её центр, иначе (-1,-1)
+var lengths: PackedFloat32Array = []
+var gone := 0.0              ## пройдено по пути
+var fighting := false
+var near: Array[Squad] = []  ## вражеские отряды поблизости
+var ability := ""
+var ability_cd := 0.0
+var wall_t := 0.0
+var rage_t := 0.0
+var charge := false
+var volley: Vector2 = Vector2.INF
+var volley_n := 0
+var heal_t := 0.0
+var goal: House              ## дом, который враг решил сжечь
+var think := 0.0
+var ship: Ship
+var lost_hits := 0
+
+
+func setup(kind: String, level_power := 1.0) -> void:
+	cls = kind
+	var t: Dictionary = UnitTypes.T[kind]
+	power = level_power
+	hp = t.hp * power
+	speed = t.speed
+	dmg = t.dmg * power
+	reach = t.reach
+	cd = t.cd
+	block = t.block
+	block_arrow = t.block_arrow
+	mass = t.mass
+	shot = t.range
+	sweep = t.get("sweep", 1)
+	pierce = t.get("pierce", false)
+	mounted = t.get("mounted", false)
+	ability = t.get("ability", "")
+
+
+func spacing() -> float:
+	return 0.5 if mounted else 0.72 if cls == "e_brute" else 0.37
+
+
+func alive() -> bool:
+	return not men.is_empty()
+
+
+func total_len() -> float:
+	return lengths[-1] if not lengths.is_empty() else 0.0
+
+
+func sample(s: float) -> Vector2:
+	if path.size() < 2:
+		return anchor
+	if s <= 0.0:
+		return path[0] + (path[0] - path[1]).normalized() * minf(-s, 0.0)
+	for i in range(1, path.size()):
+		if s <= lengths[i] or i == path.size() - 1:
+			var seg := lengths[i] - lengths[i - 1]
+			return path[i - 1].lerp(path[i], clampf((s - lengths[i - 1]) / maxf(seg, 0.001), 0.0, 1.0))
+	return path[-1]
+
+
+## Место бойца в строю на клетке: квадрат, развёрнутый к врагу.
+func hold_slot(i: int) -> Vector2:
+	var n := men.size()
+	var cols := maxi(1, ceili(sqrt(n * (1.35 if wall_t > 0.0 else 1.0))))
+	var rows := ceili(float(n) / cols)
+	var sp := spacing() * (0.86 if wall_t > 0.0 else 1.0)
+	var row := i / cols
+	var in_row := mini(cols, n - row * cols)
+	var o := Vector2(((i % cols) - (in_row - 1) * 0.5) * sp, ((rows - 1) * 0.5 - row) * sp)
+	return anchor + Vector2(o.x * cos(face) + o.y * sin(face), -o.x * sin(face) + o.y * cos(face))
+
+
+## Точка колонны, к которой сейчас идёт боец. Он следует по пути, а не срезает угол через обрыв.
+func march_point(m: Soldier) -> Vector2:
+	var cols := 2 if mounted else 3
+	var sp := spacing()
+	var goal := minf(gone - (m.slot / cols) * sp * 1.05, total_len())
+	var side := ((m.slot % cols) - (cols - 1) * 0.5) * sp * (0.9 if m.stuck < 0.6 else 0.0)
+	var p := _beside(m.prog, side)
+	for i in 6:
+		if m.prog >= goal or m.pos.distance_squared_to(p) > 0.3:
+			break
+		m.prog = minf(m.prog + 0.12, goal)
+		p = _beside(m.prog, side)
+	return p
+
+
+func _beside(s: float, side: float) -> Vector2:
+	var p := sample(s)
+	var d := sample(s + 0.25) - sample(s - 0.1)
+	d = d.normalized() if d.length() > 0.01 else Vector2(sin(face), cos(face))
+	return p + Vector2(d.y, -d.x) * side
+
+
+func take_slots() -> void:
+	for i in men.size():
+		men[i].slot = i
+
+
+## Перестроение без толкотни: передние места занимают те, кто уже впереди.
+func reform() -> void:
+	if men.is_empty():
+		return
+	var f := Vector2(sin(face), cos(face))
+	var side := Vector2(cos(face), -sin(face))
+	men.sort_custom(func(a: Soldier, b: Soldier) -> bool: return a.pos.dot(f) > b.pos.dot(f))
+	var cols := maxi(1, ceili(sqrt(men.size() * (1.35 if wall_t > 0.0 else 1.0))))
+	var out: Array[Soldier] = []
+	for r in range(0, men.size(), cols):
+		var row := men.slice(r, r + cols)
+		row.sort_custom(func(a: Soldier, b: Soldier) -> bool: return a.pos.dot(side) < b.pos.dot(side))
+		out.append_array(row)
+	men = out
+	take_slots()

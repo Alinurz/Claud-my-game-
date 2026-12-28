@@ -1,13 +1,13 @@
-"""Остров №1 «Тихая гавань»: рельеф, карта высот, маски земли, расстановка объектов.
+"""Построение острова по плану: рельеф, карта высот, маски земли, расстановка объектов.
 
-План острова задан вручную сеткой уровней (одна клетка = 2 игровых единицы - место одного отряда).
+План задан сеткой уровней (одна клетка = 2 игровых единицы - место одного отряда).
 Скрипт превращает план в органичный рельеф и пишет:
-  assets/models/island_01.glb          рельеф
-  assets/maps/island_01_ground.png     R контактная тень, G тропа, B песок, A тон травы
-  assets/maps/island_01_shore.png      16-битное расстояние до берега (R старший байт, G младший)
-  assets/maps/island_01.json           клетки, высоты, проходы, расстановка
+  assets/models/<id>.glb               рельеф
+  assets/maps/<id>_ground.png     R контактная тень, G тропа, B песок, A тон травы
+  assets/maps/<id>_shore.png      16-битное расстояние до берега (R старший байт, G младший)
+  assets/maps/<id>.json           клетки, высоты, проходы, расстановка
 """
-import json, math, os
+import json, math, os, sys
 import numpy as np
 from scipy import ndimage as ndi
 from skimage import measure
@@ -19,35 +19,21 @@ from shapely.geometry import Polygon, Point
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..')
 CELL = 2.0
-PLAN = [
-    '........................',
-    '.....222222.............',
-    '....223333222...222.....',
-    '...2233443322.2222222...',
-    '...2334444332.2233332...',
-    '..22344444333113333332..',
-    '..22334443332111333332..',
-    '..22333433322111233332..',
-    '..122233322221112233221.',
-    '.1122222222222111222221.',
-    '.11122222222222111222111',
-    '.11122222222222111111111',
-    '..1112222222222211111111',
-    '...11122222222221111111.',
-    '....11112222222111111...',
-    '.....1111222211111111...',
-    '.......1111111111.......',
-    '.........111111.........',
-    '........................',
-]
+# Без аргумента строится остров, расставленный вручную; с аргументом - конфигурация из islandgen.py
+if len(sys.argv) > 1:
+    CFG = json.load(open(sys.argv[1]))
+else:
+    from island_01 import CFG
+PLAN, ID = CFG['plan'], CFG['id']
 H = {0: -1.4, 1: .5, 2: 1.65, 3: 3.45, 4: 5.45}
 ROWS, COLS = len(PLAN), len(PLAN[0])
 grid = np.array([[0 if c == '.' else int(c) for c in row] for row in PLAN])
+SEED = CFG.get('seed', 7)
 OX, OZ = -COLS * CELL / 2, -ROWS * CELL / 2
 UP = 12          # точек на клетку в рабочей сетке
 PAD = 6          # клеток моря вокруг
 S = CELL / UP
-rng = np.random.default_rng(7)
+rng = np.random.default_rng(SEED)
 
 g = np.pad(grid, PAD)
 big = np.kron(g, np.ones((UP, UP), int))
@@ -56,7 +42,7 @@ NZ, NX = big.shape
 
 
 def noise(shape, scale, seed):
-    n = ndi.gaussian_filter(np.random.default_rng(seed).normal(size=shape), scale, mode='wrap')
+    n = ndi.gaussian_filter(np.random.default_rng(seed + SEED * 100 - 700).normal(size=shape), scale, mode='wrap')
     return n / n.std()
 
 
@@ -76,13 +62,20 @@ def cell_center(c, r):
     return OX + (c + .5) * CELL, OZ + (r + .5) * CELL
 
 
-# --- проходы между уровнями: (клетка снизу, клетка сверху, вид) ---
-LINKS = [
-    ((2, 11), (4, 11), 'ramp'), ((10, 16), (10, 14), 'ramp'), ((15, 10), (13, 10), 'ramp'), ((15, 8), (17, 8), 'ramp'), ((14, 5), (14, 4), 'ramp'),
-    ((8, 9), (8, 8), 'stairs'), ((19, 9), (19, 7), 'stairs'),
-    ((7, 8), (7, 7), 'stairs_tall'),
-]
-BRIDGE = ((12, 5), (15, 5))
+# --- проходы: верхняя клетка b, направление подъёма d, вид. Склон лежит на клетке b-d, начинается у b-2d ---
+LINKS = [(tuple(l['b']), tuple(l['d']), l['kind']) for l in CFG['links']]
+BRIDGES = [(tuple(a), tuple(b)) for a, b in CFG['bridges']]
+BIOMES = {
+    'meadow': dict(grass=['#b9c987', '#a6c07c', '#9ab877', '#b4c48a'], sand='#ecdcb6', rock=['#c3b5ac', '#a4979c', '#7f7689'],
+                   forest=['pine_a', 'pine_b', 'pine_c'], trees=['tree_a', 'tree_b', 'tree_a', 'birch', 'tree_pink'], bush=['bush_a', 'bush_b'], tuft='grass', tall='grass_tall', flowers=260),
+    'autumn': dict(grass=['#d6c27c', '#c9b56c', '#bfa964', '#cdb878'], sand='#e6d2ac', rock=['#bfae9f', '#a08f8d', '#7d7079'],
+                   forest=['tree_gold', 'tree_red', 'pine_b'], trees=['tree_gold', 'tree_red', 'birch', 'tree_bare'], bush=['bush_gold', 'bush_b'], tuft='grass_dry', tall='tall_dry', flowers=60),
+    'snow': dict(grass=['#dfe6ea', '#e8edf0', '#eef2f4', '#f5f7f8'], sand='#cfc9bf', rock=['#aeb4c2', '#8f95a8', '#6f748c'],
+                 forest=['pine_snow', 'pine_snow', 'pine_c'], trees=['pine_snow', 'tree_bare'], bush=['bush_snow'], tuft='grass_snow', tall='grass_snow', flowers=0),
+    'heath': dict(grass=['#b9b58a', '#b39fae', '#a78fa8', '#b8a6a8'], sand='#e3d4bd', rock=['#aba3a6', '#8c8591', '#6c667c'],
+                  forest=['pine_c', 'tree_bare', 'pine_a'], trees=['tree_bare', 'birch', 'pine_b'], bush=['bush_heath', 'bush_heath', 'bush_a'], tuft='grass_heath', tall='tall_dry', flowers=120),
+}
+BIO = BIOMES[CFG['biome']]
 
 region = {}
 for L in (1, 2, 3, 4):
@@ -96,9 +89,9 @@ sdf = {L: (ndi.distance_transform_edt(~mask[L]) - ndi.distance_transform_edt(mas
 near_cliff = sdf[2]                                 # расстояние до массива второго уровня
 
 terrain = Mesh()
-GRASS = {1: hexc('#b9c987'), 2: hexc('#a6c07c'), 3: hexc('#9ab877'), 4: hexc('#b4c48a')}
-SAND, WET = hexc('#ecdcb6'), hexc('#cdbd9b')
-ROCK_T, ROCK_M, ROCK_B = hexc('#c3b5ac'), hexc('#a4979c'), hexc('#7f7689')
+GRASS = {i + 1: hexc(c) for i, c in enumerate(BIO['grass'])}
+SAND = hexc(BIO['sand'])
+ROCK_T, ROCK_M, ROCK_B = map(hexc, BIO['rock'])
 
 
 def ring_polys(L):
@@ -254,9 +247,17 @@ def edge_between(a, b, La):
 
 
 links_out = []
-for (c0, r0), (c1, r1), kind in LINKS:
-    a, b = np.array(cell_center(c0, r0)), np.array(cell_center(c1, r1)); Lu = grid[r1, c1]
-    e = edge_between(a, b, Lu); d = (b - a) / np.linalg.norm(b - a); e = e + d * .22
+for (c1, r1), (dc, dr), kind in LINKS:
+    a, b = np.array(cell_center(c1 - dc, r1 - dr)), np.array(cell_center(c1, r1)); Lu = grid[r1, c1]
+    d = (b - a) / np.linalg.norm(b - a); sd_ = np.array([d[1], -d[0]]); wide = .9 if kind == 'ramp' else .55
+    # край обрыва кривой: берём самую выступающую точку по ширине прохода
+    outs = []
+    for o in np.linspace(-wide, wide, 7):
+        try:
+            outs.append(float((edge_between(a + sd_ * o, b + sd_ * o, Lu) - a) @ d))
+        except ValueError:                           # угол плато скруглён, с этого бока кромки нет
+            pass
+    e = a + d * (min(outs) * .75 + float(np.mean(outs)) * .25 + .2)
     y1 = float(sample(heights, *(e + d * .35), 0)[0]); run = {'ramp': 3.3, 'stairs': 2.5, 'stairs_tall': 2.6}[kind]
     low = e - d * run; y0 = float(sample(heights, *(low - d * .1), 0)[0])
     yaw = math.atan2(-d[0], -d[1])
@@ -288,15 +289,18 @@ for (c0, r0), (c1, r1), kind in LINKS:
         put(kind, e[0], e[1], yaw, 1., y1 - {'stairs': 1.8, 'stairs_tall': 2.0}[kind])
     # высота на проходе
     rel = np.stack([GX - low[0], GZ - low[1]], -1); al = rel @ d; ac = np.abs(rel @ np.array([d[1], -d[0]]))
-    on = (al > -.05) & (al < run + .3) & (ac < (1.0 if kind == 'ramp' else .6))
-    heights = np.where(on, np.maximum(heights, y0 + (y1 - y0) * np.clip(al / run, 0, 1)), heights)
+    on = (al > -.05) & (al < run + .8) & (ac < (1.0 if kind == 'ramp' else .6))
+    slope = y0 + (y1 - y0) * np.clip(al / run, 0, 1)
+    heights = np.where(on, np.where(al < run - .15, slope, np.maximum(heights, slope)), heights)
 
-(bc0, br0), (bc1, br1) = BRIDGE
-pa, pb = np.array(cell_center(bc0, br0)), np.array(cell_center(bc1, br1)); mid = (pa + pb) / 2
-ea, eb = edge_between(mid, pa, 3), edge_between(mid, pb, 3)
-blen = np.linalg.norm(eb - ea) + .9; bmid = (ea + eb) / 2; byaw = -math.atan2(eb[1] - ea[1], eb[0] - ea[0])
-by = (float(sample(heights, *(ea + [-.6, 0]), 0)[0]) + float(sample(heights, *(eb + [.6, 0]), 0)[0])) / 2 + .05
-put('bridge', bmid[0], bmid[1], byaw, blen / 5.0, by)
+bridges_out = []
+for ba, bb in BRIDGES:
+    pa, pb = np.array(cell_center(*ba)), np.array(cell_center(*bb)); mid = (pa + pb) / 2; LB = grid[ba[1], ba[0]]
+    ea, eb = edge_between(mid, pa, LB), edge_between(mid, pb, LB); ud = (eb - ea) / np.linalg.norm(eb - ea)
+    blen = np.linalg.norm(eb - ea) + .9; bmid = (ea + eb) / 2; byaw = -math.atan2(ud[1], ud[0])
+    by = (float(sample(heights, *(ea - ud * .6), 0)[0]) + float(sample(heights, *(eb + ud * .6), 0)[0])) / 2 + .05
+    put('bridge', bmid[0], bmid[1], byaw, blen / 5.0, by)
+    bridges_out.append(dict(a=(bmid - ud * blen / 2).tolist(), b=(bmid + ud * blen / 2).tolist(), y=by))
 
 # --- тропы: ломаные через проходы, сглаженные ---
 P = cell_center
@@ -306,14 +310,18 @@ def link(i, rev=False):
     a = links_out[i]; l = [a['bottom'][:2], a['top'][:2]]; return l[::-1] if rev else l
 
 
-VIL = P(9.6, 11.3)                                   # деревенская площадь
-paths = [
-    [P(.9, 11.2), *link(0), P(5.5, 11.2), VIL], [P(10.4, 16.7), *link(1), P(10.2, 13), VIL],
-    [VIL, P(12, 10.4), *link(2, True), P(16.4, 10.6), P(19.5, 12), P(21.5, 11.5)], [P(14.6, 8.6), *link(3), P(19, 9.2)],
-    [VIL, P(8.6, 10.2), *link(5)], [P(19, 9.2), *link(6), P(19, 6.4)], [links_out[5]['top'][:2], P(7.3, 8.1), *link(7), P(7, 5.6)],
-    [links_out[5]['top'][:2], P(9.4, 7), P(11, 6), ea.tolist()], [eb.tolist(), P(16.5, 5.4), P(19, 6.4)],
-    [P(15.2, 9.2), P(14.4, 7), P(14.2, 5.8), *link(4), P(15.5, 3.4), P(17.5, 2.9)],
-]
+VIL = P(*CFG['village'])                             # деревенская площадь
+paths = []
+for line in CFG['paths']:                            # [c, r] - точка в клетках, ['l', i, rev] - проход, ['b', i, rev] - мост
+    pts = []
+    for q in line:
+        if q[0] == 'l':
+            pts += link(q[1], q[2])
+        elif q[0] == 'b':
+            e = [bridges_out[q[1]]['a'], bridges_out[q[1]]['b']]; pts += e[::-1] if q[2] else e
+        else:
+            pts.append(P(*q))
+    paths.append(pts)
 pathd = np.full(big.shape, 9.)
 for pts in paths:
     pts = np.array(pts, float); t = np.linspace(0, len(pts) - 1, len(pts) * 40)
@@ -353,23 +361,15 @@ def building(name, c, r, ry=0., s=1., rad=1.15, bx=(.85, .65)):
     block(x, z, rad * s); contact(x, z, .9, .6, (bx[0] * s, bx[1] * s), ry)
 
 
-building('chapel', 6.4, 12.7, .55, 1.15, 1.75, (1.5, .75))
-building('house_b', 11.6, 12.2, -.75, 1.15); building('house_a', 7.4, 9.9, .15, 1.12); building('house_c', 11.3, 9.2, -.12, 1.1, 1.3)
-building('house_d', 8.1, 13.6, 2.6, 1.12); building('house_a', 12.2, 14.1, -2.2, 1.0); building('house_d', 5.1, 9.3, .5, 1.05)
-building('house_b', 18, 12.6, -.35, 1.0); building('house_d', 20.4, 13.1, -1.1, 1.0)
-building('tower', 6.2, 4.3, .5, 1.12, 1.35, (.9, .9)); put('pennant', *P(6.2, 4.3), 0, 1.12, float(sample(heights, *P(6.2, 4.3), 0)[0]) - .02)
-building('windmill', 18.6, 4.9, .35, 1.2, 1.2, (.85, .85))
-building('well', 9.2, 11.6, .3, 1.1, .5, (.3, .3))
-building('stall', 10.6, 11.9, -.9, 1., .75, (.5, .4)); building('stall_b', 8.6, 12.5, 2.2, 1., .75, (.5, .4))
-building('crops', 14, 12.3, .1, 1.1, 1.5, (0, 0)); building('crops', 14, 13.4, .1, 1.1, 1.5, (0, 0)); building('crops', 17.5, 7.0, .05, 1., 1.4, (0, 0))
-for c, r, ry in ((12.9, 11.5, .1), (13.45, 11.5, .1), (14.0, 11.45, .1), (14.5, 11.45, .1)):
-    building('fence', c, r, ry, 1.08, .4, (.4, .05))
-building('hay', 15.1, 12.6, 0, 1.2, .6, (.2, .2)); building('hay', 19.7, 6.3, 1, 1.1, .6, (.2, .2)); building('hay', 5.9, 9.9, 2, 1., .5, (.2, .2))
-building('cart', 12.7, 10.6, 1.9, 1., .6, (.3, .5)); building('barrels', 10.5, 9.7, .3, 1.1, .5, (.2, .2)); building('barrels', 12.4, 12.7, 1.3, 1.1, .5, (.2, .2)); building('log', 4.8, 7.2, .7, 1.2, .5, (.4, .1))
-for c, r, ry in ((5, 5.6, .2), (8.2, 4.4, 0), (12.4, 4.45, 0), (15, 5.75, 0), (10.9, 14.2, 0), (1.9, 10.4, 0)):
-    building('banner', c, r, ry, 1., .3, (.05, .05))
+SPEC = {'chapel': (1.75, (1.5, .75)), 'house_a': (1.15, (.85, .65)), 'house_b': (1.15, (.85, .65)), 'house_c': (1.3, (.85, .65)), 'house_d': (1.15, (.85, .65)), 'tower': (1.35, (.9, .9)),
+        'windmill': (1.2, (.85, .85)), 'well': (.5, (.3, .3)), 'stall': (.75, (.5, .4)), 'stall_b': (.75, (.5, .4)), 'crops': (1.5, (0, 0)), 'fence': (.4, (.4, .05)),
+        'hay': (.6, (.2, .2)), 'cart': (.6, (.3, .5)), 'barrels': (.5, (.2, .2)), 'log': (.5, (.4, .1)), 'banner': (.3, (.05, .05))}
+for n, c, r, ry, k in CFG['buildings']:
+    building(n, c, r, ry, k, *SPEC[n])
+    if n == 'tower':
+        put('pennant', *P(c, r), 0, k, props['tower'][-1][1])
 
-# причал на южном берегу-востоке: от кромки в море
+
 def shore_from(c, r, dx, dz):
     p = np.array(P(c, r)); d = np.array([dx, dz], float); d /= np.linalg.norm(d)
     while sample(sdf[1], *p)[0] < 0:
@@ -377,15 +377,14 @@ def shore_from(c, r, dx, dz):
     return p, d
 
 
-p, d = shore_from(18.5, 13, .45, 1)
-yaw = math.atan2(d[0], d[1]); dk = p - d * .9
-put('dock', dk[0], dk[1], yaw, 1.35, -.06); block(*dk, 1.2)
-s_ = np.array([d[1], -d[0]]); q = p + d * 1.9 + s_ * 1.2; put('boat', q[0], q[1], yaw + 1.45, 1.25, 0.); q = p + d * 1.2 - s_ * 1.15; put('rowboat', q[0], q[1], yaw + 1.7, 1.2, 0.)
-p, d = shore_from(4, 13, -.7, 1); q = p - d * .75; put('rowboat', q[0], q[1], .9, 1.2, .16); block(*q, .9)
+if CFG.get('dock'):
+    p, d = shore_from(*CFG['dock']); yaw = math.atan2(d[0], d[1]); dk = p - d * .9
+    put('dock', dk[0], dk[1], yaw, 1.35, -.06); block(*dk, 1.2)
+    s_ = np.array([d[1], -d[0]]); q = p + d * 1.9 + s_ * 1.2; put('boat', q[0], q[1], yaw + 1.45, 1.25, 0.); q = p + d * 1.2 - s_ * 1.15; put('rowboat', q[0], q[1], yaw + 1.7, 1.2, 0.)
+if CFG.get('beached'):
+    p, d = shore_from(*CFG['beached']); q = p - d * .75; put('rowboat', q[0], q[1], .9, 1.2, .16); block(*q, .9)
 
-# морские скалы
-stacks = [('stack_a', -20.8, -13.5, 1.15), ('stack_b', -22.2, -10.8, 1.1), ('stack_c', -19.6, -16.2, 1.2), ('stack_a', 23.2, -13.2, .95), ('stack_c', 24.8, -11, 1.1),
-          ('stack_b', 4.6, -18.8, 1.0), ('stack_c', 7.2, -18.2, .9), ('stack_b', -18.6, 13.6, .95), ('stack_c', -16.6, 15.4, 1.2), ('stack_c', 21.6, 17.4, 1.0), ('stack_b', 26.5, 5.8, .8), ('stack_c', 27.2, 8, .9)]
+stacks = CFG['stacks']                               # морские скалы: [модель, x, z, размер]
 for n, x, z, s in stacks:
     put(n, x, z, rng.uniform(0, 6.28), s, 0.)
 
@@ -397,8 +396,6 @@ edge = np.minimum.reduce([np.abs(sdf[L]) for L in sdf])   # до ближайш�
 sand_w = np.clip((sample(near_cliff, GX.ravel(), GZ.ravel()).reshape(GX.shape) - .3) / 1.4, 0, 1)
 inl = -sdf[1] - 2.0 * sand_w - warp * 6
 sand = np.where(top == 1, np.clip(.5 - inl / .9, 0, 1), 0)
-gully = (GX > P(12.4, 0)[0]) & (GX < P(16.2, 0)[0]) & (GZ < P(0, 5)[1]) & (top == 1)
-sand = np.where(gully, np.maximum(sand, .7), sand)
 foot = np.zeros(big.shape)                               # затенение у подножия скал
 for L in (2, 3, 4):
     foot = np.maximum(foot, np.where(~mask[L], np.clip(1 - sdf[L] / .9, 0, 1) ** 1.5 * .55, 0))
@@ -434,27 +431,42 @@ def scatter(names, n, test, sep, smin, smax, pad=.3, pathpad=.55, lipd=.45, sh=0
 
 forest = noise(big.shape, 16, 21); fz = lambda x, z: sample(forest, x, z)[0]
 issand = lambda x, z: sample(sand, x, z)[0] > .4
-far = lambda x, z, c, r, d: math.hypot(x - P(c, r)[0], z - P(c, r)[1]) > d
-W_ = lambda x: x < P(12, 0)[0]
-# хвойный лес на западных террасах, лиственный внизу, цветущие деревья у деревни
-scatter(['pine_a', 'pine_b', 'pine_c'], 62, lambda x, z, L: L in (2, 3) and z < P(0, 8.7)[1] and W_(x) and fz(x, z) > -.5, .62, .8, 1.15, .5, .6, .5, .75, .2)
-scatter(['pine_a', 'pine_b'], 13, lambda x, z, L: L == 4 and far(x, z, 6.2, 4.3, 2.8), .75, .75, 1.0, .5, .6, .5, .7, .2)
-scatter(['pine_a', 'pine_b', 'birch'], 24, lambda x, z, L: not W_(x) and L in (2, 3) and far(x, z, 18.6, 4.9, 3.6), .8, .75, 1.05, .4, .6, .5, .7, .2)
-scatter(['tree_a', 'tree_b', 'tree_a', 'tree_gold', 'birch'], 36, lambda x, z, L: L in (1, 2) and z > P(0, 8)[1] and not issand(x, z) and far(x, z, 9.6, 11.3, 2.6), .95, .8, 1.2, .4, .65, .6, .8, .25)
-scatter(['tree_pink'], 7, lambda x, z, L: L == 2 and z > P(0, 9)[1] and not far(x, z, 9.6, 11.6, 7), .85, .85, 1.1, .3, .55, .6, .8, .25)
-scatter(['bush_a', 'bush_b'], 70, lambda x, z, L: not issand(x, z), .4, .7, 1.25, .1, .5, .3, .42)
-scatter(['rock_a', 'rock_b', 'rock_c'], 44, lambda x, z, L: True, .5, .5, 1.05, .25, .75, .15, .5)
-scatter(['pebbles'], 60, lambda x, z, L: issand(x, z), .5, .6, 1.3, .1, .3, .3)
-scatter(['log'], 4, lambda x, z, L: issand(x, z), .8, .9, 1.2, .3, .5, .6, .4)
-scatter(['grass'], 2300, lambda x, z, L: not issand(x, z) and tone[int(w2p(0, z)[1]), int(w2p(x, 0)[0])] > -.9, 0, .7, 1.25, -.05, .36, .1)
-scatter(['grass_tall'], 380, lambda x, z, L: not issand(x, z) and fz(x, z) > .1, 0, .7, 1.2, .05, .5, .15)
-scatter(['flowers'], 260, lambda x, z, L: not issand(x, z) and tone[int(w2p(0, z)[1]), int(w2p(x, 0)[0])] > .5, 0, .8, 1.2, .05, .4, .2)
-scatter(['reeds'], 90, lambda x, z, L: L == 1 and .3 < sample(sand, x, z)[0] < .95, 0, .7, 1.15, .1, .5, .3)
+FOREST = {tuple(c) for c in CFG['forest']}
 
-sheep = []
-while len(sheep) < 9:
-    x, z = P(rng.uniform(16.2, 20.6), rng.uniform(5.6, 7.4))
-    if free(x, z, .5, .3, .9) and sample(top, x, z, 0)[0] == 3:
+
+def cell_of(x, z):
+    return int((x - OX) // CELL), int((z - OZ) // CELL)
+
+
+def corner(x, z, d=.86):
+    """Деревья и валуны стоят по углам клеток, чтобы середина оставалась отрядам."""
+    c, r = cell_of(x, z); a, b = P(c + .5, r + .5); return math.hypot(x - a, z - b) > d
+
+
+def infor(x, z):
+    return cell_of(x, z) in FOREST
+
+
+K = float((grid > 0).sum()) / 280                    # густота зависит от площади острова
+scatter(BIO['forest'], len(FOREST) * 5, lambda x, z, L: infor(x, z), .52, .8, 1.15, .35, .6, .45, .75, .16)
+scatter(['rock_a', 'rock_c', 'rock_b'], len(FOREST) // 2, lambda x, z, L: infor(x, z), .5, .7, 1.05, .25, .75, .15, .5)
+scatter(BIO['trees'], int(52 * K), lambda x, z, L: not infor(x, z) and not issand(x, z) and corner(x, z, 1.0) and math.hypot(x - VIL[0], z - VIL[1]) > 2.4, .9, .75, 1.1, .4, .6, .5, .8, .25)
+scatter(BIO['bush'], int(70 * K), lambda x, z, L: not issand(x, z) and corner(x, z, .8), .4, .7, 1.25, .1, .5, .3, .42)
+scatter(['rock_a', 'rock_b', 'rock_b'], int(34 * K), lambda x, z, L: corner(x, z, 1.0), .5, .45, .95, .25, .75, .15, .5)
+scatter(['pebbles'], int(60 * K), lambda x, z, L: issand(x, z), .5, .6, 1.3, .1, .3, .3)
+scatter(['log'], 4, lambda x, z, L: issand(x, z) and corner(x, z), .8, .9, 1.2, .3, .5, .6, .4)
+tn = lambda x, z: tone[int(w2p(0, z)[1]), int(w2p(x, 0)[0])]
+scatter([BIO['tuft']], int((1100 if CFG['biome'] == 'snow' else 2300) * K), lambda x, z, L: not issand(x, z) and tn(x, z) > -.9, 0, .7, 1.25, -.05, .36, .1)
+scatter([BIO['tall']], int(380 * K), lambda x, z, L: not issand(x, z) and fz(x, z) > .1, 0, .7, 1.2, .05, .5, .15)
+if BIO['flowers']:
+    scatter(['flowers'], int(BIO['flowers'] * K), lambda x, z, L: not issand(x, z) and tn(x, z) > .5, 0, .8, 1.2, .05, .4, .2)
+scatter(['reeds'], int(90 * K), lambda x, z, L: L == 1 and .3 < sample(sand, x, z)[0] < .95, 0, .7, 1.15, .1, .5, .3)
+
+sheep, tries = [], 0
+while CFG.get('meadow') and len(sheep) < 9 and tries < 3000:
+    tries += 1; c, r = CFG['meadow'][rng.integers(len(CFG['meadow']))]
+    x, z = P(c + rng.uniform(.1, .9), r + rng.uniform(.1, .9))
+    if free(x, z, .5, .3, .9):
         sheep.append([round(float(x), 2), round(float(z), 2)])
 
 # --- запись ---
@@ -462,23 +474,23 @@ occ = np.clip(1 - (1 - shadow) * (1 - foot), 0, 1)
 rgba = np.stack([occ, np.clip(.5 - (pathd - .42) / .8, 0, 1), sand, np.clip(tone * .17 + .5, 0, 1)], -1)
 img = Image.fromarray(np.uint8(np.round(rgba * 255)), 'RGBA')
 os.makedirs(f'{ROOT}/assets/maps', exist_ok=True)
-img.resize((NX * 2, NZ * 2), Image.BICUBIC).save(f'{ROOT}/assets/maps/island_01_ground.png')
+img.resize((NX * 2, NZ * 2), Image.BICUBIC).save(f'{ROOT}/assets/maps/{ID}_ground.png')
 land = mask[1].copy()
 for n, x, z, s in stacks:
     land |= np.hypot(GX - x, GZ - z) < {'stack_a': .95, 'stack_b': .8, 'stack_c': .66}[n] * s
 sd = (ndi.distance_transform_edt(~land) - ndi.distance_transform_edt(land)) * S
 u = np.uint8(np.clip(ndi.gaussian_filter(sd, 1.2) / 14 * 255 + 32, 0, 255))
-Image.fromarray(u, 'L').save(f'{ROOT}/assets/maps/island_01_shore.png')
+Image.fromarray(u, 'L').save(f'{ROOT}/assets/maps/{ID}_shore.png')
 
 cells = []
 step = 4                                             # сетка высот: 6 точек на клетку
 hm = heights[step // 2::step, step // 2::step]
 json.dump(dict(
-    name='Тихая гавань', cell=CELL, cols=COLS, rows=ROWS, origin=[OX, OZ], levels=grid.tolist(),
-    level_heights=[H[i] for i in range(5)], links=links_out, bridge=dict(a=ea.tolist(), b=eb.tolist(), y=by),
-    links_cells=[dict(low=list(a), high=list(b)) for a, b, _ in LINKS] + [dict(low=list(BRIDGE[0]), high=list(BRIDGE[1]))],
+    id=ID, name=CFG['name'], biome=CFG['biome'], seed=SEED, cell=CELL, cols=COLS, rows=ROWS, origin=[OX, OZ], levels=grid.tolist(),
+    level_heights=[H[i] for i in range(5)], links=links_out, bridges=bridges_out, forest=[list(c) for c in FOREST],
+    links_cells=[dict(low=[b[0] - 2 * d[0], b[1] - 2 * d[1]], high=list(b), foot=[b[0] - d[0], b[1] - d[1]]) for b, d, _ in LINKS] + [dict(low=list(a), high=list(b)) for a, b in BRIDGES],
     map_origin=[X0, Z0], map_size=[NX * S, NZ * S],
     height_cols=hm.shape[1], height_rows=hm.shape[0], height_step=S * step, height=[round(float(v), 2) for v in hm.ravel()],
-    props=props, sheep=sheep), open(f'{ROOT}/assets/maps/island_01.json', 'w'), ensure_ascii=False, separators=(',', ':'))
-n = save(f'{ROOT}/assets/models/island_01.glb', {'terrain': terrain}, 1.6, False, 24)
+    props=props, sheep=sheep), open(f'{ROOT}/assets/maps/{ID}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+n = save(f'{ROOT}/assets/models/{ID}.glb', {'terrain': terrain}, 1.6, False, 24)
 print('рельеф', n, 'треугольников;', {k: len(v) for k, v in props.items()})

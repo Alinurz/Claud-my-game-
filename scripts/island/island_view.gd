@@ -3,7 +3,12 @@ extends Node3D
 ## Собирает остров из моделей. Одинаковые предметы рисуются одним вызовом (MultiMesh).
 
 const MODELS := "res://assets/models/%s.glb"
-const NO_SHADOW := ["grass", "grass_tall", "flowers", "reeds", "pebbles"]
+const NO_SHADOW := ["grass", "grass_tall", "flowers", "reeds", "pebbles", "grass_dry", "tall_dry", "grass_snow", "grass_heath"]
+const GROUND := {
+	"meadow": {}, "autumn": {"path_color": "cdb48e", "path_edge": "a8905c", "sand_color": "e6d2ac"},
+	"snow": {"path_color": "b9aea6", "path_edge": "d3d5d8", "sand_color": "cfc9bf", "wet_sand": "9fa09f"},
+	"heath": {"path_color": "cbb9a4", "path_edge": "97887f", "sand_color": "e3d4bd"},
+}
 const CHIMNEYS := {
 	"house_a": Vector3(-0.48, 2.0, -0.25), "house_b": Vector3(-0.51, 2.9, -0.29),
 	"house_c": Vector3(-0.53, 2.0, -0.25), "house_d": Vector3(-0.39, 1.9, -0.23),
@@ -14,6 +19,8 @@ var surface := ShaderMaterial.new()
 var cloth := ShaderMaterial.new()
 var sea: MeshInstance3D
 var _blades: Array[Node3D] = []
+var _houses: Dictionary = {}   ## модель -> MultiMesh, чтобы гасить сгоревшие дома
+var _smokes: Dictionary = {}
 
 
 func build(d: IslandData) -> void:
@@ -42,12 +49,14 @@ static func mesh_of(model: String, node := "") -> Mesh:
 func _terrain() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/ground.gdshader")
-	m.set_shader_parameter("ground_map", preload("res://assets/maps/island_01_ground.png"))
+	m.set_shader_parameter("ground_map", load("res://assets/maps/%s_ground.png" % data.id))
 	m.set_shader_parameter("map_origin", data.map_origin)
 	m.set_shader_parameter("map_size", data.map_size)
+	for k: String in GROUND[data.biome]:
+		m.set_shader_parameter(k, Color(GROUND[data.biome][k]))
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
-	mi.mesh = mesh_of("island_01")
+	mi.mesh = mesh_of(data.id)
 	mi.material_override = m
 	add_child(mi)
 
@@ -59,7 +68,7 @@ func _sea() -> void:
 	plane.subdivide_depth = 118
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/sea.gdshader")
-	m.set_shader_parameter("shore_map", preload("res://assets/maps/island_01_shore.png"))
+	m.set_shader_parameter("shore_map", load("res://assets/maps/%s_shore.png" % data.id))
 	m.set_shader_parameter("map_origin", data.map_origin)
 	m.set_shader_parameter("map_size", data.map_size)
 	sea = MeshInstance3D.new()
@@ -111,7 +120,13 @@ func _multi(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) ->
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
+	var house := label.begins_with("house_") or label == "chapel"
+	mm.use_colors = house
 	mm.instance_count = xf.size()
+	if house:
+		_houses[label] = mm
+		for i in xf.size():
+			mm.set_instance_color(i, Color.WHITE)
 	for i in xf.size():
 		mm.set_instance_transform(i, xf[i])
 	var node := MultiMeshInstance3D.new()
@@ -166,6 +181,20 @@ func _smoke() -> void:
 			var at: Vector3 = CHIMNEYS[model]
 			s.position = Vector3(p[0], p[1], p[2]) + Basis(Vector3.UP, p[3]) * at * float(p[4])
 			add_child(s)
+			_smokes["%s%d" % [model, data.props[model].find(p)]] = s
+
+
+## Сгоревший дом: чернеет и оседает, труба больше не дымит.
+func burn(model: String, index: int) -> void:
+	var mm: MultiMesh = _houses[model]
+	var t := mm.get_instance_transform(index)
+	var key := "%s%d" % [model, index]
+	if _smokes.has(key):
+		_smokes[key].emitting = false
+	var tw := create_tween()
+	tw.tween_method(func(k: float) -> void:
+		mm.set_instance_color(index, Color.WHITE.lerp(Color(0.2, 0.17, 0.19), k))
+		mm.set_instance_transform(index, Transform3D(t.basis * Basis.from_scale(Vector3(1.0, 1.0 - 0.38 * k, 1.0)), t.origin)), 0.0, 1.0, 3.0)
 
 
 func _process(dt: float) -> void:
