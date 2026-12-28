@@ -9,7 +9,7 @@
 - Отвечай по-русски и простыми словами. После этапа дай краткий отчёт и обнови документы.
 - Работай самостоятельно, пиши рабочий код, проверяй результат. Не выдумывай тесты и замеры.
 - Не используй платные API, подписки и ассеты без согласия Alinur.
-- Не удаляй работающее без причины. Дополнительные механики из GAME_DESIGN.md не начинай до готового боевого цикла.
+- Не удаляй работающее без причины. Дополнительные механики из GAME_DESIGN.md начинай после проверки боя на телефоне.
 - Береги токены: роли из `.claude/agents` зови по одной и только когда задача явно в их области.
 - ПК Alinur слабый (i5-3550, 8 ГБ): не предлагай тяжёлых программ. Blender на ПК не нужен, модели собираются скриптом.
 - Репозиторий публичный: ключи, пароли и личные данные в него не попадают.
@@ -17,9 +17,11 @@
 ## Команды
 ```
 godot --headless --path . --import                              # после клонирования и правки ассетов
-godot --headless --path . --script tests/run_tests.gd           # автотесты
-xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (можно назвать виды: home village ...)
-cd tools/art && python props.py [имя ...] ; python island.py    # пересборка моделей (Python 3.13 + bpy)
+godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова, поход
+godot --headless --path . --script tests/battle_tests.gd         # бой; march_test.gd -- 1 28: марши; campaign_sim.gd -- ЗЕРНО: бот проходит поход
+xvfb-run -a godot --path . --resolution 1560x720 -- flow        # сквозная проверка касаниями
+xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village fight war orders map camp melee isle_07 ...)
+cd tools/art && python props.py [имя ...] ; python island_01.py ; python islandgen.py build 28 --jobs 4    # пересборка моделей (Python 3.13 + bpy)
 TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/tide.apk
 ```
 Облачное окружение для сборки описано в docs/ENVIRONMENT.md.

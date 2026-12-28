@@ -247,3 +247,23 @@ func _flow() -> void:
 	print("осада: волна %d, время %.0f" % [b.battle.wave, b.battle.time])
 	main.walk()
 	await _until(func() -> bool: return main.screen is WalkScreen and main.fade.color.a < 0.05, "прогулка")
+
+
+## Вблизи: рукопашная, стрелы и горящий дом.
+func _melee() -> void:
+	var b := await _battle_at("island_01", "clear", 6.0, 20, 9.0)
+	var e := b.battle.add_squad(1, "e_grunt", 12, Vector2i(9, 11))
+	var brute := b.battle.add_squad(1, "e_brute", 2, Vector2i(10, 11))
+	var s := b.battle.add_squad(0, "sword", 14, Vector2i(9, 12))
+	b.battle.add_squad(0, "archer", 12, Vector2i(11, 12))
+	var h := b.battle.houses[0]
+	for i in 70:
+		h.heat = 2.0
+		b.battle.tick()
+		b.view.sync(1.0)
+		if i % 8 == 0:
+			await _frames(1)
+	h.hp = h.max_hp * 0.3
+	var p := (e.center + s.center + brute.center) / 3.0
+	main.world.camera.view(0.4, deg_to_rad(34), 7.5, Vector3(p.x, 0, p.y))
+	await _frames(25)

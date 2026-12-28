@@ -184,8 +184,8 @@ func _campaign() -> void:
 	Campaign.erase()
 	var c := Campaign.start(5)
 	var first: Dictionary = c.nodes[0]
-	var got := c.settle(first, [0, 1, 2, 3], {"result": 1, "houses": 5, "alive": [0, 2, 3]})
-	check(c.heroes.size() == 4 and got.fallen.size() == 1 and got.recruit != null, "погибший командир выбыл, новый пришёл")
+	var got := c.settle(first, [0, 1, 2, 3, 4, 5], {"result": 1, "houses": 5, "alive": [0, 2, 3, 4, 5]})
+	check(c.heroes.size() == 6 and got.fallen.size() == 1 and got.recruit != null, "погибший командир выбыл, новый пришёл")
 	check(c.coins == 6 + got.coins and first.state == "won", "монеты начислены: %d" % got.coins)
 	c.coins = 8
 	check(c.level_up(c.heroes[0]) and c.coins == 0 and not c.level_up(c.heroes[0]), "уровень стоит монет")

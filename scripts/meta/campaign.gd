@@ -31,7 +31,7 @@ static func start(s: int) -> Campaign:
 	c.seed_value = s
 	var r := RandomNumberGenerator.new()
 	r.seed = s
-	for cls: String in ["sword", "archer", "spear", "sword"]:
+	for cls: String in ["sword", "archer", "spear", "sword", "archer", "spear"]:
 		c.recruit(cls, r)
 	c._make_map(r)
 	return c
@@ -64,7 +64,7 @@ func _make_map(r: RandomNumberGenerator) -> void:
 			var island: String = "island_01" if c == 0 else pool[b].pop_back()
 			# награды чередуются, чтобы в каждом столбце был выбор
 			var reward: String = ["coins", "recruit", "relic"][(i + c) % 3] if c > 0 else "recruit"
-			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": 1.0 + c * 1.02 + (0.5 if reward != "coins" else 0.0),
+			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": 1.5 + c * 0.98 + (0.5 if reward != "coins" else 0.0),
 				"reward": reward, "prize": _prize(reward, c, r), "weather": WEATHER[b][r.randi() % 3], "next": [], "state": "open" if c == 0 else "ahead"}
 			nodes.append(node)
 			here.append(node)
@@ -94,7 +94,7 @@ func _prize(reward: String, c: int, r: RandomNumberGenerator) -> String:
 
 
 func limit() -> int:
-	return 6 if col < 5 else 8
+	return 8
 
 
 func open_nodes() -> Array:
