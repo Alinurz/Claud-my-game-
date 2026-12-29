@@ -194,7 +194,7 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	pack.buf[o + 2] = n
 	pack.buf[o + 3] = lerpf(m.prev.x, m.pos.x, alpha)
 	pack.buf[o + 4] = 0.0
-	var high := lerpf(m.prev_y, m.y, alpha)
+	var high := lerpf(m.prev_y, m.y, alpha) + m.climb * 0.2
 	if m.aboard and _rides.has(s):  # качается вместе с палубой
 		var deck: Transform3D = _rides[s]
 		var up := deck.basis.y

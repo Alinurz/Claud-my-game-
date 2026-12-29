@@ -225,11 +225,48 @@ func order(s: Squad, cell: Vector2i, charge := false) -> bool:
 		return false
 	var other := occupant(cell, s.team)
 	var from := s.cell
+	var price := 0.0 if charge else _price(s, cell)
 	if not go(s, cell, {}, charge):
 		return false
+	if price > 0.0 and s.toll_t <= 0.0:
+		s.toll = price
+		s.toll_t = 6.0
 	if other and other != s:
 		go(other, from)
 	return true
+
+
+## Сколько бойцов стоит отход из схватки: при равных силах чуть меньше половины, против толпы больше, при явном перевесе единицы.
+func _price(s: Squad, cell: Vector2i) -> float:
+	var held := 0
+	for m in s.men:
+		held += int(m.target != null and m.target.squad.shot <= 0.0 and m.target.pos.distance_to(m.pos) < 1.6)
+	if held * 4 < s.men.size():
+		return 0.0
+	var foes := 0.0
+	var side := Vector2.ZERO
+	for e in s.near:
+		if e.shot <= 0.0 and e.shaken <= 0.0 and e.center.distance_to(s.center) < 4.0:
+			foes += e.men.size() * (5.0 if e.big() or e.boss != "" else 1.0)
+			side += e.center - s.center
+	if foes <= 0.0 or (data.cell_center(cell) - s.center).normalized().dot(side.normalized()) > 0.6:
+		return 0.0  # идут вперёд, сквозь врага
+	return s.men.size() * clampf(0.42 * pow(foes / s.men.size(), 0.9), 0.08, 0.75)
+
+
+## Отходящих рубят в спину, пока не выйдут из схватки. Только тех, до кого враг дотянется.
+func _toll(s: Squad) -> void:
+	s.toll_t = maxf(0.0, s.toll_t - TICK)
+	if s.toll < 0.5 or s.toll_t <= 0.0:
+		return
+	if step_no % 3 == s.id % 3:
+		for m in s.men:
+			for e in _enemies_near(m.pos, 1.3, m.team):
+				if e.squad.shot <= 0.0 and e.down <= 0.0 and absf(e.y - m.y) < 0.75:
+					e.swing = maxf(e.swing, 0.0)
+					e.fired = true
+					_hurt(m, 1e4, (m.pos - e.pos).normalized() * 1.5, e)
+					return
 
 
 ## Расстановка до боя: отряд сразу встаёт на клетку, занятая клетка меняется местами.
@@ -290,7 +327,7 @@ func set_form(s: Squad, f: int) -> void:
 	s.reform()
 
 
-## Отправляет отряд в дом: там он в безопасности и быстро пополняется, пока дом не подожгут.
+## Отправляет отряд в дом: там он в безопасности и понемногу пополняется, пока дом не подожгут.
 func enter_house(s: Squad, h: House) -> bool:
 	if h.burnt or h.heat > 0.0 or not s.wounded() or s.shaken > 0.0 or guest(h) not in [null, s]:
 		return false
@@ -349,7 +386,7 @@ func leave_house(s: Squad) -> void:
 	s.reform()
 
 
-## Отдых в доме: каждые 1,2 с возвращается боец, раны затягиваются, дух растёт.
+## Отдых в доме: каждые 6 с возвращается боец, раны затягиваются, дух растёт.
 func _rest(s: Squad) -> void:
 	var h := s.shelter
 	if h.burnt or h.heat > 0.0:
@@ -365,9 +402,9 @@ func _rest(s: Squad) -> void:
 		return
 	s.morale = minf(1.0, s.morale + TICK * 0.1)
 	for m in s.men:
-		m.hp = minf(s.hp, m.hp + s.hp * TICK * 0.12)
+		m.hp = minf(s.hp, m.hp + s.hp * TICK * 0.025)
 	s.heal_t += TICK * s.regen
-	if s.heal_t >= 1.2 and s.men.size() < s.full:
+	if s.heal_t >= 6.0 and s.men.size() < s.full:
 		s.heal_t = 0.0
 		var m := _add_man(s)
 		m.slot = s.men.size() - 1
@@ -376,7 +413,7 @@ func _rest(s: Squad) -> void:
 		m.hidden = true
 		m.aboard = true
 		_say("refill", Vector3(h.pos.x, h.y + 1.2, h.pos.y), s)
-	if s.men.size() >= s.full and s.men.all(func(m: Soldier) -> bool: return m.hp >= s.hp * 0.99):
+	if s.shaken <= 0.0 and s.men.size() >= s.full and s.men.all(func(m: Soldier) -> bool: return m.hp >= s.hp * 0.99):
 		leave_house(s)
 		_say("healed", Vector3(s.center.x, h.y, s.center.y), s)
 
@@ -406,11 +443,11 @@ func go(s: Squad, cell: Vector2i, extra: Dictionary = {}, charge := false) -> bo
 
 ## Маршрут: массив [точка, клетка]. На подъёме отряд сначала доходит до ближайшего его конца.
 func find_route(s: Squad, cell: Vector2i, extra: Dictionary = {}) -> Array:
-	if s.team == 0 and not barriers.is_empty():  # свои укрепления отряд по возможности обходит
+	if s.team == 0 and s.shaken <= 0.0 and not barriers.is_empty():  # свои укрепления отряд по возможности обходит
 		extra = extra.duplicate()
 		for r in barriers:
 			if r.kind != "spikes" and r.cell != cell:
-				extra[r.cell] = float(extra.get(r.cell, 0.0)) + 3.0
+				extra[r.cell] = float(extra.get(r.cell, 0.0)) + 1.5
 	var starts: Array = []       # [клетка, точки до неё]
 	if s.mode == Squad.Mode.MARCH and s.path.size() > 1:
 		var i := 1
@@ -707,6 +744,8 @@ func _squad(s: Squad) -> void:
 	s.wall_t = maxf(0.0, s.wall_t - TICK)
 	s.rage_t = maxf(0.0, s.rage_t - TICK)
 	_spirit(s)
+	if s.toll_t > 0.0:
+		_toll(s)
 	if s.men.is_empty():
 		return
 	if s.cls == "spear":
@@ -721,9 +760,9 @@ func _squad(s: Squad) -> void:
 	if s.mode == Squad.Mode.MARCH:
 		# враг останавливается, чтобы принять бой; игрок идёт куда приказано
 		if s.team == 0 or not s.fighting or s.shot > 0.0:
-			var v := s.speed * (2.3 if s.charge else 0.72 if s.form == 3 else 1.0) * (1.35 if s.rage_t > 0.0 else 1.0)
+			var v := s.speed * (2.3 if s.charge else 1.3 if s.shaken > 0.0 else 0.72 if s.form == 3 else 1.0) * (1.35 if s.rage_t > 0.0 else 1.0)
 			# голова колонны ждёт отставших
-			if s.center.distance_to(s.sample(s.gone - s.men.size() * 0.06)) > 1.5 and not s.charge:
+			if s.center.distance_to(s.sample(s.gone - s.men.size() * 0.06)) > 1.5 and not s.charge and s.shaken <= 0.0:
 				v *= 0.35
 			s.gone += v * TICK
 		var tail := (s.men.size() / 3) * 0.3
@@ -736,7 +775,7 @@ func _squad(s: Squad) -> void:
 			s.charge = false
 			s.anchor = data.cell_center(s.cell)
 			s.reform()
-	elif step_no % 40 == s.id % 40 and s.ship == null and s.shelter == null and not s.fighting and s.center.distance_to(s.anchor) > 2.0:
+	elif step_no % 40 == s.id % 40 and s.ship == null and s.shelter == null and not s.fighting and s.center.distance_to(s.anchor) > 2.0 and s.shaken <= 0.0:
 		# бой увёл отряд в сторону: возвращаемся по дороге, а не через обрыв
 		var c := _nearest_free(s.center, s.men[0].y)
 		if c != s.cell and c.x >= 0:
@@ -758,8 +797,6 @@ func _squad(s: Squad) -> void:
 		_trade(s)
 	if s.shelter:
 		_rest(s)
-	elif s.team == 0 and s.men.size() < s.full:
-		_refill(s)
 	if s.cls == "engineer":
 		var home := _tended(s)
 		if home:  # чинят дом, у которого стоят
@@ -782,6 +819,10 @@ func _spirit(s: Squad) -> void:
 		elif s.shaken <= 0.0:
 			s.shaken = 0.0
 			s.morale = 0.5
+		elif s.mode == Squad.Mode.HOLD and s.shaken > 1.0 and step_no % 15 == s.id % 15 and s.near.any(func(e: Squad) -> bool: return e.shaken <= 0.0 and e.center.distance_to(s.center) < 4.5):
+			_flee(s)  # догнали: бегут дальше
+		elif s.mode == Squad.Mode.HOLD:
+			s.shaken = minf(s.shaken, 2.0)  # добежали: скоро снова слушаются
 	elif s.morale < 0.22 and s.men.size() > 0 and not s.big() and s.boss == "" and s.ship == null and s.relic != "drum":
 		_break(s)
 
@@ -793,27 +834,79 @@ func _break(s: Squad) -> void:
 	s.volley = Vector2.INF
 	for m in s.men:
 		m.target = null
-	var best := Vector2i(-1, -1)
-	var score := INF
-	var cells: Array = []
 	if s.team == 0:
-		for h in houses:
-			cells.append_array(h.doors)
+		_flee(s)
+		s.shaken = clampf(s.total_len() / (s.speed * 1.3) + 2.0, 6.0, 14.0)
 	else:
-		cells = landing_cells.map(func(l: Dictionary) -> Vector2i: return l.cell)
-	for c: Vector2i in cells:
-		var p := data.cell_center(c)
-		if s.team == 0 and occupant(c, 0) != null:
-			continue
-		var w := p.distance_to(s.center)
-		for e in s.near:
-			w += maxf(0.0, 6.0 - e.center.distance_to(p)) * 2.0
-		if w < score:
-			score = w
-			best = c
-	if best.x >= 0:
-		go(s, best)
+		var best := Vector2i(-1, -1)
+		var score := INF
+		for l: Dictionary in landing_cells:
+			var w := data.cell_center(l.cell).distance_to(s.center)
+			if w < score:
+				score = w
+				best = l.cell
+		if best.x >= 0:
+			go(s, best)
 	_say("broken", Vector3(s.center.x, s.men[0].y, s.center.y), s)
+
+
+## Сломленный отряд игрока уносит ноги: прежде всего к соседним своим, иначе в дом, но не мимо врагов.
+func _flee(s: Squad) -> void:
+	var foes: Array[Vector2] = []
+	for e in squads:
+		if e.team == 1 and e.alive() and e.ship == null and e.shaken <= 0.0 and e.center.distance_to(s.center) < 16.0:
+			foes.append(e.center)
+	var gap := func(p: Vector2) -> float:
+		var d := 12.0
+		for f in foes:
+			d = minf(d, f.distance_to(p))
+		return d
+	var danger := {}
+	var list: Array = []
+	for r in data.rows:
+		for c in data.cols:
+			var k := Vector2i(c, r)
+			if not data.is_free(k):
+				continue
+			var p := data.cell_center(k)
+			var g: float = gap.call(p)
+			if g < 4.0:
+				danger[k] = (4.0 - g) * 2.0
+			var far := p.distance_to(s.center)
+			if far > 15.0 or occupant(k, 0) not in [null, s]:
+				continue
+			var bonus := 0.0
+			var home: House = null
+			for h in houses:
+				if not h.burnt and h.heat <= 0.0 and k in h.doors and guest(h) in [null, s]:
+					bonus = 3.5
+					home = h
+			for o in squads:
+				if o.team == 0 and o != s and o.alive() and o.shaken <= 0.0 and o.shelter == null and data.cell_center(o.cell).distance_to(p) < data.cell * 1.5 and absf(data.height_at(data.cell_center(o.cell)) - data.height_at(p)) < 0.6:
+					bonus = 7.0
+					home = null
+			list.append([minf(g, 7.0) + bonus - maxf(0.0, far - 6.0) * 0.5, k, home])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var best := Vector2i(-1, -1)
+	var into: House = null
+	var score := -INF
+	for i in mini(6, list.size()):
+		var route := find_route(s, list[i][1], danger)
+		if route.size() < 2:
+			continue
+		var w: float = list[i][0]
+		var near: float = gap.call(s.center)
+		var l := 0.0
+		for j in range(1, route.size()):
+			l += (route[j][0] as Vector2).distance_to(route[j - 1][0])
+			w -= maxf(0.0, minf(near, 3.0) - float(gap.call(route[j][0]))) * 3.0  # дорога сквозь врага
+		w -= maxf(0.0, l - 12.0) * 0.4
+		if w > score:
+			score = w
+			best = list[i][1]
+			into = list[i][2]
+	if best.x >= 0 and go(s, best, danger):
+		s.shelter = into
 
 
 ## Приёмы вожаков.
@@ -899,22 +992,6 @@ func _tended(s: Squad) -> House:
 	return null
 
 
-## Пополнение: отряд отдыхает у целого дома, врагов рядом нет.
-func _refill(s: Squad) -> void:
-	var home := refill_house(s)
-	if home == null:
-		s.heal_t = 0.0
-		return
-	s.heal_t += TICK * s.regen
-	if s.heal_t >= 2.4:
-		s.heal_t = 0.0
-		var m := _add_man(s)
-		m.slot = s.men.size() - 1
-		_place(m, home.pos + (s.anchor - home.pos).normalized() * 0.95)
-		m.home = spot(s, m.slot)
-		_say("refill", Vector3(m.pos.x, m.y, m.pos.y), s)
-
-
 func _nearest_free(p: Vector2, y: float) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var d := INF
@@ -929,18 +1006,6 @@ func _nearest_free(p: Vector2, y: float) -> Vector2i:
 					d = w
 					best = k
 	return best
-
-
-func refill_house(s: Squad) -> House:
-	if s.mode != Squad.Mode.HOLD or s.fighting:
-		return null
-	for e in s.near:
-		if e.center.distance_to(s.anchor) < 5.0:
-			return null
-	for h in houses:
-		if not h.burnt and h.heat <= 0.0 and s.cell in h.doors:
-			return h
-	return null
 
 
 func _fill_grid() -> void:
@@ -1019,7 +1084,7 @@ func _man(m: Soldier) -> void:
 	m.narrow = (s.mounted or s.mass > 5.0) and (marching or late) and (data.nav(m.pos) >= 10 or data.nav(m.home) >= 10)
 	m.home = s.march_point(m) if marching or late else s.spots[m.slot] if m.slot < s.spots.size() else s.anchor
 	if (marching or late) and m.prog < s.total_len() and (step_no + m.id) % 4 == 0 and m.pos.distance_squared_to(m.home) < 1.0:
-		var free := _clear(m.home, m.y)
+		var free := _clear(m.home, m.y, _walled(m))
 		if free.distance_squared_to(m.home) > 0.02 or data.nav(m.home) == 0 and data._deck(m.home) > 100.0:  # точка дороги внутри камня или рогатки: целимся дальше
 			m.prog = minf(m.prog + 0.4, minf(s.total_len(), maxf(s.gone, m.prog)))
 	if s.shelter and not marching:
@@ -1062,7 +1127,11 @@ func _man(m: Soldier) -> void:
 				_hurt(t, s.dmg * 1.5 * _might(s) * (0.4 if t.squad.cls == "spear" and t.squad.mode == Squad.Mode.HOLD and s.mounted else 1.0), u * 3.0, m)
 		else:
 			var r := s.reach + (0.25 if t.squad.mass > 5.0 else 0.0)
-			if dist < r:
+			# по приказу отходят и из схватки, подставляя спину; кто на пути, с тем дерутся
+			var leaving := s.team == 0 and marching and d.dot(m.home - m.pos) < dist * 0.25 and m.pos.distance_squared_to(m.home) > 0.09
+			if leaving:
+				look = atan2(m.home.x - m.pos.x, m.home.y - m.pos.y)
+			elif dist < r:
 				want = m.pos
 				if m.cool <= 0.0 and m.swing < 0.0:
 					m.swing = 0.0
@@ -1092,7 +1161,7 @@ func _man(m: Soldier) -> void:
 					m.fired = true
 					m.cool = 1.6
 	var wall: Barrier = null
-	if m.team == 1 and t == null and not barriers.is_empty():
+	if t == null and not barriers.is_empty() and _walled(m):
 		for r in barriers:
 			if r.kind != "spikes" and absf(r.y - m.y) < 0.6 and r.closest(m.pos).distance_to(m.pos) < 0.62:
 				wall = r
@@ -1151,6 +1220,13 @@ func _man(m: Soldier) -> void:
 	m.push *= 0.78
 	if m.team == 1:
 		v = _held_off(m, v)
+	m.climb = move_toward(m.climb, 0.0, TICK * 5.0)
+	if not barriers.is_empty() and not _walled(m):  # через свою рогатку перелезают: медленнее и чуть выше земли
+		for r in barriers:
+			if r.kind == "barricade" and absf(r.y - m.y) < 0.6 and r.closest(m.pos).distance_to(m.pos) < 0.3:
+				m.climb = minf(1.0, m.climb + TICK * 10.0)
+				v *= 0.65
+				break
 	if v.length_squared() > 0.0004:
 		_move(m, v * TICK)
 	var moved := m.pos.distance_to(m.prev)
@@ -1302,11 +1378,12 @@ func _trade(s: Squad) -> void:
 
 ## Боец упёрся в скалу, камень или рогатку: ищет собственный обход до места в строю.
 func _bypass(m: Soldier, home: Vector2) -> Vector2:
+	var walls := _walled(m)
 	if not m.trail.is_empty():
 		var left := m.pos.distance_squared_to(m.trail[0])
-		if left < 0.015 or m.trail.size() > 1 and (left < 0.12 or (step_no + m.id) % 8 == 0) and _open_line(m.pos, m.y, m.trail[1]):
+		if left < 0.015 or m.trail.size() > 1 and (left < 0.12 or (step_no + m.id) % 8 == 0) and _open_line(m.pos, m.y, m.trail[1], walls):
 			m.trail.pop_front()
-		if m.trail.is_empty() or (step_no + m.id) % 6 == 0 and _open_line(m.pos, m.y, home):
+		if m.trail.is_empty() or (step_no + m.id) % 6 == 0 and _open_line(m.pos, m.y, home, walls):
 			m.trail.clear()
 			return home
 		if m.stuck < 0.6:
@@ -1318,7 +1395,7 @@ func _bypass(m: Soldier, home: Vector2) -> Vector2:
 	_searched = step_no  # не больше одного поиска за шаг боя
 	m.trail_t = time + 1.2
 	if not m.trail.is_empty():  # упёрся на самом обходе: ищем, как дойти до его следующей точки
-		var part := _around(m.pos, m.y, m.trail[0])
+		var part := _around(m.pos, m.y, m.trail[0], walls)
 		if not part.is_empty():
 			m.trail = part + m.trail
 			m.stuck = 0.0
@@ -1326,8 +1403,8 @@ func _bypass(m: Soldier, home: Vector2) -> Vector2:
 	var goal := home
 	if not data.can_stand(home, m.y) or home.distance_to(m.pos) > 5.0:
 		goal = data.nearest_stand(home, data.floor_at(home, m.y))
-	goal = _clear(goal, data.floor_at(goal, m.y))
-	m.trail = _around(m.pos, m.y, goal)
+	goal = _clear(goal, data.floor_at(goal, m.y), walls)
+	m.trail = _around(m.pos, m.y, goal, walls)
 	if m.trail.is_empty():  # близкого обхода нет: дорога по клеткам
 		var a := _nearest_free(m.pos, m.y)
 		var b := data.cell_at(goal)
@@ -1337,9 +1414,9 @@ func _bypass(m: Soldier, home: Vector2) -> Vector2:
 				if i > 0:
 					m.trail.append_array(data.link_between(cells[i - 1], cells[i]))
 				var mid := data.cell_center(cells[i])
-				m.trail.append(_clear(data.nearest_stand(mid, data.height_at(mid)), data.height_at(mid)))
+				m.trail.append(_clear(data.nearest_stand(mid, data.height_at(mid)), data.height_at(mid), walls))
 		if m.trail.size() > 1:
-			m.trail = _around(m.pos, m.y, m.trail[0]) + m.trail
+			m.trail = _around(m.pos, m.y, m.trail[0], walls) + m.trail
 	if m.trail.is_empty():
 		m.trail_t = time + 4.0
 		return home
@@ -1348,7 +1425,7 @@ func _bypass(m: Soldier, home: Vector2) -> Vector2:
 
 
 ## Обход мелкой сеткой: учитывает камушки, рогатки и края подъёмов. Далеко не ищет.
-func _around(from: Vector2, y: float, to: Vector2) -> Array[Vector2]:
+func _around(from: Vector2, y: float, to: Vector2, walls := true) -> Array[Vector2]:
 	const G := 0.25
 	var out: Array[Vector2] = []
 	var end := Vector2i(((to - from) / G).round())
@@ -1384,7 +1461,7 @@ func _around(from: Vector2, y: float, to: Vector2) -> Array[Vector2]:
 			if is_nan(h):
 				continue
 			h = data.step(p, h)
-			if is_nan(h) or _clear(p, h).distance_squared_to(p) > 0.0009:
+			if is_nan(h) or _clear(p, h, walls).distance_squared_to(p) > 0.0009:
 				continue
 			cost[n] = c
 			floors[n] = h
@@ -1399,7 +1476,7 @@ func _around(from: Vector2, y: float, to: Vector2) -> Array[Vector2]:
 	var i := 0
 	while i < pts.size() - 1:
 		var j := mini(pts.size() - 1, i + 12)
-		while j > i + 1 and not _open_line(from + Vector2(pts[i]) * G, floors[pts[i]], from + Vector2(pts[j]) * G):
+		while j > i + 1 and not _open_line(from + Vector2(pts[i]) * G, floors[pts[i]], from + Vector2(pts[j]) * G, walls):
 			j -= 1
 		out.append(from + Vector2(pts[j]) * G)
 		i = j
@@ -1407,20 +1484,27 @@ func _around(from: Vector2, y: float, to: Vector2) -> Array[Vector2]:
 
 
 ## Пройдёт ли боец по прямой, ничего не задев.
-func _open_line(a: Vector2, ya: float, b: Vector2) -> bool:
+func _open_line(a: Vector2, ya: float, b: Vector2, walls := true) -> bool:
 	var n := ceili(a.distance_to(b) / 0.14)
 	var y := ya
 	for i in range(1, n + 1):
 		var p := a.lerp(b, float(i) / n)
 		y = data.step(p, y)
-		if is_nan(y) or _clear(p, y).distance_squared_to(p) > 0.0016:
+		if is_nan(y) or _clear(p, y, walls).distance_squared_to(p) > 0.0016:
 			return false
 	return true
 
 
+## Держат ли бойца рогатки и вышки. Свои перелезают через них, бегущим тоже не до них.
+func _walled(m: Soldier) -> bool:
+	return m.team == 1 and m.squad.shaken <= 0.0
+
+
 ## Место без камней, стен, стволов и рогаток.
-func _clear(p: Vector2, y: float) -> Vector2:
+func _clear(p: Vector2, y: float, walls := true) -> Vector2:
 	p = data.push_out(p, RADIUS)
+	if not walls:
+		return p
 	for r in barriers:
 		if r.kind != "spikes" and absf(r.y - y) < 0.6:
 			var c := r.closest(p)
@@ -1433,11 +1517,12 @@ func _clear(p: Vector2, y: float) -> Vector2:
 
 ## Шаг с проверкой обрыва: на крутой перепад не ступить, вдоль стены можно скользить.
 func _move(m: Soldier, d: Vector2) -> void:
+	var walls := _walled(m)
 	var l := d.length()
 	if l > 0.3:
 		d *= 0.3 / l
 	# упёрлись в ствол или колодец - обходим сбоку, а не толкаемся лбом
-	var ahead := _clear(m.pos + d, m.y) - m.pos
+	var ahead := _clear(m.pos + d, m.y, walls) - m.pos
 	var turn := 0.0
 	if m.trail.is_empty() and ahead.dot(d) < d.length_squared() * 0.45:
 		# сторону обхода держим секунду, иначе боец топчется туда-сюда у широкого предмета
@@ -1457,7 +1542,7 @@ func _move(m: Soldier, d: Vector2) -> void:
 	for t: Vector2 in [d, d.rotated(around) * 0.8, d.rotated(-around) * 0.8, Vector2(d.x, 0), Vector2(0, d.y)]:
 		if t.length_squared() < 0.0000003:
 			continue
-		var p := _clear(m.pos + t, m.y)
+		var p := _clear(m.pos + t, m.y, walls)
 		var h := data.step(p, m.y)
 		if is_nan(h):
 			continue
@@ -1576,6 +1661,8 @@ func _hurt(t: Soldier, dmg: float, push: Vector2, by: Soldier) -> void:
 		dmg *= 0.85
 	if t.down > 0.0:
 		dmg *= 1.25
+	if t.squad.toll_t > 0.0 and t.squad.toll < 0.5:  # свою цену за отход отряд уже заплатил
+		dmg *= 0.35
 	t.hp -= dmg
 	last_action = time
 	t.flash = 1.0
@@ -1589,6 +1676,7 @@ func _hurt(t: Soldier, dmg: float, push: Vector2, by: Soldier) -> void:
 		t.target = null
 		var sq := t.squad
 		sq.men.erase(t)
+		sq.toll -= 1.0
 		sq.take_slots()
 		sq.morale -= 1.0 / maxf(sq.full, 6.0) * sq.steady * (1.4 if by and by.squad.mass > 5.0 else 1.0)
 		if by:

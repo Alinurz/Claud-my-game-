@@ -69,12 +69,12 @@ func think(dt: float) -> void:
 				elif best.ability == "volley":
 					b.use_ability(best, best.near[0].center)
 	for s in free:
-		if s.men.size() < s.full * 0.75 and b.refill_house(s) == null and s.mode == Squad.Mode.HOLD:
+		if s.men.size() < s.full * 0.75 and s.shelter == null and s.mode == Squad.Mode.HOLD:
 			for h in b.houses:
 				if not h.burnt:
 					var ok := false
 					for c in h.doors:
-						if b.enter_house(s, h) or b.occupant(c, 0) == null and b.order(s, c):
+						if b.enter_house(s, h):
 							ok = true
 							break
 					if ok:

@@ -109,6 +109,8 @@ static func from_dict(j: Dictionary) -> IslandData:
 		d.blocked[Vector2i(f[0], f[1])] = "forest"
 	for kind: String in SOLID:
 		for p: Array in d.props.get(kind, []):
+			if SOLID[kind] <= 0.14 and d._by_cliff(Vector2(p[0], p[2])):
+				continue  # тонкий ствол вплотную к скале: в щели между ними застревали
 			d._add_solid(Vector3(p[0], p[2], SOLID[kind] * p[4]))
 	for kind: String in LONG:
 		for p: Array in d.props.get(kind, []):
@@ -683,3 +685,21 @@ func raycast(from: Vector3, dir: Vector3) -> Vector3:
 			return p
 		t += 0.12
 	return Vector3.INF
+
+
+## Насыпь или боковые валуны подъёма: по ней не ходят и на ней ничего не стоит.
+func mound(p: Vector2) -> bool:
+	for q: Dictionary in ramps:
+		var rel := p - (q.low as Vector2)
+		var al: float = rel.dot(q.d)
+		if al > -0.2 and al < q.run + 0.3 and absf(rel.cross(q.d)) < (1.9 if q.ramp else 1.35):
+			return true
+	return false
+
+
+func _by_cliff(p: Vector2) -> bool:
+	var h := height_at(p)
+	for i in 8:
+		if height_at(p + Vector2.from_angle(i * TAU / 8.0) * 0.65) > h + 0.5:
+			return true
+	return false

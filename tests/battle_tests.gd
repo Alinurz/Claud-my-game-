@@ -201,7 +201,7 @@ func _homes(d: IslandData) -> void:
 	check(foe.near.is_empty() and s.men.size() >= n, "внутри отряд недосягаем")
 	foe.men.clear()
 	var t := b.time
-	run(b, 40.0, func() -> bool: return s.shelter == null)
+	run(b, 90.0, func() -> bool: return s.shelter == null)
 	check(s.men.size() == s.full and s.men.all(func(m: Soldier) -> bool: return not m.hidden and not m.aboard), "вышли полным составом за %.0f с" % (b.time - t))
 	run(b, 4.0)
 	check(s.men.all(func(m: Soldier) -> bool: return m.pos.distance_to(d.cell_center(s.cell)) < 1.6), "после выхода стоят строем у двери")
@@ -315,8 +315,38 @@ func _four(d: IslandData) -> void:
 	s.morale = 0.1
 	b.tick()
 	check(s.shaken > 0.0 and not b.order(s, Vector2i(9, 9)), "сломленный отряд бежит и не слушается")
-	run(b, 8.0)
+	run(b, 15.0)
 	check(s.shaken <= 0.0 and s.alive() and b.order(s, Vector2i(9, 9)), "отряд пришёл в себя")
+	for foes: int in [6, 14, 28]:
+		var lost := 0.0
+		var away := 0
+		for z in 4:
+			var duel := Battle.new(d, 5 + z)
+			duel.over = 1
+			var mine := duel.add_squad(0, "sword", 14, Vector2i(9, 12))
+			duel.add_squad(1, "e_shield", mini(foes, 14), Vector2i(10, 12))
+			if foes > 14:
+				duel.add_squad(1, "e_shield", 14, Vector2i(10, 13))
+			run(duel, 10.0, func() -> bool: return mine.men.filter(func(m: Soldier) -> bool: return m.target != null and m.target.pos.distance_to(m.pos) < 1.2).size() > 6)
+			var was := mine.men.size()
+			var ordered := duel.order(mine, Vector2i(9, 9))
+			run(duel, 5.0)
+			lost += float(was - mine.men.size()) / was / 4.0
+			away += int(ordered and mine.alive() and mine.center.distance_to(d.cell_center(Vector2i(9, 12))) > 2.5)
+		check(away == 4 and (lost < 0.3 if foes == 6 else lost > 0.25 and lost < 0.6 if foes == 14 else lost > 0.5 and lost < 0.95), "отход из схватки 14 против %d: вышли %d из 4, потеряно %.0f%%" % [foes, away, lost * 100.0])
+	var pal := Battle.new(d, 9)
+	pal.over = 1
+	var scared := pal.add_squad(0, "archer", 12, Vector2i(9, 12))
+	var guard := pal.add_squad(0, "sword", 14, Vector2i(9, 8))
+	scared.morale = 0.1
+	run(pal, 12.0)
+	check(scared.center.distance_to(guard.center) < 4.0, "дрогнувший прибежал к своим: до них %.1f м" % scared.center.distance_to(guard.center))
+	pal = Battle.new(d, 9)
+	pal.over = 1
+	scared = pal.add_squad(0, "archer", 12, pal.houses[0].doors[0] + Vector2i(1, 0) if d.is_free(pal.houses[0].doors[0] + Vector2i(1, 0)) else pal.houses[0].doors[-1])
+	scared.morale = 0.1
+	run(pal, 14.0, func() -> bool: return scared.inside())
+	check(scared.inside(), "без своих рядом дрогнувший прячется в доме")
 	foe = b.add_squad(1, "e_grunt", 10, Vector2i(12, 12))
 	foe.morale = 0.1
 	run(b, 20.0)

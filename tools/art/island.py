@@ -369,8 +369,62 @@ def contact(x, z, r, k=.5, box=None, ry=0):
     shadow = 1 - (1 - shadow) * (1 - k * np.clip(1 - dd / (r * .8), 0, 1) ** 1.6)
 
 
+# половины сторон основания: по ним проверяется, не входит ли постройка в скалу (та же таблица в island_maker.gd)
+FOOT = {'stall': (.62, .42), 'stall_b': (.62, .42), 'cart': (.4, .6), 'well': (.4, .4), 'hay': (.42, .42), 'barrels': (.36, .36), 'house_a': (.95, .75), 'house_b': (.95, .75), 'house_c': (.95, .75),
+        'house_d': (.95, .75), 'chapel': (1.5, .8), 'tower': (.9, .9), 'windmill': (.85, .85), 'crops': (.85, .7), 'banner': (.22, .22)}
+CORNER = ('stall', 'stall_b', 'cart', 'hay', 'barrels', 'banner', 'well')
+GOODS = ('stall', 'stall_b', 'cart', 'hay', 'barrels', 'crops', 'banner')
+
+
+seated = []      # уже стоящие: x, z, поворот, половины сторон
+
+
+def misfit(name, x, z, y, ry, s):
+    """Насколько основание входит в скалу, свисает с обрыва или лежит на насыпи подъёма."""
+    w, d = FOOT[name]; bad = 0.
+    for u in range(-3, 4):
+        for v in range(-3, 4):
+            a, b = u / 3 * (w * s + .12), v / 3 * (d * s + .12); px = x + a * math.cos(ry) + b * math.sin(ry); pz = z - a * math.sin(ry) + b * math.cos(ry)
+            h = float(sample(heights, px, pz, 0)[0]); bad += max(0., h - y - .3) + max(0., y - h - .45)
+            for ox, oz, o, ow, od in seated:
+                ex, ez = px - ox, pz - oz
+                if abs(ex * math.cos(o) - ez * math.sin(o)) < ow and abs(ex * math.sin(o) + ez * math.cos(o)) < od:
+                    bad += .3
+            for g in bridges_out:
+                e = np.array([px, pz]) - g['a']; w_ = np.array(g['b']) - g['a']; t = np.clip(e @ w_ / (w_ @ w_), 0, 1)
+                if np.linalg.norm(e - w_ * t) < .6:
+                    bad += .2
+            for l in links_out:
+                lo = np.array(l['bottom'][:2]); q = np.array(l['top'][:2]) - lo; run = np.linalg.norm(q); q = q / run; e = np.array([px, pz]) - lo
+                if -.2 < e @ q < run + .3 and abs(e[0] * q[1] - e[1] * q[0]) < (1.9 if l['kind'] == 'ramp' else 1.35):
+                    bad += .4
+    return bad
+
+
+def seat(name, x, z, ry, s):
+    """Лучшее место в той же клетке: x, z, поворот, размер. None: утварь никуда не помещается."""
+    if name not in FOOT:
+        return x, z, ry, s
+    cx, cz = cell_center(math.floor((x - OX) / CELL), math.floor((z - OZ) / CELL)); y0 = float(sample(heights, cx, cz, 0)[0]); y = float(sample(heights, x, z, 0)[0])
+    best = (misfit(name, x, z, y, ry, s) if abs(y - y0) < .45 else 99., x, z, ry, s)
+    for turn, k, fee in ((0, 1, 0), (math.pi / 2, 1, .3), (0, .88, .6), (math.pi / 2, .88, .9), (0, .76, 1.4), (math.pi / 2, .76, 1.7)):
+        if best[0] <= fee:
+            break
+        for i in range(-5, 6):
+            for j in range(-5, 6):
+                if min(abs(i), abs(j)) < 2 if name in CORNER else max(abs(i), abs(j)) > 2:
+                    continue  # утварь только в углах клетки, дом почти на месте: между ними проходит строй
+                qx, qz = cx + i * .16, cz + j * .16; y = float(sample(heights, qx, qz, 0)[0])
+                if abs(y - y0) < .45:
+                    best = min(best, (misfit(name, qx, qz, y, ry + turn, s * k) + fee + .15 * math.hypot(qx - x, qz - z), qx, qz, ry + turn, s * k))
+    return None if name in GOODS and best[0] > .7 else best[1:]
+
+
 def building(name, c, r, ry=0., s=1., rad=1.15, bx=(.85, .65)):
-    x, z = P(c, r); y = float(sample(heights, x, z, 0)[0]); put(name, x, z, ry, s, y - .02)
+    q = seat(name, *P(c, r), ry, s)
+    if q is None:
+        return
+    x, z, ry, s = q; seated.append((x, z, ry, FOOT[name][0] * s, FOOT[name][1] * s)) if name in FOOT else None; y = float(sample(heights, x, z, 0)[0]); put(name, x, z, ry, s, y - .02)
     block(x, z, rad * s); contact(x, z, .9, .6, (bx[0] * s, bx[1] * s), ry)
 
 
@@ -380,7 +434,7 @@ SPEC = {'chapel': (1.75, (1.5, .75)), 'house_a': (1.15, (.85, .65)), 'house_b': 
 for n, c, r, ry, k in CFG['buildings']:
     building(n, c, r, ry, k, *SPEC[n])
     if n == 'tower':
-        put('pennant', *P(c, r), 0, k, props['tower'][-1][1])
+        t = props['tower'][-1]; put('pennant', t[0], t[2], 0, t[4], t[1])
 
 
 def shore_from(c, r, dx, dz):

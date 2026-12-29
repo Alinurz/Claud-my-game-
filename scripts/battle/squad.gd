@@ -63,6 +63,8 @@ var rage_t := 0.0
 var charge := false
 var volley: Vector2 = Vector2.INF
 var volley_n := 0
+var toll := 0.0              ## сколько бойцов ещё потеряет, отходя из схватки
+var toll_t := 0.0
 var heal_t := 0.0
 var goal: House              ## дом, который враг решил сжечь
 var think := 0.0

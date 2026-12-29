@@ -322,8 +322,6 @@ class SquadCard extends Control:
 			elif squad.shelter:
 				draw_circle(Vector2(size.x - 16, r.position.y + 25), 11, Color("5fae69"), true, -1, true)
 				Glyph.draw(self, "house", Vector2(size.x - 16, r.position.y + 25), 0.45, Color.WHITE)
-			elif n < squad.full and battle.refill_house(squad):
-				Glyph.draw(self, "house", Vector2(size.x - 15, r.position.y + 24), 0.42, Color("7fa06c"))
 
 
 ## Указатели кораблей: у края экрана, если корабль не виден.

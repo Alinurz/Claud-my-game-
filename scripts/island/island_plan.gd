@@ -405,6 +405,8 @@ func _plan() -> bool:
 	for b: Array in bridges:
 		keep[b[0]] = true
 		keep[b[1]] = true
+		for t in 9:  # под мостом не строят
+			keep[Vector2i(Vector2(b[0]).lerp(Vector2(b[1]), t / 8.0).round())] = true
 	var mid := Vector2(cols, rows) / 2.0
 	var plain := all.filter(func(k: Vector2i) -> bool:
 		if lv(k) > 2 or keep.has(k):

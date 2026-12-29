@@ -182,6 +182,7 @@ def plan(seed, biome=None):
     if not m.connected():
         return None
     free = m.cells(); used = set(); keep = {x for b, d, _ in m.links for x in (b, (b[0] - 2 * d[0], b[1] - 2 * d[1]))} | {x for e in m.bridges for x in e}
+    keep |= {(round(a[0] + (b[0] - a[0]) * t / 8), round(a[1] + (b[1] - a[1]) * t / 8)) for a, b in m.bridges for t in range(9)}  # под мостом не строят
     mid = np.array([m.cols / 2, m.rows / 2]); B = []
 
     def put(name, k, size=1.05, block=True):

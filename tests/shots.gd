@@ -267,6 +267,24 @@ func _coward() -> void:
 	b._on_event("broken", Vector3.ZERO, b.battle.player_squads()[0])
 
 
+## Отряд отходит вниз по подъёму через свои рогатки.
+func _hurdle() -> void:
+	await _start_battle("isle_03", "clear", 6.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	var d := b.battle.data
+	var l: Dictionary = d.links.filter(func(x: Dictionary) -> bool: return d.is_free(x.low) and d.is_free(x.high))[0]
+	var s := b.battle.player_squads()[0]
+	b.battle.station(s, l.high)
+	b.battle._raise("barricade", l.low, 0.0, 1.0)
+	b.battle.order(s, l.low)
+	for i in 70:
+		b.battle.tick()
+	b.toggle_pause()
+	var p := d.cell_center(l.low)
+	main.world.camera.view(0.5, deg_to_rad(30), 7.0, Vector3(p.x, d.height_at(p), p.y))
+
+
 ## Корабль с бойцами на палубе.
 func _crew() -> void:
 	await _start_battle("island_01", "clear", 6.0, "")

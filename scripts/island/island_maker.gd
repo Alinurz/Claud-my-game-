@@ -22,6 +22,12 @@ const BIOMES := {
 		"forest": ["pine_c", "tree_bare", "pine_a"], "trees": ["tree_bare", "birch", "pine_b"], "bush": ["bush_heath", "bush_heath", "bush_a"], "tuft": "grass_heath", "tall": "tall_dry", "flowers": 120},
 }
 ## Радиус занятого места и половины сторон тени под постройкой.
+## Половины сторон основания построек: та же таблица в tools/art/island.py.
+const FOOT := {"stall": Vector2(0.62, 0.42), "stall_b": Vector2(0.62, 0.42), "cart": Vector2(0.4, 0.6), "well": Vector2(0.4, 0.4), "hay": Vector2(0.42, 0.42), "barrels": Vector2(0.36, 0.36),
+	"house_a": Vector2(0.95, 0.75), "house_b": Vector2(0.95, 0.75), "house_c": Vector2(0.95, 0.75), "house_d": Vector2(0.95, 0.75), "chapel": Vector2(1.5, 0.8), "tower": Vector2(0.9, 0.9),
+	"windmill": Vector2(0.85, 0.85), "crops": Vector2(0.85, 0.7), "banner": Vector2(0.22, 0.22)}
+const CORNER := ["stall", "stall_b", "cart", "hay", "barrels", "banner", "well"]
+const GOODS := ["stall", "stall_b", "cart", "hay", "barrels", "crops", "banner"]
 const SPEC := {
 	"chapel": [1.75, 1.5, 0.75], "house_a": [1.15, 0.85, 0.65], "house_b": [1.15, 0.85, 0.65], "house_c": [1.3, 0.85, 0.65], "house_d": [1.15, 0.85, 0.65],
 	"tower": [1.35, 0.9, 0.9], "windmill": [1.2, 0.85, 0.85], "well": [0.5, 0.3, 0.3], "stall": [0.75, 0.5, 0.4], "stall_b": [0.75, 0.5, 0.4], "crops": [1.5, 0.0, 0.0],
@@ -51,6 +57,7 @@ var shadow: PackedFloat32Array
 var sand: PackedFloat32Array
 var props := {}
 var links_out: Array[Dictionary] = []
+var _seated: Array = []                  ## уже стоящие постройки: [точка, поворот, половины сторон]
 var bridges_out: Array[Dictionary] = []
 var _placed: Array[Vector3] = []
 var _grass: Array[Color] = []
@@ -718,18 +725,76 @@ func _houses() -> void:
 	solid = _blank(9.0)
 	shadow = _blank()
 	for b: Array in plan.buildings:
-		var p := _center(b[1], b[2])
-		var k: float = b[4]
+		var spot := _seat(b[0], _center(b[1], b[2]), b[3], b[4])
+		if spot.is_empty():
+			continue
+		var p: Vector2 = spot[0]
+		var ry: float = spot[1]
+		var k: float = spot[2]
+		if FOOT.has(b[0]):
+			_seated.append([p, ry, (FOOT[b[0]] as Vector2) * k])
 		var spec: Array = SPEC[b[0]]
 		var y := heights[_at(p.x, p.y)] - 0.02
-		_put(b[0], p, b[3], k, y)
+		_put(b[0], p, ry, k, y)
 		if b[0] == "tower":
 			_put("pennant", p, 0.0, k, y)
 		var r: float = spec[0] * k
 		_near(p, r + 1.3, func(i: int, d: float) -> void: solid[i] = minf(solid[i], d - r))
-		_contact(p, 0.9, 0.6, Vector2(spec[1], spec[2]) * k, b[3])
+		_contact(p, 0.9, 0.6, Vector2(spec[1], spec[2]) * k, ry)
 	for s: Array in plan.stacks:
 		_put(s[0], Vector2(s[1], s[2]), rng.randf() * TAU, s[3], 0.0)
+
+
+## Насколько основание входит в скалу, свисает с обрыва или лежит на насыпи подъёма.
+func _misfit(model: String, p: Vector2, y: float, ry: float, k: float) -> float:
+	var bad := 0.0
+	for u in range(-3, 4):
+		for v in range(-3, 4):
+			var q := p + (Vector2(u, v) / 3.0 * ((FOOT[model] as Vector2) * k + Vector2(0.12, 0.12))).rotated(-ry)
+			var h := heights[_at(q.x, q.y)]
+			bad += maxf(0.0, h - y - 0.3) + maxf(0.0, y - h - 0.45)
+			for o in _seated:
+				var e := (q - (o[0] as Vector2)).rotated(o[1]).abs()
+				if e.x < o[2].x and e.y < o[2].y:
+					bad += 0.3
+			for g in bridges_out:
+				if Geometry2D.get_closest_point_to_segment(q, Vector2(g.a[0], g.a[1]), Vector2(g.b[0], g.b[1])).distance_to(q) < 0.6:
+					bad += 0.2
+			for l in links_out:
+				var lo := Vector2(l.bottom[0], l.bottom[1])
+				var w := Vector2(l.top[0], l.top[1]) - lo
+				var run := w.length()
+				var al := (q - lo).dot(w / run)
+				if al > -0.2 and al < run + 0.3 and absf((q - lo).cross(w / run)) < (1.9 if l.kind == "ramp" else 1.35):
+					bad += 0.4
+	return bad
+
+
+## Лучшее место для постройки в той же клетке: [точка, поворот, размер]. Пусто: утварь никуда не помещается.
+func _seat(model: String, p: Vector2, ry: float, k: float) -> Array:
+	if not FOOT.has(model):
+		return [p, ry, k]
+	var c := org + (((p - org) / CELL).floor() + Vector2(0.5, 0.5)) * CELL
+	var y0 := heights[_at(c.x, c.y)]
+	var y1 := heights[_at(p.x, p.y)]
+	var best := [p, ry, k]
+	var cost := _misfit(model, p, y1, ry, k) if absf(y1 - y0) < 0.45 else 99.0
+	for t: Array in [[0.0, 1.0, 0.0], [PI / 2.0, 1.0, 0.3], [0.0, 0.88, 0.6], [PI / 2.0, 0.88, 0.9], [0.0, 0.76, 1.4], [PI / 2.0, 0.76, 1.7]]:
+		if cost <= t[2]:
+			break
+		for i in range(-5, 6):
+			for j in range(-5, 6):
+				if mini(absi(i), absi(j)) < 2 if model in CORNER else maxi(absi(i), absi(j)) > 2:
+					continue  # утварь только в углах клетки, дом почти на месте: между ними проходит строй
+				var q := c + Vector2(i, j) * 0.16
+				var y := heights[_at(q.x, q.y)]
+				if absf(y - y0) >= 0.45:
+					continue
+				var e: float = _misfit(model, q, y, ry + t[0], k * t[1]) + t[2] + 0.15 * q.distance_to(p)
+				if e < cost:
+					cost = e
+					best = [q, ry + t[0], k * t[1]]
+	return [] if cost > 0.7 and model in GOODS else best
 
 
 ## Мягкая тень-подложка под предметом.
