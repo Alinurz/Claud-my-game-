@@ -51,11 +51,11 @@ func _initialize() -> void:
 	for n in 6:
 		b = fresh(n)
 		var sp := b.add_squad(0, "spear", 14, Vector2i(10, 12))
-		b.add_squad(1, "e_grunt", 14, Vector2i(12, 12))
+		b.add_squad(1, "e_grunt", 14, Vector2i(14, 12))
 		sp.face = PI / 2
 		var seen := [false]
 		b.event.connect(func(k: String, _p: Vector3, x: Variant) -> void:
-			if k == "shout" and x[1] == "Обходи копья!":
+			if k == "shout" and x[1] in ["Обходи копья!", "Держим копья! Обходите сбоку!"]:
 				seen[0] = true)
 		run(b, 40.0, func() -> bool: return seen[0] or b.count(1) == 0 or b.count(0) == 0)
 		round_ += int(seen[0])
@@ -114,7 +114,7 @@ func _initialize() -> void:
 	near.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return Vector2(p - Vector2i(10, 12)).length() < Vector2(q - Vector2i(10, 12)).length())
 	var mid: Vector2i = near[10]
 	var end: Vector2i = near[30]
-	b.set_plan(us, [mid, end] as Array[Vector2i], false)
+	b.set_plan(us, [mid, end] as Array[Vector2i], "hold")
 	var passed := [false]
 	run(b, 40.0, func() -> bool:
 		passed[0] = passed[0] or us.cell == mid and us.mode == Squad.Mode.HOLD
@@ -139,5 +139,45 @@ func _initialize() -> void:
 		run(b, 14.0)
 		gap[cls] = [sp.men.size(), b.count(1)]
 	check(gap.pike[0] >= gap.spear[0], "за 14 с (свои, враги): короткие %s, длинные %s" % [gap.spear, gap.pike])
+	# засада: отряд в лесу невидим, пока враг не подошёл, и бьёт сильнее
+	b = fresh()
+	var wood := Vector2i(-1, -1)
+	var road := Vector2i(-1, -1)
+	for c: Vector2i in b.data.woods:
+		if b.data.is_free(c) and wood.x < 0:
+			for step_ in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var far: Vector2i = c + step_ * 5
+				if b.data.is_free(far) and absf(b.data.height_at(b.data.cell_center(far)) - b.data.height_at(b.data.cell_center(c))) < 0.3 and float(b.data.spread(c, {}).get(far, 99.0)) < 20.0:
+					wood = c
+					road = far
+	check(wood.x >= 0, "на острове есть лес для засады")
+	us = b.add_squad(0, "sword", 14, wood)
+	b.set_plan(us, [wood] as Array[Vector2i], "ambush")
+	run(b, 2.0)
+	check(us.hid, "отряд спрятался в лесу")
+	var foe := b.add_squad(1, "e_grunt", 12, road)
+	var far_ok := [true]
+	run(b, 1.0, func() -> bool:
+		far_ok[0] = far_ok[0] and not foe.men.any(func(m: Soldier) -> bool: return m.target != null and m.target.squad == us)
+		return not us.ambush)
+	check(far_ok[0], "спрятанных враг не замечает")
+	run(b, 25.0, func() -> bool:
+		if foe.stage != "test":
+			b.go(foe, wood + (road - wood) / 5)
+		foe.stage = "test"  # чтобы свой ум не увёл к домам
+		return not us.ambush)
+	check(not us.ambush and us.might_t > 5.0, "засада ударила, когда враг подошёл (%.1f)" % foe.center.distance_to(us.center))
+
+	# общий сигнал: стоят, потом идут разом
+	b = fresh()
+	var pair := [b.add_squad(0, "sword", 14, Vector2i(8, 12)), b.add_squad(0, "spear", 14, Vector2i(10, 12))]
+	b.set_plan(pair[0], [Vector2i(8, 15)] as Array[Vector2i], "signal")
+	b.set_plan(pair[1], [Vector2i(4, 12)] as Array[Vector2i], "signal")
+	run(b, 6.0)
+	check(pair.all(func(q: Squad) -> bool: return q.wait_signal and q.mode == Squad.Mode.HOLD), "до сигнала оба отряда стоят")
+	b.give_signal()
+	b.tick()
+	check(pair.all(func(q: Squad) -> bool: return not q.wait_signal and q.mode == Squad.Mode.MARCH), "по сигналу оба пошли разом")
+
 	print("Провалено: %d" % bad)
 	quit(bad)

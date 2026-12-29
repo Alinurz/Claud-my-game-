@@ -47,9 +47,10 @@ func run() -> void:
 				sim += took
 				peak = maxf(peak, took)
 			world.camera.view(world.camera.yaw + dt * 0.4, world.camera.pitch, 24.0)
+		var late := clock.late if clock else 0
 		var k := times.size()
 		times.sort()
-		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f мс, бой %.1f (пик %.0f) мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, sim / k, peak])
+		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f мс, бой %.1f (пик %.0f, опозданий %d) мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, sim / k, peak, late])
 		if view:
 			view.queue_free()
 	lines.append("%s, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name()])

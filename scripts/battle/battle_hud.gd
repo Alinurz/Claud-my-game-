@@ -11,6 +11,7 @@ signal form_pressed
 signal heal_pressed
 signal cover_pressed
 signal plan_pressed
+signal signal_pressed
 signal plan_picked(kind: String)   ## hold, attack или clear
 signal fort_picked(kind: String)
 signal start_pressed
@@ -46,6 +47,7 @@ var _menu: Control
 var clean := false          ## всё спрятано: видно только остров
 var _eye := RoundButton.new("eye", 52.0)
 var _plan := RoundButton.new("plan", 52.0)
+var _signal: Button         ## общий сигнал для тех, кто его ждёт
 var _choice: Control        ## что делать в конце нарисованного пути
 var _menu_button := RoundButton.new("menu", 52.0)
 var _hideable: Array[CanvasItem] = []
@@ -123,6 +125,11 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	_eye.pressed.connect(func() -> void: set_clean(not clean))
 	_menu_button.pressed.connect(toggle_menu)
 	_plan.pressed.connect(plan_pressed.emit)
+	_signal = Ui.button("Сигнал!", signal_pressed.emit, Color("c08a2a"), 200.0)
+	_signal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_signal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_signal.visible = false
+	mid.add_child(_signal)
 	_hideable = [top, mid, _cards, voices]
 	_pause.pressed.connect(pause_pressed.emit)
 	_ability.pressed.connect(ability_pressed.emit)
@@ -161,9 +168,11 @@ func plan_choice(on: bool) -> void:
 		return
 	var box := Ui.column(0)
 	var v := Ui.row(10)
-	v.add_child(Ui.button("Держать", plan_picked.emit.bind("hold"), Ui.TEAL, 170.0))
-	v.add_child(Ui.button("Атаковать", plan_picked.emit.bind("attack"), Ui.CORAL, 180.0))
-	v.add_child(Ui.button("Стереть", plan_picked.emit.bind("clear"), Color("7d8790"), 150.0))
+	v.add_child(Ui.button("Держать", plan_picked.emit.bind("hold"), Ui.TEAL, 145.0))
+	v.add_child(Ui.button("Атаковать", plan_picked.emit.bind("attack"), Ui.CORAL, 160.0))
+	v.add_child(Ui.button("Засада", plan_picked.emit.bind("ambush"), Color("4f8a4a"), 130.0))
+	v.add_child(Ui.button("Ждать сигнала", plan_picked.emit.bind("signal"), Color("c08a2a"), 200.0))
+	v.add_child(Ui.button("Стереть", plan_picked.emit.bind("clear"), Color("7d8790"), 135.0))
 	var gap := Control.new()  # над карточками отрядов
 	gap.custom_minimum_size = Vector2(0, 112)
 	box.add_child(v)
@@ -296,6 +305,7 @@ func refresh(selected: Squad) -> void:
 	for c: SquadCard in _cards.get_children():
 		c.active = c.squad == selected
 		c.queue_redraw()
+	_signal.visible = _pause.visible and not _plan.active and battle.squads.any(func(s: Squad) -> bool: return s.team == 0 and s.wait_signal)
 	voices.queue_redraw()
 	_show_clashes()
 	_boss.look(battle)

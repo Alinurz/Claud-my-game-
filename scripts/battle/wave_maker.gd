@@ -13,9 +13,16 @@ static func make(difficulty: float, seed_value: int, count := -1, boss := "", fo
 	r.seed = seed_value
 	var n := count if count > 0 else clampi(4 + int(difficulty / 4.0), 4, 6)
 	var out: Array = []
+	var deck: Array = []
 	for i in n:
 		out.append(one(difficulty, i, r, i == n - 1 and count < 0, force))
-		out[-1].plan = "front" if i == 0 else ["front", "flank", "burn", "hunt"][r.randi() % (4 if difficulty >= 2.5 else 3)]
+		out[-1].plan = "front" if i == 0 else _draw(deck, r)
+		if out[-1].plan == "flank" and out[-1].ships.size() < 2:  # для обхода нужны двое
+			var sh: Dictionary = out[-1].ships[0]
+			var men: int = sh.squads[0][1]
+			if men >= 8:
+				sh.squads[0][1] = men - men / 2
+				out[-1].ships.append({"model": "ship_s", "squads": [[sh.squads[0][0], men / 2]], "side": sh.side})
 	if boss != "":
 		# вожак приходит последним кораблём со свитой
 		var guard := "e_leaper" if boss == "b_sigga" else "e_shield"
@@ -25,6 +32,13 @@ static func make(difficulty: float, seed_value: int, count := -1, boss := "", fo
 	for i in n:
 		_season(out[i], difficulty, float(i + 1) / n)
 	return out
+
+
+## Замыслы не повторяются, пока не показаны все.
+static func _draw(deck: Array, r: RandomNumberGenerator) -> String:
+	if deck.is_empty():
+		deck.append_array(["flank", "burn", "hunt", "front"])
+	return deck.pop_at(r.randi() % mini(3, deck.size()))
 
 
 ## Опыт врага: к концу боя и похода приходят бывалые и ветераны.

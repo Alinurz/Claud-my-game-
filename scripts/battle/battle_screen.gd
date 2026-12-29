@@ -88,6 +88,9 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.cover_pressed.connect(_on_cover)
 	hud.plan_pressed.connect(toggle_plan)
 	hud.plan_picked.connect(_on_plan_pick)
+	hud.signal_pressed.connect(func() -> void:
+		battle.give_signal()
+		Sfx.play("horn", -5.0))
 	camera.grab = _draw_plan
 	hud.leave_pressed.connect(func() -> void:
 		save()
@@ -284,7 +287,7 @@ func toggle_plan() -> void:
 		hud.hint("")
 		for s: Squad in plans:
 			if s.alive() and s.shaken <= 0.0:
-				battle.set_plan(s, plans[s].cells, plans[s].attack)
+				battle.set_plan(s, plans[s].cells, plans[s].kind)
 		if prep:
 			_prep_hint()
 		elif not plans.is_empty():
@@ -334,7 +337,7 @@ func _plot(s: Squad) -> void:
 	var way: Array[Vector2i] = [s.cell]
 	for c in pts:
 		way.append_array(world.data.find_path(way[-1], {c: true}).slice(1))
-	plans[s] = {"cells": pts, "attack": false, "way": way, "bad": bad}
+	plans[s] = {"cells": pts, "kind": "hold", "way": way, "bad": bad}
 	view.plans = plans
 
 
@@ -343,7 +346,8 @@ func _on_plan_pick(kind: String) -> void:
 		if kind == "clear":
 			plans.erase(_last_pen)
 		else:
-			plans[_last_pen].attack = kind == "attack"
+			plans[_last_pen].kind = kind
+			hud.note({"hold": "Дойдут и будут стоять", "attack": "Дойдут и нападут сами", "ambush": "Замрут и ударят, когда враг подойдёт. В лесу их не видно", "signal": "Будут ждать кнопку «Сигнал!»"}[kind], 2.4)
 	hud.plan_choice(false)
 
 

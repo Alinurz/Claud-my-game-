@@ -11,7 +11,7 @@ const FIELDS := ["time", "step_no", "waves", "wave", "wave_timer", "kills", "wea
 static func _plain(o: Object) -> Dictionary:
 	var out := {}
 	for p: Dictionary in o.get_property_list():
-		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not p.name in SKIP:
+		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not p.name in SKIP and not p.name.begins_with("v_") and p.name != "shown":
 			out[p.name] = o.get(p.name)
 	return out
 
@@ -25,6 +25,9 @@ static func _fill(o: Object, d: Dictionary) -> void:
 
 
 static func pack(b: Battle) -> Dictionary:
+	if b.ready_units() < Battle.UNITS:  # недосчитанный шаг сохранять нельзя
+		b.finish()
+		b.commit()
 	var out := {"rng": b.rng.state, "squads": [], "ships": [], "houses": [], "barriers": []}
 	for k: String in FIELDS:
 		out[k] = b.get(k)
@@ -84,6 +87,7 @@ static func unpack(b: Battle, d: Dictionary) -> void:
 		_fill(r, q.own)
 		r.owner = by.get(q.owner)
 		b.barriers.append(r)
+	b.commit()
 
 
 ## info: что за бой (mode, node, ids, island, sky), state: снимок.

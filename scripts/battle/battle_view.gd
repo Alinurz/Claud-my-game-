@@ -83,9 +83,8 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 	_trails = _multi(streak, sm, 280, false, false, false)
 	_barriers = {"barricade": _multi(IslandView.mesh_of("barricade"), island.surface, 40), "spikes": _multi(IslandView.mesh_of("spikes"), island.surface, 24, false, false, false), "tower": _multi(IslandView.mesh_of("fort_tower"), island.surface, 12)}
 	_graves = _multi(IslandView.mesh_of("grave"), island.surface, 12)
-	if battle.weather == "night":
-		_torches = _multi(IslandView.mesh_of("torch"), island.surface, 120, false, false, false)
-		_glows = _marks(0.0, 0.9, 120, 0.3)
+	_torches = _multi(IslandView.mesh_of("torch"), island.surface, 120, false, false, false)
+	_glows = _marks(0.0, 0.9, 120, 0.3)
 	_stains = _marks(0.0, 0.9, 90, 0.12)
 	_tiles = _marks(1.0, 0.4, 320, 0.45)
 	_dots = _marks(0.0, 0.9, 400, 0.7)
@@ -93,6 +92,7 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 	for i in 26:
 		_puffs.append(_make_puff())
 	battle.event.connect(_on_event)
+	battle.commit()
 
 
 func _multi(mesh: Mesh, mat: Material, n: int, colors := false, custom := false, shadow := true) -> MultiMesh:
@@ -157,10 +157,11 @@ func fill(alpha: float) -> void:
 	for s in battle.squads:
 		var pack: Pack = _men[s.cls]
 		for m in s.men:
-			if not m.hidden:
+			if m.shown and not m.v_hidden:
 				_man(pack, m, alpha, s)
 	for m in battle.corpses:
-		_man(_men[m.squad.cls], m, alpha, m.squad)
+		if m.shown and not m.v_hidden:
+			_man(_men[m.squad.cls], m, alpha, m.squad)
 
 
 func present(alpha: float) -> void:
@@ -178,9 +179,9 @@ func present(alpha: float) -> void:
 	for s in battle.squads:
 		if s.team == 0 and flags < 40 and not s.men.is_empty():
 			var lead := s.men[mini(s.men.size() - 1, s.men.size() / 2)]
-			var p := lead.prev.lerp(lead.pos, alpha)
-			var xf := Transform3D(Basis.from_scale(Vector3(1.9, 2.15, 1.9)), Vector3(p.x, lerpf(lead.prev_y, lead.y, alpha) + (0.25 if s.mounted else 0.0), p.y))
-			if lead.hidden:  # знамя над крышей: видно, в каком доме отряд
+			var p := lead.v_from.lerp(lead.v_to, alpha)
+			var xf := Transform3D(Basis.from_scale(Vector3(1.9, 2.15, 1.9)), Vector3(p.x, lerpf(lead.v_y0, lead.v_y1, alpha) + (0.25 if s.mounted else 0.0), p.y))
+			if lead.v_hidden and s.shelter:  # знамя над крышей: видно, в каком доме отряд
 				xf.origin.y = s.shelter.y + 1.7
 			_poles.set_instance_transform(flags, xf)
 			_cloths.set_instance_transform(flags, xf)
@@ -206,8 +207,7 @@ func present(alpha: float) -> void:
 	_draw_stains()
 	_draw_barriers()
 	_draw_fires()
-	if _torches:
-		_draw_torches(alpha)
+	_draw_torches(alpha)
 
 
 func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
@@ -216,28 +216,28 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 		return
 	pack.n = i + 1
 	var o := i * 20
-	var a := lerp_angle(m.prev_yaw, m.yaw, alpha)
+	var a := lerp_angle(m.v_yaw0, m.v_yaw1, alpha)
 	var k := pack.size * (1.0 + 0.05 * s.rank)  # бывалые враги чуть рослее
 	var c := cos(a) * k
 	var n := sin(a) * k
 	pack.buf[o] = c
 	pack.buf[o + 1] = 0.0
 	pack.buf[o + 2] = n
-	pack.buf[o + 3] = lerpf(m.prev.x, m.pos.x, alpha)
+	pack.buf[o + 3] = lerpf(m.v_from.x, m.v_to.x, alpha)
 	pack.buf[o + 4] = 0.0
-	var high := lerpf(m.prev_y, m.y, alpha) + m.climb * 0.2
-	if m.aboard and _rides.has(s):  # качается вместе с палубой
+	var high := lerpf(m.v_y0, m.v_y1, alpha)
+	if m.v_deck and _rides.has(s):  # качается вместе с палубой
 		var deck: Transform3D = _rides[s]
 		var up := deck.basis.y
-		high += deck.origin.y - 0.02 - (up.x * (pack.buf[o + 3] - deck.origin.x) + up.z * (lerpf(m.prev.y, m.pos.y, alpha) - deck.origin.z)) / up.y
+		high += deck.origin.y - 0.02 - (up.x * (pack.buf[o + 3] - deck.origin.x) + up.z * (lerpf(m.v_from.y, m.v_to.y, alpha) - deck.origin.z)) / up.y
 	pack.buf[o + 5] = k
 	pack.buf[o + 6] = 0.0
 	pack.buf[o + 7] = high
 	pack.buf[o + 8] = -n
 	pack.buf[o + 9] = 0.0
 	pack.buf[o + 10] = c
-	pack.buf[o + 11] = lerpf(m.prev.y, m.pos.y, alpha)
-	var f := 1.0 + m.flash * 0.9
+	pack.buf[o + 11] = lerpf(m.v_from.y, m.v_to.y, alpha)
+	var f := 1.0 + m.v_flash * 0.9
 	var r := 1.0 + (0.35 if s.rage_t > 0.0 else 0.0)
 	pack.buf[o + 12] = f * r
 	var cold := 0.35 if m.chill > 2.3 else 0.0
@@ -245,23 +245,22 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	pack.buf[o + 13] = f
 	pack.buf[o + 14] = f + cold
 	pack.buf[o + 15] = 1.0
-	pack.buf[o + 16] = lerpf(m.prev_walk, m.walk, alpha)
-	var stance := m.target != null or m.torch or m.swing >= 0.0 or s.wall_t > 0.0 or s.charge
-	pack.buf[o + 17] = clampf(m.amp, 0.0, 1.0) + (2.0 if stance else 0.0) + 4.0 * s.dye
-	pack.buf[o + 18] = 0.0 if m.swing < 0.0 else clampf((m.swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 1.0)
-	pack.buf[o + 19] = m.id % 5 + (0.16 if m.air else minf(0.3, m.down * 0.5)) if m.dead < 0.0 and (m.air or m.down > 0.0) else 0.0 if m.dead < 0.0 else m.way + clampf((m.dead + alpha * Battle.TICK) / 2.8, 0.002, 0.995)
+	pack.buf[o + 16] = lerpf(m.v_walk0, m.v_walk1, alpha)
+	pack.buf[o + 17] = m.v_amp + (2.0 if m.v_stance else 0.0) + 4.0 * s.dye
+	pack.buf[o + 18] = 0.0 if m.v_swing < 0.0 else clampf((m.v_swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 1.0)
+	pack.buf[o + 19] = m.way + clampf((m.v_dead + alpha * Battle.TICK) / 2.8, 0.002, 0.995) if m.v_dead >= 0.0 else m.id % 5 + m.v_low if m.v_low > 0.0 else 0.0
 
 
 func _draw_arrows(alpha: float) -> void:
 	var n := 0
-	for a in battle.arrows:
+	for a in battle.shown_arrows:
 		if n >= 280:
 			break
-		var p := (a.q as Vector3).lerp(a.p, alpha)
-		var xf := _along(p, a.v)
+		var p := (a[0] as Vector3).lerp(a[1], alpha)
+		var xf := _along(p, a[2])
 		_arrows.set_instance_transform(n, xf)
 		# светлый след: по нему видно, кто стреляет и куда
-		_trails.set_instance_transform(n, Transform3D(xf.basis, p - (a.v as Vector3).normalized() * 0.75))
+		_trails.set_instance_transform(n, Transform3D(xf.basis, p - (a[2] as Vector3).normalized() * 0.75))
 		n += 1
 	_trails.visible_instance_count = n
 	for a in battle.stuck:
@@ -279,9 +278,9 @@ func _along(p: Vector3, v: Vector3) -> Transform3D:
 
 ## Положение корабля с качкой: общее для корпуса и для бойцов на палубе.
 func _ship_xf(sh: Ship, alpha: float) -> Transform3D:
-	var d := lerpf(sh.prev_dist, sh.dist, alpha)
+	var d := lerpf(sh.seen_from, sh.seen, alpha)
 	var p: Vector2 = sh.land + sh.dir * (d + Ship.LENGTH[sh.model] * 0.5)
-	var t := battle.time + alpha * Battle.TICK
+	var t := battle.shown_time + alpha * Battle.TICK
 	var swim := clampf(d / 3.0, 0.15, 1.0)
 	var roll := sin(t * 0.9 + sh.land.x) * 0.05 * swim
 	var b := Basis(Vector3.UP, sh.yaw()) * Basis.from_euler(Vector3(sin(t * 1.3) * 0.045 * swim, 0, roll))
@@ -304,7 +303,7 @@ func _draw_ships(alpha: float) -> void:
 			_ships[sh] = mi
 		var node: MeshInstance3D = _ships[sh]
 		node.transform = _ship_xf(sh, alpha)
-		node.visible = sh.state == Ship.State.STAY or lerpf(sh.prev_dist, sh.dist, alpha) < far
+		node.visible = sh.state == Ship.State.STAY or lerpf(sh.seen_from, sh.seen, alpha) < far
 	for sh: Ship in _ships.keys():
 		if sh.state == Ship.State.GONE:
 			_ships[sh].queue_free()
@@ -335,14 +334,14 @@ func _draw_stains() -> void:
 func _draw_torches(alpha: float) -> void:
 	var n := 0
 	for s in battle.squads:
-		if s.team != 1:
+		if s.team != 1 or battle.weather != "night" and s.plan != "burn":  # днём факелы несут только поджигатели
 			continue
-		for i in range(0, s.men.size(), 4):
+		for i in range(0, s.men.size(), 4 if s.plan != "burn" else 2):
 			if n >= 120:
 				break
 			var m := s.men[i]
-			var p := m.prev.lerp(m.pos, alpha)
-			var y := lerpf(m.prev_y, m.y, alpha)
+			var p := m.v_from.lerp(m.v_to, alpha)
+			var y := lerpf(m.v_y0, m.v_y1, alpha)
 			var k: float = UnitTypes.T[s.cls].size
 			_torches.set_instance_transform(n, Transform3D(Basis(Vector3.UP, m.yaw).scaled(Vector3.ONE * 1.15), Vector3(p.x + cos(m.yaw) * 0.16 * k, y + 0.3 * k, p.y - sin(m.yaw) * 0.16 * k)))
 			_mark(_glows, n, Vector3(p.x, y + 0.04, p.y), 2.3 + 0.2 * sin(battle.time * 9.0 + i * 3.0), Color(1.0, 0.62, 0.25, 0.3))
@@ -492,7 +491,7 @@ func _draw_marks() -> void:
 				dots += 1
 		if rings < 40:
 			var p := d.cell_center(q.way[-1])
-			_mark(_rings, rings, Vector3(p.x, d.height_at(p) + 0.1, p.y), 2.0, Color(1.0, 0.3, 0.2, 1.0) if q.attack else col)
+			_mark(_rings, rings, Vector3(p.x, d.height_at(p) + 0.1, p.y), 2.0, {"attack": Color(1.0, 0.3, 0.2, 1.0), "signal": Color(1.0, 0.8, 0.2, 1.0), "ambush": Color(0.3, 0.75, 0.35, 1.0)}.get(q.kind, col))
 			rings += 1
 	_tiles.visible_instance_count = n
 	_rings.visible_instance_count = rings

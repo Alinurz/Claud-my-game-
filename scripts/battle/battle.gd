@@ -254,6 +254,9 @@ func order(s: Squad, cell: Vector2i, charge := false) -> bool:
 	s.escort_id = 0
 	s.todo.clear()
 	s.assault = false
+	s.ambush = false
+	s.hid = false
+	s.wait_signal = false
 	var other := occupant(cell, s.team)
 	var from := s.cell
 	var price := 0.0 if charge else _price(s, cell)
@@ -311,6 +314,8 @@ func station(s: Squad, cell: Vector2i) -> void:
 		q.cell = p[1]
 		q.todo.clear()
 		q.assault = false
+		q.ambush = false
+		q.wait_signal = false
 		q.anchor = data.cell_center(q.cell)
 		q.center = q.anchor
 		q.mode = Squad.Mode.HOLD
@@ -321,6 +326,7 @@ func station(s: Squad, cell: Vector2i) -> void:
 			_place(m, spot(q, m.slot))
 			m.yaw = q.face
 			m.prev_yaw = q.face
+			m.show()
 
 
 ## Натиск идёт только по прямой: тот же ярус, ровная свободная полоса, есть где разогнаться.
@@ -708,7 +714,62 @@ func sight(s: Squad) -> float:
 
 
 # ---------- шаг ----------
+const UNITS := 10            ## на столько долей делится шаг: доли считаются в разных кадрах
+var _unit := 0               ## следующая доля, 0 - шаг ещё не начат
+var shown_time := 0.0        ## что сейчас рисуется: снимок последнего готового шага
+var shown_arrows: Array = []
+
+## Шаг целиком: для проверок и на случай, когда кадр запоздал.
 func tick() -> void:
+	finish()
+	commit()
+
+
+## Досчитать начатый шаг или сделать новый.
+func finish() -> void:
+	part(UNITS)
+
+
+func ready_units() -> int:
+	return UNITS - _unit
+
+
+## Считает n долей шага. Дальше конца шага не идёт: следующий начинается после commit().
+func part(n: int) -> void:
+	for i in n:
+		if _unit >= UNITS:
+			return
+		if _unit == 0:
+			_begin()
+		elif _unit < UNITS - 1:
+			var k := UNITS - 2
+			for q in range(_all.size() * (_unit - 1) / k, _all.size() * _unit / k):
+				var m := _all[q]
+				if m.hp > 0.0:
+					_man(m)
+		else:
+			_end()
+		_unit += 1
+
+
+## Готовый шаг становится тем, что видно на экране. Картинка и расчёт следующего шага друг другу не мешают.
+func commit() -> void:
+	_unit = 0
+	shown_time = time
+	for s in squads:
+		for m in s.men:
+			m.show()
+	for m in corpses:
+		m.show()
+	shown_arrows.clear()
+	for a in arrows:
+		shown_arrows.append([a.q, a.p, a.v])
+	for sh in ships:
+		sh.seen_from = sh.prev_dist
+		sh.seen = sh.dist
+
+
+func _begin() -> void:
 	time += TICK
 	step_no += 1
 	if over == 0:
@@ -733,9 +794,9 @@ func tick() -> void:
 	for s in squads:
 		if s.mode == Squad.Mode.HOLD and not s.men.is_empty():
 			spot(s, 0)  # места в строю пересчитываются раз за шаг, если отряд изменился
-	for m in _all:
-		if m.hp > 0.0:
-			_man(m)
+
+
+func _end() -> void:
 	_arrows()
 	_houses()
 	for m in corpses:
@@ -803,8 +864,8 @@ func _squad(s: Squad) -> void:
 			break
 	if s.mode == Squad.Mode.MARCH:
 		# враг останавливается, чтобы принять бой; игрок идёт куда приказано
-		if (s.team == 0 or not s.fighting or s.shot > 0.0) and s.daze <= 0.0 and s.windup <= 0.0:
-			var v := s.speed * (2.3 if s.charge else 1.3 if s.shaken > 0.0 else 0.72 if s.form == 3 else 1.0) * (1.35 if s.rage_t > 0.0 else 1.2 if s.might_t > 0.0 else 1.0)
+		if (s.team == 0 or not s.fighting or s.shot > 0.0 or s.evade) and s.daze <= 0.0 and s.windup <= 0.0:
+			var v := s.speed * (2.3 if s.charge else 1.3 if s.shaken > 0.0 else 0.72 if s.form == 3 else 1.3 if s.evade else 1.0) * (1.35 if s.rage_t > 0.0 else 1.2 if s.might_t > 0.0 else 1.0)
 			if data.woods.has(data.cell_at(s.anchor)):
 				v *= 0.5 if s.mounted else 0.7
 			# голова колонны ждёт отставших
@@ -879,6 +940,11 @@ func _break(s: Squad) -> void:
 	s.escort_id = 0
 	s.todo.clear()
 	s.assault = false
+	s.ambush = false
+	s.hid = false
+	s.wait_signal = false
+	s.stage = ""
+	s.evade = false
 	s.goal = null
 	s.volley = Vector2.INF
 	for m in s.men:
@@ -1024,16 +1090,46 @@ func _boss_blow(s: Squad, m: Soldier) -> void:
 		s.boss_cd *= 0.7
 
 
-## План боя: путь по точкам, а в конце держать место или самому искать врага.
-func set_plan(s: Squad, points: Array[Vector2i], attack: bool) -> void:
+## План боя: путь по точкам. В конце: hold держать место, attack самому искать врага, ambush засада,
+## signal стоять до общего сигнала, а потом идти и нападать.
+func set_plan(s: Squad, points: Array[Vector2i], kind: String) -> void:
 	s.escort_id = 0
 	s.todo.assign(points)
-	s.assault = attack
+	s.assault = kind in ["attack", "signal"]
+	s.ambush = kind == "ambush"
+	s.hid = false
+	s.wait_signal = kind == "signal"
+	if s.wait_signal:
+		return
 	if s.shaken <= 0.0 and not s.todo.is_empty():
 		go(s, s.todo.pop_front())
 
 
+## Общий сигнал: все, кто его ждал, идут разом.
+func give_signal() -> void:
+	for s in squads:
+		if s.team == 0 and s.wait_signal:
+			s.wait_signal = false
+			shout(s, "Вперёд!", true)
+			if s.shaken <= 0.0 and not s.todo.is_empty():
+				go(s, s.todo.pop_front())
+
+
 func _follow_plan(s: Squad) -> void:
+	if s.wait_signal:
+		return
+	if s.ambush and s.todo.is_empty():
+		s.hid = data.woods.has(s.cell)
+		for e in squads:
+			if e.team == 1 and e.ship == null and e.shaken <= 0.0 and e.center.distance_to(s.center) < (6.5 if s.shot > 0.0 else 5.0):
+				s.ambush = false
+				s.hid = false
+				s.assault = s.shot <= 0.0
+				s.might_t = 6.0
+				shout(s, "Засада! Бей!", true)
+				break
+		if s.ambush:
+			return
 	if s.fighting and not s.todo.is_empty():
 		return  # путь преградили враги: сперва бой
 	if not s.todo.is_empty():
@@ -1057,7 +1153,7 @@ func _follow_plan(s: Squad) -> void:
 
 ## Мелкие самостоятельные ходы: стрелки отступают от ближников и ходят за отрядом, который прикрывают.
 func _own_wits(s: Squad) -> void:
-	if s.mode == Squad.Mode.HOLD and s.shaken <= 0.0 and s.shelter == null and (not s.todo.is_empty() or s.assault):
+	if s.mode == Squad.Mode.HOLD and s.shaken <= 0.0 and s.shelter == null and (not s.todo.is_empty() or s.assault or s.ambush):
 		_follow_plan(s)
 		return
 	if s.shot <= 0.0 or s.mode != Squad.Mode.HOLD or s.shaken > 0.0 or s.shelter != null or s.volley != Vector2.INF:
@@ -1308,7 +1404,7 @@ func _man(m: Soldier) -> void:
 		else:
 			var r := s.reach + (0.25 if t.squad.mass > 5.0 else 0.0)
 			# по приказу отходят и из схватки, подставляя спину; кто на пути, с тем дерутся
-			var leaving := s.team == 0 and marching and d.dot(m.home - m.pos) < dist * 0.25 and m.pos.distance_squared_to(m.home) > 0.09
+			var leaving := (s.team == 0 or s.evade) and marching and d.dot(m.home - m.pos) < dist * 0.25 and m.pos.distance_squared_to(m.home) > 0.09
 			if leaving:
 				look = atan2(m.home.x - m.pos.x, m.home.y - m.pos.y)
 			elif dist < r:
@@ -1744,7 +1840,7 @@ func _move(m: Soldier, d: Vector2) -> void:
 
 func _pick(m: Soldier, marching: bool) -> Soldier:
 	var s := m.squad
-	if s.near.is_empty() or s.shaken > 0.0 or s.skirt > 0.0 or s.daze > 0.0:
+	if s.near.is_empty() or s.shaken > 0.0 or s.skirt > 0.0 or s.daze > 0.0 or s.ambush and not marching:
 		return null
 	var best: Soldier = null
 	var best_d := INF
@@ -1754,10 +1850,10 @@ func _pick(m: Soldier, marching: bool) -> Soldier:
 	elif s.wall_t > 0.0 or s.pikes():  # стена и копья бьют с места, вперёд только по приказу
 		melee = s.reach + 0.25
 	elif s.team == 1:
-		melee = 2.6
+		melee = 0.6 if s.evade else 2.6
 	var wide := (melee + 3.2) * (melee + 3.2)
 	for e in s.near:
-		if m.pos.distance_squared_to(e.center) > wide:
+		if m.pos.distance_squared_to(e.center) > wide or e.hid:
 			continue
 		for o in e.men:
 			if o.hp <= 0.0 or o.hidden:
@@ -1781,7 +1877,7 @@ func _pick(m: Soldier, marching: bool) -> Soldier:
 		var view := sight(s)
 		for e in s.near:
 			# каждый стрелок берёт свою цель, чтобы залп не ушёл в одного
-			for k in mini(5, e.men.size()):
+			for k in mini(5, e.men.size()) if not e.hid else 0:
 				var o := e.men[(m.id * 7 + k * 3 + step_no) % e.men.size()]
 				if o.hp <= 0.0 or o.hidden:
 					continue
@@ -2075,6 +2171,8 @@ func _arrange(w: Dictionary) -> Array:
 	var out: Array = w.ships.duplicate(true)
 	var plan: String = w.get("plan", "front")
 	var all := w.has("invasion")
+	if plan == "flank" and out.size() < 2:
+		plan = "hunt"
 	if wave > 1 and out.size() > 1 and count(0) < army * 0.55:
 		plan = "flank"
 	var side: int = out[0].get("side", 0)
@@ -2086,7 +2184,7 @@ func _arrange(w: Dictionary) -> Array:
 			sh.side = (side + [0, 1, 7, 2, 6][i % 5]) % 8
 		if plan == "flank":
 			if i % 2 == 0:
-				sh.plan = "front"
+				sh.plan = "bait"
 			else:  # пока первые шумят, остальные высаживаются с другой стороны
 				sh.side = (side + 4) % 8
 				sh.delay = 7.0
@@ -2112,6 +2210,7 @@ func send_ship(info: Dictionary) -> Ship:
 	for q: Array in info.squads:
 		var s := add_squad(1, q[0], q[1], sh.cell, info.get("power", 1.0))
 		s.rank = info.get("rank", 0)
+		s.wave_no = wave
 		s.plan = "hunt" if s.boss == "sigga" else info.get("plan", "front")
 		var lead: Squad = sh.squads[0] if not sh.squads.is_empty() else null
 		if lead and (lead.boss != "" or lead.cls == "e_jarl"):
@@ -2175,20 +2274,43 @@ func _ship(sh: Ship) -> void:
 				sh.state = Ship.State.GONE
 
 
-## Последний сошёл на берег: вожак отряда выкрикивает, что задумали.
+## Последний сошёл на берег: дальше отрядом занимается его замысел.
 func _ashore(sh: Ship) -> void:
+	last_action = time
 	for s in sh.squads:
-		if not s.alive():
-			continue
-		if s.shot > 0.0:
-			s.think = 3.0  # стрелки пропускают вперёд щиты и мечи
-	for s in sh.squads:
-		if s.alive() and s.boss == "":
-			var t: String = {"front": "Вперёд, на них!", "flank": "Обходи их сзади!", "burn": "Жги дома!", "hunt": "Бей слабых!"}[s.plan]
-			if s.plan == "hunt" and brain.prey(s):
-				t = {"archer": "Бей лучников!", "crossbow": "Бей арбалетчиков!", "engineer": "Бей инженеров!"}.get(brain.prey(s).cls, t)
-			shout(s, t)
-			break
+		if s.alive():
+			brain.landed(s)
+
+
+## Половина вражеского отряда отделяется и действует сама.
+func split(s: Squad) -> Squad:
+	var t := Squad.new()
+	t.setup(s.cls, s.power)
+	t.id = _next
+	_next += 1
+	t.team = s.team
+	t.title = s.title
+	t.rank = s.rank
+	t.wave_no = s.wave_no
+	t.morale = s.morale
+	t.face = s.face
+	var half := s.men.size() / 2
+	t.men.assign(s.men.slice(half))
+	s.men.resize(half)
+	t.full = t.men.size()
+	s.full = half
+	t.anchor = Vector2.ZERO
+	for m in t.men:
+		m.squad = t
+		m.prog = 1e6
+		t.anchor += m.pos / t.men.size()
+	t.center = t.anchor
+	t.cell = _nearest_free(t.center, t.men[0].y)
+	t.anchor = data.cell_center(t.cell)
+	t.take_slots()
+	s.take_slots()
+	squads.append(t)
+	return t
 
 
 ## Боец спрыгивает на песок и встаёт в строй на клетке высадки.

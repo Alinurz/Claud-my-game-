@@ -1,14 +1,16 @@
 class_name BattleClock
 extends Node
-## Ход боя по кадрам. Шаг боя и подготовка картинки воинов считаются на другом ядре, пока главный
-## поток рисует кадр: между frame_pre_draw и frame_post_draw игровой код не работает, поэтому гонок нет.
-## Если угадать время следующего кадра не вышло, шаг досчитывается обычным способом.
+## Ход боя по кадрам. Шаг боя (50 мс) делится на доли: в каждом кадре на другом ядре считается только часть,
+## пока главный поток рисует. Между frame_pre_draw и frame_post_draw игровой код не работает, поэтому гонок нет.
+## На экране снимок прошлого готового шага, поэтому тяжёлый бой не задерживает кадр.
+## Если шаг к сроку не готов, остаток досчитывается сразу.
 
 var battle: Battle
 var view: BattleView
 var acc := 0.0
 var threaded := true
 var on_tick := Callable()
+var late := 0            ## сколько раз пришлось досчитывать в главном потоке (для замера)
 var _step := 0.0
 var _task := -1
 var _ticked := false
@@ -40,13 +42,19 @@ func frame(dt: float) -> void:
 		if on_tick.is_valid():
 			on_tick.call()
 	var n := 0
-	while acc >= Battle.TICK and n < 4:
+	while acc >= Battle.TICK and n < 2:
+		if battle.ready_units() > 0:
+			late += 1
+		battle.queue_events = true
 		battle.tick()
+		battle.queue_events = false
+		battle.flush_events()
 		acc -= Battle.TICK
 		n += 1
 		_filled = false
 		if on_tick.is_valid():
 			on_tick.call()
+	acc = minf(acc, Battle.TICK)  # совсем не успеваем: бой идёт медленнее, а не рывками
 	var alpha := clampf(acc / Battle.TICK, 0.0, 1.0)
 	if not _filled:
 		view.fill(alpha)
@@ -59,16 +67,21 @@ func _start() -> void:
 		return
 	var next := acc + _step
 	var due := next >= Battle.TICK
+	var rest := next - (Battle.TICK if due else 0.0)
+	# сколько кадров осталось до срока следующего шага, столько и частей
+	var frames := maxi(1, floori((Battle.TICK - rest) / maxf(_step, 0.001)))
 	_ticked = due
 	_filled = true
 	battle.queue_events = true
-	_task = WorkerThreadPool.add_task(_work.bind(due, clampf((next - (Battle.TICK if due else 0.0)) / Battle.TICK, 0.0, 1.0)), true)
+	_task = WorkerThreadPool.add_task(_work.bind(due, clampf(rest / Battle.TICK, 0.0, 1.0), frames), true)
 
 
-func _work(due: bool, alpha: float) -> void:
+func _work(due: bool, alpha: float, frames: int) -> void:
 	if due:
-		battle.tick()
+		battle.finish()
+		battle.commit()
 	view.fill(alpha)
+	battle.part(ceili(battle.ready_units() / float(frames)))
 
 
 func _join() -> void:

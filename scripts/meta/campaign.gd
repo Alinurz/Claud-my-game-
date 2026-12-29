@@ -102,6 +102,8 @@ func _make_map(r: RandomNumberGenerator) -> void:
 			elif NIGHTS.has(c) and i == 1 and not node.has("boss"):
 				node.hold = 230.0 + c * 5.0
 				node.weather = "night"
+			if c == 0:  # с длинными копьями знакомятся сразу
+				node.prize = "pike"
 			if last:
 				node.invasion = true
 				node.reward = "coins"

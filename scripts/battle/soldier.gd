@@ -50,3 +50,42 @@ var trail: Array[Vector2] = []  ## свой обход, когда до мест
 var climb := 0.0            ## перелезает через свою рогатку: 0..1
 var trail_t := 0.0          ## когда можно искать обход снова
 var narrow := false          ## идёт по узкому подъёму
+
+## Снимок для картинки: пока следующий шаг считается, на экране остаётся прошлый.
+var shown := false
+var v_from := Vector2.ZERO
+var v_to := Vector2.ZERO
+var v_y0 := 0.0
+var v_y1 := 0.0
+var v_yaw0 := 0.0
+var v_yaw1 := 0.0
+var v_walk0 := 0.0
+var v_walk1 := 0.0
+var v_amp := 0.0
+var v_swing := -1.0
+var v_flash := 0.0
+var v_dead := -1.0
+var v_low := 0.0             ## лежит или летит: насколько завалился
+var v_stance := false
+var v_deck := false
+var v_hidden := false
+
+
+func show() -> void:
+	shown = true
+	v_from = prev
+	v_to = pos
+	v_y0 = prev_y
+	v_y1 = y + climb * 0.2
+	v_yaw0 = prev_yaw
+	v_yaw1 = yaw
+	v_walk0 = prev_walk
+	v_walk1 = walk
+	v_amp = clampf(amp, 0.0, 1.0)
+	v_swing = swing
+	v_flash = flash
+	v_dead = dead
+	v_low = 0.16 if air else minf(0.3, down * 0.5) if down > 0.0 else 0.0
+	v_stance = target != null or torch or swing >= 0.0 or squad.wall_t > 0.0 or squad.charge
+	v_deck = aboard
+	v_hidden = hidden

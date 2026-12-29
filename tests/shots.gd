@@ -532,10 +532,14 @@ func _flow() -> void:
 		await _frames(2)
 	print("ok путь нарисован пальцем" if b.plans.size() == 1 and b.hud._choice != null else "FAIL путь не нарисован: %s" % b.plans.size())
 	var drawn: Squad = b.plans.keys()[0] if not b.plans.is_empty() else pen
-	await _press("Атаковать")
+	await _press("Ждать сигнала")
 	await _frames(3)
 	b.toggle_plan()
-	print("ok отряд пошёл по плану" if drawn.mode == Squad.Mode.MARCH and drawn.assault else "FAIL отряд не идёт по плану")
+	await _frames(20)
+	print("ok отряд ждёт сигнала" if drawn.wait_signal and drawn.mode != Squad.Mode.MARCH and b.hud._signal.visible else "FAIL отряд не ждёт сигнала")
+	await _press("Сигнал!")
+	await _frames(3)
+	print("ok отряд пошёл по сигналу" if drawn.mode == Squad.Mode.MARCH and drawn.assault else "FAIL отряд не идёт по сигналу")
 	for i in 9:  # глаз много раз подряд, меню, выбор отряда: лишнего на экране нет
 		await _tap(b.hud._eye.get_global_rect().get_center())
 	b.hud.toggle_menu()
@@ -683,7 +687,7 @@ func _plan() -> void:
 			b._line.append(b._line[-1] + Vector2i(1, 0))
 			b._line.append(b._line[-1] + Vector2i(1, 0))
 		b._plot(s)
-		b.plans[s].attack = k == 1
+		b.plans[s].kind = ["hold", "ambush"][k]
 	b._last_pen = list[1]
 	b.hud.plan_choice(true)
 	await _frames(6)
