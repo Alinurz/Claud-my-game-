@@ -117,10 +117,11 @@ func _initialize() -> void:
 	b.set_plan(us, [mid, end] as Array[Vector2i], "hold")
 	var passed := [false]
 	run(b, 40.0, func() -> bool:
-		passed[0] = passed[0] or us.cell == mid and us.mode == Squad.Mode.HOLD
+		passed[0] = passed[0] or us.center.distance_to(b.data.cell_center(mid)) < 1.3
 		return us.cell == end and us.mode == Squad.Mode.HOLD)
 	check(passed[0] and us.cell == end, "план выполнен через промежуточную точку")
 
+	var foe: Squad
 	# прикрытие
 	b = fresh()
 	us = b.add_squad(0, "sword", 14, near[2])
@@ -129,6 +130,30 @@ func _initialize() -> void:
 	b.order(us, end)
 	run(b, 30.0)
 	check(b.data.cell_center(bows.cell).distance_to(b.data.cell_center(us.cell)) <= 3.0, "лучники пришли следом за мечниками")
+
+	# пара: пехота закрывает стрелков от охотников и возвращается на место
+	var left := {}
+	var met := 0
+	for mode in ["врозь", "пара"]:
+		left[mode] = [0, 0, 0]
+		for n in 8:
+			b = fresh(n)
+			us = b.add_squad(0, ["sword", "spear"][n % 2], 14, Vector2i(9, 12))
+			bows = b.add_squad(0, "archer", 12, Vector2i(11, 12))
+			if mode == "пара":
+				bows.escort_id = us.id
+			foe = b.add_squad(1, "e_grunt", 14, Vector2i(14, 12))
+			foe.plan = "hunt"
+			var shut := [false]
+			run(b, 30.0, func() -> bool:
+				shut[0] = shut[0] or us.cover_post.x >= 0
+				return foe.men.is_empty() or b.count(0) == 0)
+			met += int(shut[0])
+			left[mode][0] += bows.men.size()
+			left[mode][1] += us.men.size()
+			left[mode][2] += foe.men.size()
+	print("  осталось стрелков, пехоты, врагов за 8 боёв: врозь %s, парой %s" % [left["врозь"], left["пара"]])
+	check(met >= 6 and left["пара"][0] > left["врозь"][0], "пехота закрыла стрелков в %d боях из 8" % met)
 
 	# длинные копья держат дальше коротких
 	var gap := {}
@@ -155,7 +180,7 @@ func _initialize() -> void:
 	b.set_plan(us, [wood] as Array[Vector2i], "ambush")
 	run(b, 2.0)
 	check(us.hid, "отряд спрятался в лесу")
-	var foe := b.add_squad(1, "e_grunt", 12, road)
+	foe = b.add_squad(1, "e_grunt", 12, road)
 	var far_ok := [true]
 	run(b, 1.0, func() -> bool:
 		far_ok[0] = far_ok[0] and not foe.men.any(func(m: Soldier) -> bool: return m.target != null and m.target.squad == us)

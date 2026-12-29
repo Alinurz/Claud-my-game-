@@ -38,6 +38,8 @@ var planning := false        ## рисуем план боя: время сто�
 var plans: Dictionary = {}   ## отряд -> {cells: точки пути, attack}
 var _pen: Squad              ## чей путь сейчас рисует палец
 var _last_pen: Squad
+var _tapped: Squad           ## выбран касанием, ждёт места
+var _drawn := false          ## палец ушёл с клетки отряда
 var _line: Array[Vector2i] = []
 var _view_was: Array = []
 var _endless_rng := RandomNumberGenerator.new()
@@ -277,11 +279,12 @@ func toggle_plan() -> void:
 	select(null)
 	_drop_fort()
 	hud.set_planning(planning)
+	_tapped = null
 	if planning:
 		plans.clear()
 		_view_was = [camera.yaw, camera.pitch, camera.size, camera.focus]
 		camera.view(camera.yaw, deg_to_rad(78), 36.0)
-		hud.hint("Проведите пальцем от отряда туда, куда ему идти. Готово: ещё раз кнопка плана")
+		hud.hint("Коснитесь отряда, потом места, или ведите пальцем. Готово: ещё раз кнопка плана")
 	else:
 		camera.view(_view_was[0], _view_was[1], _view_was[2], _view_was[3])
 		hud.hint("")
@@ -302,6 +305,7 @@ func _draw_plan(e: InputEvent) -> bool:
 	if e is InputEventScreenTouch and e.pressed and _pen == null:
 		_pen = squad_at(e.position)
 		_line.clear()
+		_drawn = false
 		return _pen != null
 	if _pen == null:
 		return false
@@ -309,16 +313,24 @@ func _draw_plan(e: InputEvent) -> bool:
 		var c := cell_under(e.position)
 		if c.x >= 0 and (_line.is_empty() or _line[-1] != c):
 			_line.append(c)
-			_plot(_pen)
+			_drawn = _drawn or c != _pen.cell
+			if _drawn:
+				_plot(_pen)
 	elif e is InputEventScreenTouch and not e.pressed:
-		if plans.has(_pen):
-			_last_pen = _pen
+		_last_pen = _pen
+		if _drawn and plans.has(_pen):
 			hud.plan_choice(true)
+			_tapped = null
+		else:  # просто коснулись отряда: следующее касание укажет место
+			_tapped = _pen
+			hud.plan_choice(false)
+			hud.note("%s: коснитесь места или ведите пальцем" % _pen.title, 2.0)
 		_pen = null
 	return true
 
 
-## Из нарисованной линии берём конец и до двух точек посередине; дорогу между ними находит обычный поиск пути.
+## Дрожание пальца не важно: отряд идёт кратчайшей дорогой к концу линии.
+## Поворотные точки остаются только там, где линия намеренно уходит в сторону от этой дороги.
 func _plot(s: Squad) -> void:
 	var seen := world.data.reachable_from(s.cell)
 	var good: Array[Vector2i] = []
@@ -328,17 +340,48 @@ func _plot(s: Squad) -> void:
 	good = good.filter(func(c: Vector2i) -> bool: return c != s.cell)
 	if good.is_empty():
 		return
-	var n := good.size()
+	var turns: Array[int] = [good.size() - 1]
+	var skip := {}
+	while turns.size() < 4:
+		var way := _cells_way(s, good, turns)
+		var far := 2.3  # клеток в сторону
+		var at := -1
+		for i in good.size():
+			if skip.has(i) or i in turns:
+				continue
+			var d := INF
+			for c in way:
+				d = minf(d, Vector2(c - good[i]).length())
+			if d > far:
+				far = d
+				at = i
+		if at < 0:
+			break
+		var more := turns.duplicate()
+		more.append(at)
+		more.sort()
+		way = _cells_way(s, good, more)
+		var twice := {}
+		for c in way:
+			twice[c] = true
+		if twice.size() < way.size():  # тупик: пришлось бы идти туда и обратно
+			skip[at] = true
+			continue
+		turns = more
 	var pts: Array[Vector2i] = []
-	for k: float in [0.34, 0.67, 1.0] if n > 6 else [0.5, 1.0] if n > 3 else [1.0]:
-		var c := good[mini(n - 1, int(n * k))]
-		if not c in pts:
-			pts.append(c)
-	var way: Array[Vector2i] = [s.cell]
-	for c in pts:
-		way.append_array(world.data.find_path(way[-1], {c: true}).slice(1))
-	plans[s] = {"cells": pts, "kind": "hold", "way": way, "bad": bad}
+	for i in turns:
+		pts.append(good[i])
+	var end: Vector2i = pts[-1]
+	var road := battle.find_route(s, end, {}, pts.slice(0, -1)).map(func(r: Array) -> Vector2: return r[0])
+	plans[s] = {"cells": pts, "kind": "hold", "road": road, "bad": bad}
 	view.plans = plans
+
+
+func _cells_way(s: Squad, good: Array[Vector2i], turns: Array[int]) -> Array[Vector2i]:
+	var way: Array[Vector2i] = [s.cell]
+	for i in turns:
+		way.append_array(world.data.find_path(way[-1], {good[i]: true}).slice(1))
+	return way
 
 
 func _on_plan_pick(kind: String) -> void:
@@ -366,7 +409,7 @@ func _on_cover() -> void:
 func _cover(s: Squad) -> void:
 	selected.escort_id = s.id
 	hud.hint("")
-	hud.note("%s прикрывают: %s" % [selected.title, s.title], 1.8)
+	hud.note("Пара: %s впереди, %s за спиной" % [s.title.to_lower(), selected.title.to_lower()], 2.4)
 	Sfx.play("order", -6.0)
 	select(null)
 
@@ -422,9 +465,21 @@ func cell_under(p: Vector2) -> Vector2i:
 
 
 func _on_tap(p: Vector2) -> void:
-	if _done or planning:
+	if _done:
 		return
 	var c := cell_under(p)
+	if planning:
+		if _tapped and c.x >= 0:
+			_line.assign([c])
+			plans.erase(_tapped)
+			_plot(_tapped)
+			if plans.has(_tapped):
+				_last_pen = _tapped
+				hud.plan_choice(true)
+				_tapped = null
+			else:
+				hud.note("Туда не дойти", 1.4)
+		return
 	if prep:
 		_prep_tap(p, c)
 		return

@@ -87,6 +87,7 @@ var angry := false           ## вожак на половине здоровь�
 var great := false           ## следующий приём - сильный, раз за бой
 var might_t := 0.0           ## латники после удара оземь: сильнее и быстрее
 var escort_id := 0           ## стрелки ходят за этим отрядом
+var cover_post := Vector2i(-1, -1)  ## откуда пехота вышла закрыть стрелков: потом вернётся
 var todo: Array[Vector2i] = []  ## план боя: оставшиеся точки пути
 var ambush := false          ## в засаде: не шевелится, пока враг не подойдёт
 var hid := false             ## засада в лесу: враг о ней не знает
@@ -109,6 +110,10 @@ var spots_key: Array = []
 var brace := 1.0             ## запас копейной стены: 1 держит, 0 прорвана
 var broken := false          ## стена прорвана и ещё не собралась
 var held := 0                ## сколько врагов сейчас упёрлось в копья
+
+
+func cell_far(c: Vector2i) -> int:
+	return maxi(absi(c.x - cell.x), absi(c.y - cell.y))
 
 
 func setup(kind: String, level_power := 1.0) -> void:

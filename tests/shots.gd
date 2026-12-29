@@ -540,6 +540,22 @@ func _flow() -> void:
 	await _press("Сигнал!")
 	await _frames(3)
 	print("ok отряд пошёл по сигналу" if drawn.mode == Squad.Mode.MARCH and drawn.assault else "FAIL отряд не идёт по сигналу")
+	b.toggle_plan()  # то же двумя касаниями
+	await _frames(4)
+	pen = drawn
+	await _tap(b.camera.cam.unproject_position(Vector3(pen.men[0].pos.x, pen.men[0].y + 0.3, pen.men[0].pos.y)))
+	print("ok отряд выбран для плана" if b._tapped != null else "FAIL касание отряда в плане")
+	var picked := b._tapped
+	for c: Vector2i in b.battle.data.reachable_from(pen.cell):
+		var p := b.battle.data.cell_center(c)
+		var at := b.camera.cam.unproject_position(Vector3(p.x, b.battle.data.height_at(p), p.y))
+		if Vector2(c - pen.cell).length() > 3.0 and b.squad_at(at) == null and b.cell_under(at) == c and at.y > 120.0 and at.y < 480.0 and at.x > 200.0 and at.x < 1300.0:
+			await _tap(at)
+			print("ok путь двумя касаниями" if picked and b.plans.has(picked) and b.plans[picked].cells == [c] else "FAIL путь двумя касаниями")
+			break
+	await _press("Держать")
+	b.toggle_plan()
+	await _frames(3)
 	for i in 9:  # глаз много раз подряд, меню, выбор отряда: лишнего на экране нет
 		await _tap(b.hud._eye.get_global_rect().get_center())
 	b.hud.toggle_menu()
@@ -683,11 +699,48 @@ func _plan() -> void:
 		var far: Array = b.battle.data.reachable_from(s.cell).keys()
 		far.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return p.x - p.y * (k * 2 - 1) > q.x - q.y * (k * 2 - 1))
 		b._line.assign(b.battle.data.find_path(s.cell, {far[4]: true}))
+		for i in range(1, b._line.size() - 1):  # палец дрожит
+			b._line[i] += Vector2i(0, [0, 1, 0, -1][i % 4])
 		if k == 0:
 			b._line.append(b._line[-1] + Vector2i(1, 0))
 			b._line.append(b._line[-1] + Vector2i(1, 0))
 		b._plot(s)
+		var straight: Array = b.battle.find_route(s, far[4])
+		var l := [0.0, 0.0]
+		for i in range(1, straight.size()):
+			l[0] += (straight[i][0] as Vector2).distance_to(straight[i - 1][0])
+		for i in range(1, b.plans[s].road.size()):
+			l[1] += (b.plans[s].road[i] as Vector2).distance_to(b.plans[s].road[i - 1])
+		print("дрожащая линия: точек %d, путь %.1f, кратчайший %.1f" % [b.plans[s].cells.size(), l[1], l[0]])
 		b.plans[s].kind = ["hold", "ambush"][k]
+	# намеренный крюк остаётся
+	var one := list[0]
+	var was: Dictionary = b.plans[one]
+	var d := b.battle.data
+	var end := Vector2i(-1, -1)
+	var side := Vector2i(-1, -1)
+	for c: Vector2i in d.reachable_from(one.cell):
+		var short := d.find_path(one.cell, {c: true})
+		if short.size() < 6:
+			continue
+		for q: Vector2i in d.reachable_from(one.cell):
+			var there := d.find_path(one.cell, {q: true}) + d.find_path(q, {c: true}).slice(1)
+			var uniq := {}
+			for k in there:
+				uniq[k] = true
+			if uniq.size() == there.size() and there.size() < short.size() + 8 and short.all(func(k: Vector2i) -> bool: return Vector2(k - q).length() >= 3.0):
+				end = c
+				side = q
+				b._line.assign(there)
+				break
+		if side.x >= 0:
+			break
+	b._plot(one)
+	var near := INF
+	for p: Vector2 in b.plans[one].road:
+		near = minf(near, p.distance_to(d.cell_center(side)))
+	print("крюк: точек %d, до нарисованного поворота %.1f, конец верный %s" % [b.plans[one].cells.size(), near, b.plans[one].cells[-1] == end])
+	b.plans[one] = was
 	b._last_pen = list[1]
 	b.hud.plan_choice(true)
 	await _frames(6)

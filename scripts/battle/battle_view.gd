@@ -475,14 +475,16 @@ func _draw_marks() -> void:
 	for s: Squad in plans:
 		var q: Dictionary = plans[s]
 		var col := Color(s.color.lightened(0.25), 1.0)
-		for i in q.way.size():
-			var pts: Array = [d.cell_center(q.way[i])]
-			if i + 1 < q.way.size():
-				var mid: Array = d.link_between(q.way[i], q.way[i + 1])
-				pts.append_array(mid if not mid.is_empty() else [d.cell_center(q.way[i]).lerp(d.cell_center(q.way[i + 1]), 0.5)])
-			for p: Vector2 in pts:
+		var high := s.men[0].y
+		for i in range(1, q.road.size()):
+			var a: Vector2 = q.road[i - 1]
+			var z: Vector2 = q.road[i]
+			var parts := maxi(1, roundi(a.distance_to(z) / 0.9))
+			for k in parts:
 				if dots < 400:
-					_mark(_dots, dots, Vector3(p.x, d.floor_at(p, 99.0) + 0.12, p.y), 0.5, col)
+					var at := a.lerp(z, float(k + 1) / parts)
+					high = d.floor_at(at, high)
+					_mark(_dots, dots, Vector3(at.x, high + 0.12, at.y), 0.42, col)
 					dots += 1
 		for c: Vector2i in q.bad:  # сюда не пройти
 			var p := d.cell_center(c)
@@ -490,7 +492,7 @@ func _draw_marks() -> void:
 				_mark(_dots, dots, Vector3(p.x, maxf(d.floor_at(p, 99.0), 0.05) + 0.12, p.y), 0.55, Color(1.0, 0.2, 0.12, 0.95))
 				dots += 1
 		if rings < 40:
-			var p := d.cell_center(q.way[-1])
+			var p := d.cell_center(q.cells[-1])
 			_mark(_rings, rings, Vector3(p.x, d.height_at(p) + 0.1, p.y), 2.0, {"attack": Color(1.0, 0.3, 0.2, 1.0), "signal": Color(1.0, 0.8, 0.2, 1.0), "ambush": Color(0.3, 0.75, 0.35, 1.0)}.get(q.kind, col))
 			rings += 1
 	_tiles.visible_instance_count = n
