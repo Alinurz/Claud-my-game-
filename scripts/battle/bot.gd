@@ -35,7 +35,7 @@ func think(dt: float) -> void:
 	threats.sort_custom(func(x: Array, y: Array) -> bool: return x[2] < y[2])
 	var free: Array[Squad] = []
 	for s in b.player_squads():
-		if not s.fighting and s not in away:
+		if not s.fighting and s not in away and s.shelter == null:
 			free.append(s)
 	for t: Array in threats:
 		var need: int = t[1]
@@ -74,7 +74,7 @@ func think(dt: float) -> void:
 				if not h.burnt:
 					var ok := false
 					for c in h.doors:
-						if b.occupant(c, 0) == null and b.order(s, c):
+						if b.enter_house(s, h) or b.occupant(c, 0) == null and b.order(s, c):
 							ok = true
 							break
 					if ok:

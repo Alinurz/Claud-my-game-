@@ -59,6 +59,7 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.pause_pressed.connect(toggle_pause)
 	hud.ability_pressed.connect(_on_ability)
 	hud.form_pressed.connect(_on_form)
+	hud.heal_pressed.connect(_on_heal)
 	hud.fort_picked.connect(_on_fort)
 	hud.start_pressed.connect(start)
 	hud.clash_pressed.connect(func(p: Vector2) -> void: camera.look_to(Vector3(p.x, 0, p.y), 13.0))
@@ -116,6 +117,41 @@ func _on_form() -> void:
 	if selected and selected.shaken <= 0.0:
 		battle.set_form(selected, (selected.form + 1) % Squad.FORMS.size())
 		hud.note("%s. %s" % [Squad.FORMS[selected.form][0], Squad.FORMS[selected.form][3]], 1.6)
+
+
+## Кнопка дома: в ближайший дом на отдых, повторное нажатие выводит наружу.
+func _on_heal() -> void:
+	if selected == null:
+		return
+	if selected.shelter:
+		battle.leave_house(selected)
+		select(null)
+		return
+	var h := battle.nearest_shelter(selected)
+	if h == null:
+		hud.note("Свободных целых домов нет", 1.6)
+	else:
+		_send_home(h)
+
+
+func _send_home(h: House) -> void:
+	if battle.enter_house(selected, h):
+		hud.note("%s: в дом, на отдых" % selected.title, 1.6)
+		Sfx.play("order", -6.0)
+		select(null)
+	else:
+		hud.note("Дом горит" if h.heat > 0.0 else "Дом занят" if battle.guest(h) else "В этот дом не попасть", 1.4)
+
+
+## Дом под пальцем.
+func house_at(p: Vector2) -> House:
+	var side := camera.cam.global_basis.x * 0.95
+	for h in battle.houses:
+		var o := Vector3(h.pos.x, h.y + 0.75, h.pos.y)
+		var c := camera.cam.unproject_position(o)
+		if not h.burnt and c.distance_to(p) < c.distance_to(camera.cam.unproject_position(o + side)):
+			return h
+	return null
 
 
 func _exit_tree() -> void:
@@ -239,6 +275,10 @@ func _on_tap(p: Vector2) -> void:
 		return
 	if selected == null:
 		return
+	var home := house_at(p)
+	if home and s == null and selected.wounded():
+		_send_home(home)
+		return
 	if s == selected or not world.data.is_free(c):
 		select(null)
 		return
@@ -283,6 +323,12 @@ func _on_event(kind: String, _pos: Vector3, extra: Variant) -> void:
 		"broken":
 			var b: Squad = extra
 			hud.note("%s: отряд дрогнул!" % b.title if b.team == 0 else "Враги дрогнули и бегут", 2.4)
+		"healed":
+			hud.note("%s: отряд восстановлен" % (extra as Squad).title, 2.2)
+		"pierced":
+			hud.note("%s: копейную стену прорвали" % (extra as Squad).title, 2.0)
+		"driven_out":
+			hud.note("%s: дом подожгли, отряд выбежал" % (extra as Squad).title, 2.4)
 		"squad_lost":
 			var s: Squad = extra
 			if s.team == 0:

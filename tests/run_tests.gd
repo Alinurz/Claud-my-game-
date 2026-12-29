@@ -197,17 +197,18 @@ func _campaign() -> void:
 			if seen.has(n.id):
 				for id: int in n.next:
 					seen[id] = true
-			if n.next.is_empty() and n.col < Campaign.COLUMNS - 1:
+			if n.next.is_empty() and not n.has("invasion"):
 				bad += 1
 		if seen.size() != c.nodes.size():
 			bad += 1
 		var used := {}
 		for n: Dictionary in c.nodes:
 			used[n.island] = true
-		if used.size() != c.nodes.size():
+		if used.size() != c.nodes.size() - 1:  # первый и последний бой дома
 			bad += 1
 	check(bad == 0, "60 карт похода: все острова достижимы и не повторяются")
 	Campaign.erase()
+	Settlement.forget()
 	var c := Campaign.start(5)
 	var first: Dictionary = c.nodes[0]
 	var got := c.settle(first, [0, 1, 2, 3, 4, 5], {"result": 1, "houses": 5, "alive": [0, 2, 3, 4, 5]})
@@ -230,6 +231,10 @@ func _campaign() -> void:
 	c.save()
 	var l := Campaign.load_saved()
 	check(JSON.stringify(l.nodes) == JSON.stringify(c.nodes) and JSON.stringify(l.heroes) == JSON.stringify(c.heroes) and l.coins == c.coins and l.col == c.col, "сохранение читается без потерь")
+	var again := Campaign.start(6, 1, Settlement.saved())
+	check(again.built == c.built and again.shop.size() == 1 and again.coins == 6, "поселение остаётся для нового похода")
+	again.built.barracks = 1
+	check(again.recruit("sword", RandomNumberGenerator.new()).level == 1, "казарма учит всех командиров")
 	var f := FileAccess.open(Campaign.PATH, FileAccess.WRITE)
 	f.store_string("{обрыв")
 	f.close()

@@ -129,7 +129,8 @@ func fill(alpha: float) -> void:
 	for s in battle.squads:
 		var pack: Pack = _men[s.cls]
 		for m in s.men:
-			_man(pack, m, alpha, s)
+			if not m.hidden:
+				_man(pack, m, alpha, s)
 	for m in battle.corpses:
 		_man(_men[m.squad.cls], m, alpha, m.squad)
 
@@ -141,6 +142,8 @@ func present(alpha: float) -> void:
 			var lead := s.men[mini(s.men.size() - 1, s.men.size() / 2)]
 			var p := lead.prev.lerp(lead.pos, alpha)
 			var xf := Transform3D(Basis.from_scale(Vector3(1.9, 2.15, 1.9)), Vector3(p.x, lerpf(lead.prev_y, lead.y, alpha) + (0.25 if s.mounted else 0.0), p.y))
+			if lead.hidden:  # знамя над крышей: видно, в каком доме отряд
+				xf.origin.y = s.shelter.y + 1.7
 			_poles.set_instance_transform(flags, xf)
 			_cloths.set_instance_transform(flags, xf)
 			_cloths.set_instance_color(flags, Color(1, 1, 1) if s.shaken > 0.0 and fmod(battle.time, 0.5) < 0.25 else s.color.srgb_to_linear() * 1.25)
@@ -374,6 +377,11 @@ func _draw_marks() -> void:
 				col = Color(0.75, 0.9, 1.0, pulse)
 			_mark(_tiles, n, Vector3(p.x, d.height_at(p) + 0.05, p.y), 1.72, col)
 			n += 1
+		if selected and aim == "" and fort == "" and not free_place and selected.wounded():
+			for h in battle.houses:  # куда можно зайти восстановиться
+				if not h.burnt and h.heat <= 0.0 and battle.guest(h) in [null, selected]:
+					_mark(_rings, rings, Vector3(h.pos.x, h.y + 0.08, h.pos.y), 3.0, Color(0.45, 0.95, 0.5, 0.7 + pulse * 0.5))
+					rings += 1
 		# подъёмы и мосты: цепочка точек показывает, где можно пройти наверх
 		for l: Dictionary in d.links:
 			for i in 6:

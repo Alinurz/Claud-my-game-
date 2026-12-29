@@ -131,13 +131,13 @@ func _right() -> Control:
 		show_all(), Color("9aa5a8"), 150.0)
 	reset.disabled = cost <= 0
 	foot.add_child(reset)
-	var buy := Ui.button("Выберите, что улучшить" if cost <= 0 else ("Купить за %d" % cost if cost <= camp.coins else "Нужно %d, у вас %d" % [cost, camp.coins]), func() -> void:
+	var buy := BuyButton.new(cost if cost > 0 else -1, camp.coins, 400.0, "Выберите, что улучшить")
+	buy.bought.connect(func() -> void:
 		if camp.buy_plan(hero, plan):
 			plan = {}
 			camp.save()
 			Sfx.play("coin", -2.0)
-		show_all(), Ui.CORAL, 400.0)
-	buy.disabled = cost <= 0 or cost > camp.coins
+		show_all())
 	foot.add_child(buy)
 	v.add_child(foot)
 	return v
@@ -213,7 +213,7 @@ class RelicCard extends Control:
 				_at = e.global_position
 			elif e.global_position.distance_to(_at) < 14.0:
 				Sfx.play("tap")
-				pressed.emit()
+				pressed.emit.call_deferred()
 
 	func _draw() -> void:
 		var sb := Ui.box(Color("fbeecb") if on else Color("f1efe8"), 12, 0)

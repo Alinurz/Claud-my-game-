@@ -1,11 +1,16 @@
 extends SceneTree
 ## Бот проходит целый поход: сложность, экономика, потери.
-## godot --headless --path . --script tests/campaign_sim.gd -- ЗЕРНО [СЛОЖНОСТЬ 0-2]
+## godot --headless --path . --script tests/campaign_sim.gd -- ЗЕРНО [СЛОЖНОСТЬ 0-2] [СТУПЕНЬ ПОСЕЛЕНИЯ 0-3]
 
 
 func _initialize() -> void:
 	var c := Campaign.start(int(OS.get_cmdline_user_args()[0]), int(OS.get_cmdline_user_args()[1]) if OS.get_cmdline_user_args().size() > 1 else 1)
 	var out: PackedStringArray = []
+	if OS.get_cmdline_user_args().size() > 2:  # третье число: ступень всех построек поселения
+		var base := {}
+		for k: String in Settlement.B:
+			base[k] = int(OS.get_cmdline_user_args()[2])
+		c = Campaign.start(int(OS.get_cmdline_user_args()[0]), int(OS.get_cmdline_user_args()[1]), base)
 	while c.finished == 0:
 		var open := c.open_nodes()
 		var node: Dictionary = open[0]
@@ -37,7 +42,7 @@ func _initialize() -> void:
 		var ids: Array = c.heroes.map(func(h: Dictionary) -> int: return h.id).slice(-c.limit())
 		var d := IslandData.open(node.island)
 		var b := Battle.new(d, c.seed_value + node.id)
-		b.waves = WaveMaker.make(node.diff, c.seed_value + node.id * 31, -1, node.get("boss", ""))
+		b.waves = c.waves(node)
 		b.weather = node.weather
 		b.supplies = c.supplies(node)
 		b.wave_timer = 7.0

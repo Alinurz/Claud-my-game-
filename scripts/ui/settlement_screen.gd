@@ -7,12 +7,14 @@ signal rebuilt
 
 var camp: Campaign
 var world: World
-var chosen := "hall"
+var chosen := ""              ## выбранная постройка
+var just_built := false      ## сразу после покупки кнопка ждёт нового выбора
+var ware := -1               ## выбранный товар в лавке
 var _side := Ui.column(7)
 var _coins := Ui.label("", 26, true)
 
 
-func setup(c: Campaign, w: World, what := "hall") -> void:
+func setup(c: Campaign, w: World, what := "") -> void:
 	camp = c
 	world = w
 	chosen = what
@@ -59,10 +61,20 @@ func _show() -> void:
 		var t := BuildTile.new(k, camp.level_of(k), k == chosen)
 		t.pressed.connect(func() -> void:
 			chosen = k
+			ware = -1
+			just_built = false
 			_show()
 			_look())
 		grid.add_child(t)
 	_side.add_child(grid)
+	if chosen == "":
+		_side.add_child(Ui.label("Своё поселение", 28, true))
+		var about := Ui.label("Постройки помогают весь поход. Коснитесь любой, чтобы посмотреть, что она даёт. Монеты тратит только кнопка «Купить» внизу.", 18, false, Ui.SOFT)
+		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		about.custom_minimum_size = Vector2(425, 0)
+		_side.add_child(about)
+		_foot(-1, "Выберите постройку")
+		return
 	var b: Array = Settlement.B[chosen]
 	var n := camp.level_of(chosen)
 	_side.add_child(Ui.label(b[0], 28, true))
@@ -79,34 +91,79 @@ func _show() -> void:
 			_side.add_child(Ui.label("Лавка пуста, новый товар после боя", 17, false, Ui.SOFT))
 		for i in camp.shop.size():
 			var it: Dictionary = camp.shop[i]
-			var row := Ui.row(8)
-			var text := Ui.column(0)
-			text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			text.add_child(Ui.label(Roster.RELICS[it.relic][0], 18, true))
-			var note := Ui.label(Roster.RELICS[it.relic][1], 15, false, Ui.SOFT)
-			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			text.add_child(note)
-			row.add_child(text)
-			var buy := Ui.button("Купить за %d" % int(it.cost), func() -> void:
-				if camp.buy_relic(i):
-					camp.save()
-					Sfx.play("coin")
-				_show(), Color("b98a35"), 150.0)
-			buy.add_theme_font_size_override("font_size", 18)
-			buy.disabled = camp.coins < int(it.cost)
-			row.add_child(buy)
-			_side.add_child(Ui.framed(row, 6))
+			var w := WareCard.new(it.relic, int(it.cost), i == ware)
+			w.pressed.connect(func() -> void:
+				ware = -1 if ware == i else i
+				_show())
+			_side.add_child(w)
+	if ware >= 0:
+		_foot(int(camp.shop[ware].cost))
+	elif just_built:
+		_foot(-1, "Готово")
+	else:
+		_foot(int(Settlement.COST[n]) if n < 3 else -1, "Построено полностью")
+
+
+## Низ панели: одна кнопка покупки на всё, что выбрано выше.
+func _foot(cost: int, idle := "") -> void:
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_side.add_child(gap)
-	var cost: int = Settlement.COST[n] if n < 3 else -1
-	var go := Ui.button("Построено полностью" if cost < 0 else ("%s за %d" % ["Построить" if n == 0 else "Расширить", cost] if camp.coins >= cost else "Нужно %d монет" % cost), func() -> void:
-		if camp.build(chosen):
+	if cost >= 0:
+		var what: String = Roster.RELICS[camp.shop[ware].relic][0] if ware >= 0 else "%s, ступень %d" % [Settlement.B[chosen][0], camp.level_of(chosen) + 1]
+		_side.add_child(Ui.label("Выбрано: " + what, 18, false, Ui.SOFT))
+	var buy := BuyButton.new(cost, camp.coins, 430.0, idle)
+	buy.bought.connect(func() -> void:
+		if ware >= 0:
+			if camp.buy_relic(ware):
+				camp.save()
+				Sfx.play("coin")
+			ware = -1
+			just_built = true
+			_show()
+		elif camp.build(chosen):
 			camp.save()
 			Sfx.play("build")
-			rebuilt.emit(), Ui.CORAL, 430.0)
-	go.disabled = cost < 0 or camp.coins < cost
-	_side.add_child(go)
+			rebuilt.emit())
+	_side.add_child(buy)
+
+
+## Товар лавки: касание только выбирает.
+class WareCard extends Control:
+	signal pressed
+	var key := ""
+	var cost := 0
+	var on := false
+	var _down := false
+
+	func _init(k: String, c: int, chosen: bool) -> void:
+		key = k
+		cost = c
+		on = chosen
+		custom_minimum_size = Vector2(425, 56)
+
+	func _gui_input(e: InputEvent) -> void:
+		# выбор по отпусканию: панель перерисуется, когда пальца на экране уже нет
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			if e.pressed:
+				_down = true
+			elif _down:
+				_down = false
+				if Rect2(Vector2.ZERO, size).grow(10).has_point(e.position):
+					Sfx.play("tap", -6.0)
+					pressed.emit.call_deferred()
+
+	func _draw() -> void:
+		var sb := Ui.box(Color("fbeecb") if on else Color("f1efe8"), 12, 0)
+		if on:
+			sb.set_border_width_all(3)
+			sb.border_color = Color("d8a03c")
+		draw_style_box(sb, Rect2(Vector2.ZERO, size))
+		Glyph.draw(self, "relic", Vector2(26, 28), 0.85, Color("d8a03c"))
+		draw_string(Ui.BOLD, Vector2(50, 24), Roster.RELICS[key][0], HORIZONTAL_ALIGNMENT_LEFT, size.x - 120, 18, Ui.INK)
+		draw_string(Ui.FONT, Vector2(50, 45), Roster.RELICS[key][1], HORIZONTAL_ALIGNMENT_LEFT, size.x - 120, 15, Ui.SOFT)
+		draw_string(Ui.BOLD, Vector2(size.x - 64, 35), str(cost), HORIZONTAL_ALIGNMENT_RIGHT, 50, 21, Color("b98a35"))
 
 
 class BuildTile extends Control:
@@ -114,6 +171,7 @@ class BuildTile extends Control:
 	var key := ""
 	var level := 0
 	var on := false
+	var _down := false
 
 	func _init(k: String, n: int, chosen: bool) -> void:
 		key = k
@@ -122,10 +180,16 @@ class BuildTile extends Control:
 		custom_minimum_size = Vector2(101, 82)
 
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+		# выбор по отпусканию: панель перерисуется, когда пальца на экране уже нет
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()
-			Sfx.play("tap", -6.0)
-			pressed.emit()
+			if e.pressed:
+				_down = true
+			elif _down:
+				_down = false
+				if Rect2(Vector2.ZERO, size).grow(10).has_point(e.position):
+					Sfx.play("tap", -6.0)
+					pressed.emit.call_deferred()
 
 	func _draw() -> void:
 		var sb := Ui.box(Color("dfeceb") if on else Color("f1efe8"), 14, 0)

@@ -13,7 +13,7 @@ scripts/battle/         Battle - правила боя; Squad, Soldier, Ship, Ho
                         Barrier - рогатка, шипы, вышка; BattleView - картинка; BattleClock - ход боя на втором ядре; BattleHud, BattleScreen - управление; BattleBot - игрок для тестов
 scripts/meta/           Campaign - поход и сохранение; Roster - командиры, ветки прокачки, артефакты; Settlement - поселение
 scripts/camera/         OrbitCamera - жесты и камера
-scripts/ui/             Ui - общие детали, Glyph - значки, экраны меню, похода, итогов, прогулки
+scripts/ui/             Ui - общие детали, BuyButton - единственная кнопка, которая тратит монеты, Glyph - значки, экраны меню, похода, итогов, прогулки
 scripts/sfx.gd          звуки боя
 scripts/weather.gd      свет, дымка, дождь; таблица PRESETS
 scripts/perf/           замер на телефоне, автоподбор разрешения

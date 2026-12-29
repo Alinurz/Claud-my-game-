@@ -4,7 +4,7 @@ extends RefCounted
 
 ## Построения: название, значок, промежутки, пояснение.
 const FORMS := [["Каре", "form_square", 1.0, "Обычный строй"], ["Линия", "form_line", 1.0, "Больше бойцов в драке, слабее с боков"],
-	["Рассыпной", "form_loose", 1.65, "Стрелы ранят вдвое слабее, но строй легче прорвать"], ["Стена", "form_wall", 0.84, "Крепче держит удар, идёт медленно"]]
+	["Рассыпной", "form_loose", 1.65, "Стрелы ранят вдвое слабее, но строй легче прорвать"], ["Стена", "form_wall", 0.84, "Крепче держит удар, копья прорвать труднее, идёт медленно"]]
 
 enum Mode { HOLD, MARCH }
 
@@ -67,7 +67,11 @@ var heal_t := 0.0
 var goal: House              ## дом, который враг решил сжечь
 var think := 0.0
 var ship: Ship
+var shelter: House           ## дом, где отряд восстанавливается или куда идёт за этим
 var lost_hits := 0
+var brace := 1.0             ## запас копейной стены: 1 держит, 0 прорвана
+var broken := false          ## стена прорвана и ещё не собралась
+var held := 0                ## сколько врагов сейчас упёрлось в копья
 
 
 func setup(kind: String, level_power := 1.0) -> void:
@@ -97,6 +101,20 @@ func spacing() -> float:
 
 func alive() -> bool:
 	return not men.is_empty()
+
+
+## Копейщики, стоящие на месте, не подпускают врага спереди.
+func pikes() -> bool:
+	return cls == "spear" and mode == Mode.HOLD and shaken <= 0.0 and form != 2 and not broken and shelter == null and ship == null
+
+
+## Все бойцы уже в доме.
+func inside() -> bool:
+	return shelter != null and men.all(func(m: Soldier) -> bool: return m.hidden)
+
+
+func wounded() -> bool:
+	return men.size() < full or men.any(func(m: Soldier) -> bool: return m.hp < hp * 0.7)
 
 
 func big() -> bool:

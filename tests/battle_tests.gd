@@ -32,6 +32,10 @@ func _initialize() -> void:
 		_new(d)
 	if only.is_empty() or "four" in only:
 		_four(d)
+	if only.is_empty() or "homes" in only:
+		_homes(d)
+	if only.is_empty() or "pikes" in only:
+		_pikes(d)
 	print("Провалено: %d" % failed)
 	quit(1 if failed else 0)
 
@@ -167,6 +171,79 @@ func _new(d: IslandData) -> void:
 				wins += 1
 				left += us.men.size()
 		print("  %s x%d против %s x%d: побед %d из 8, в среднем уцелело %.1f" % [pair[0], pair[1], pair[2], pair[3], wins, left / 8.0])
+
+
+## Отдых в доме: отряд заходит, недосягаем, пополняется и выходит; из горящего дома выбегает.
+func _homes(d: IslandData) -> void:
+	print("Отдых в доме")
+	var b := Battle.new(d, 4)
+	b.over = 1
+	var h := b.houses[0]
+	var s := b.add_squad(0, "sword", 14, b.houses[2].doors[0])
+	check(not b.enter_house(s, h), "целый отряд в дом не прячется")
+	for i in 9:
+		b._hurt(s.men[0], 1e4, Vector2.ZERO, null)
+	check(b.enter_house(s, h) and b.guest(h) == s, "раненый отряд идёт в дом")
+	run(b, 60.0, func() -> bool: return s.inside())
+	check(s.inside(), "все зашли внутрь за %.0f с" % b.time)
+	var foe := b.add_squad(1, "e_bow", 8, h.doors[-1])
+	var n := s.men.size()
+	run(b, 1.0)
+	check(foe.near.is_empty() and s.men.size() >= n, "внутри отряд недосягаем")
+	foe.men.clear()
+	var t := b.time
+	run(b, 40.0, func() -> bool: return s.shelter == null)
+	check(s.men.size() == s.full and s.men.all(func(m: Soldier) -> bool: return not m.hidden and not m.aboard), "вышли полным составом за %.0f с" % (b.time - t))
+	run(b, 4.0)
+	check(s.men.all(func(m: Soldier) -> bool: return m.pos.distance_to(d.cell_center(s.cell)) < 1.6), "после выхода стоят строем у двери")
+	for i in 9:
+		b._hurt(s.men[0], 1e4, Vector2.ZERO, null)
+	b.enter_house(s, h)
+	run(b, 10.0, func() -> bool: return s.inside())
+	h.heat = 2.0
+	run(b, 0.2)
+	check(s.shelter == null and not s.men[0].hidden, "из подожжённого дома отряд выбегает")
+	h.heat = 0.0
+	b.enter_house(s, h)
+	run(b, 10.0, func() -> bool: return s.inside())
+	check(b.order(s, b.houses[2].doors[0]) and s.shelter == null, "по приказу выходит раньше времени")
+	run(b, 40.0)
+	check(s.men.all(func(m: Soldier) -> bool: return m.pos.distance_to(d.cell_center(s.cell)) < 2.0), "и доходит до места")
+
+
+## Копья не подпускают врага спереди; сбоку, толпой и великаном строй прорывается.
+func _pikes(d: IslandData) -> void:
+	print("Копейная стена")
+	for t: Array in [["e_grunt", 8, 1], ["e_grunt", 12, 1], ["e_shield", 10, 1], ["e_grunt", 12, 2], ["e_grunt", 12, 3], ["e_brute", 1, 1], ["e_giant", 1, 1], ["e_leaper", 6, 1]]:
+		var wins := 0
+		var left := 0.0
+		var calm := 0.0
+		var through := 0
+		var hold := 0.0
+		for k in 8:
+			var b := Battle.new(d, k)
+			b.over = 1
+			for h in b.houses:
+				h.burnt = true  # жечь нечего, враг идёт на копья
+			var us := b.add_squad(0, "spear", 14, Vector2i(10, 12))
+			for i in int(t[2]):
+				b.add_squad(1, t[0], t[1], [Vector2i(8, 12), Vector2i(8, 11), Vector2i(8, 13)][i])
+			var first := 99.0
+			var pierced := [0.0]
+			b.event.connect(func(e: String, _p: Vector3, _x: Variant) -> void:
+				if e == "pierced" and pierced[0] == 0.0:
+					pierced[0] = b.time)
+			while b.time < 60.0 and us.alive() and b.squads.any(func(q: Squad) -> bool: return q.team == 1):
+				b.tick()
+				if us.men.size() < 14:
+					first = minf(first, b.time)
+			wins += int(us.alive() and b.time < 60.0)
+			left += us.men.size() / 8.0
+			calm += minf(first, 60.0) / 8.0
+			if pierced[0] > 0.0:
+				through += 1
+				hold += pierced[0]
+		print("  %d отр. %s x%d против 14 копейщиков: побед %d из 8, уцелело %.1f, первая потеря на %.0f с, стену прорвали %d раз, в среднем на %.0f с" % [t[2], t[0], t[1], wins, left, calm, through, hold / maxi(through, 1)])
 
 
 ## Версия 0.4: натиск, отлёт, дух, укрепления, артефакты, построения, вожаки.

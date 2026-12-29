@@ -48,6 +48,20 @@ static func outlined(text: String, size := 21, bold := false) -> Label:
 static func button(text: String, action: Callable, color := TEAL, width := 260.0) -> Button:
 	var b := Button.new()
 	b.text = text
+	style_button(b, color, width)
+	# палец должен опуститься на уже стоящую кнопку: сразу после перерисовки панели она ещё не на своём месте
+	var born := Engine.get_process_frames()
+	var fair := [false]
+	b.button_down.connect(func() -> void: fair[0] = Engine.get_process_frames() - born >= 2)
+	b.pressed.connect(func() -> void:
+		if fair[0]:
+			Sfx.play("tap")
+			action.call())
+	return b
+
+
+static func style_button(b: Button, color: Color, width: float) -> void:
+	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(width, 56)
 	b.add_theme_font_override("font", BOLD)
 	b.add_theme_font_size_override("font_size", 22)
@@ -60,10 +74,6 @@ static func button(text: String, action: Callable, color := TEAL, width := 260.0
 		b.add_theme_stylebox_override(st, box(c, 16, 10))
 	for st: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
 		b.add_theme_color_override(st, Color("fffdf7"))
-	b.pressed.connect(func() -> void:
-		Sfx.play("tap")
-		action.call())
-	return b
 
 
 static func panel(child: Control, color := PAPER) -> PanelContainer:

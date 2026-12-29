@@ -29,6 +29,7 @@ var amp := 0.0
 var flash := 0.0
 var dead := -1.0             ## время с момента гибели
 var aboard := false
+var hidden := false          ## внутри дома: не виден и недосягаем
 var charged := 0.0           ## пауза между таранными ударами
 var bypass := 0.0            ## с какой стороны обходит препятствие
 var bypass_t := 0.0

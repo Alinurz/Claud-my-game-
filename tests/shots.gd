@@ -118,6 +118,57 @@ func _clash(b: Battle) -> bool:
 	return b.squads.any(func(s: Squad) -> bool: return s.team == 0 and s.men.size() > 6 and b.squads.any(func(e: Squad) -> bool: return e.team == 1 and e.men.size() > 4 and e.center.distance_to(s.center) < 1.3))
 
 
+## Отряд отдыхает в доме, второй держит копьями врага, выбран раненый.
+func _home_rest() -> void:
+	await _start_battle("island_01", "clear", 2.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	b.battle.waves.clear()
+	var q := b.battle.player_squads()
+	b.battle.station(q[2], Vector2i(10, 12))
+	b.battle.over = 1
+	for i in 8:
+		b.battle._hurt(q[0].men[0], 1e4, Vector2.ZERO, null)
+		b.battle._hurt(q[1].men[0], 1e4, Vector2.ZERO, null)
+	b.battle.enter_house(q[0], b.battle.nearest_shelter(q[0]))
+	while not q[0].inside() and b.battle.time < 20.0:
+		b.battle.tick()
+	var foe := b.battle.add_squad(1, "e_grunt", 14, Vector2i(9, 12))
+	b.battle.go(foe, Vector2i(10, 12))
+	for i in 50:
+		b.battle.tick()
+	b.select(q[1])
+	b.toggle_pause()
+	main.world.camera.view(0.5, deg_to_rad(38), 17.0, Vector3(q[2].center.x, 0, q[2].center.y))
+
+
+## Карта в конце похода: великое вторжение.
+func _finale() -> void:
+	main.camp = Campaign.start(4, 1, {"hall": 1})
+	var last: Dictionary = main.camp.nodes[-1]
+	for n: Dictionary in main.camp.nodes:
+		n.state = "open" if n == last else "closed" if n.col < last.col and n.y > 0.4 else "won"
+	main.camp.col = last.col - 1
+	main._drop()
+	var sc := CampaignScreen.new()
+	main._set_screen(sc)
+	sc.setup(main.camp)
+	await _frames(4)
+
+
+func _invasion() -> void:
+	await _start_battle("island_01", "sunset", 2.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	b.battle.waves = WaveMaker.invasion(9.0, 3).slice(6)
+	var bot := BattleBot.new(b.battle)
+	while b.battle.time < 75.0:
+		b.battle.tick()
+		bot.think(Battle.TICK)
+	b.toggle_pause()
+	main.world.camera.view(0.5, deg_to_rad(38), 27.0)
+
+
 ## Расстановка перед боем.
 func _prep() -> void:
 	await _start_battle("isle_05", "clear", 4.0, "")
@@ -280,6 +331,7 @@ func _until(ok: Callable, what: String) -> void:
 
 func _flow() -> void:
 	Campaign.erase()
+	Settlement.forget()  # иначе остаются постройки прошлых прогонов
 	main.camp = null
 	main.menu()
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
@@ -294,6 +346,7 @@ func _flow() -> void:
 	await _press("+")
 	await _frames(3)
 	print("ok выбор ступени ещё не покупка" if main.camp.coins == 30 and hero.level == 0 else "FAIL купилось само")
+	await get_tree().create_timer(0.5).timeout
 	await _press("Купить за 8")
 	await _frames(3)
 	print("ok куплено кнопкой" if main.camp.coins == 22 and hero.level == 1 else "FAIL покупка")
@@ -301,7 +354,18 @@ func _flow() -> void:
 	await _frames(3)
 	await _press("Поселение")
 	await _until(func() -> bool: return main.screen is SettlementScreen and main.fade.color.a < 0.05, "поселение")
-	await _press("Построить за 10")
+	var tiles: Array = main.screen.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c is SettlementScreen.BuildTile)
+	var spots: Array = tiles.map(func(c: Control) -> Vector2: return c.get_global_rect().get_center())
+	main.camp.coins = 200
+	for p: Vector2 in spots + [spots[0]]:
+		await _tap(p)
+		await _tap(p)
+	print("ok двойные касания плиток ничего не купили" if main.camp.coins == 200 and main.camp.built.is_empty() else "FAIL касание плитки купило: %s" % main.camp.built)
+	await get_tree().create_timer(0.5).timeout
+	var buy: Vector2 = main.screen.find_children("*", "BuyButton", true, false)[0].get_global_rect().get_center()
+	for i in 3:
+		await _tap(buy)
+	print("ok три касания «Купить» купили одну ступень" if main.camp.coins == 190 and main.camp.level_of("hall") == 1 else "FAIL куплено лишнее: %s" % main.camp.built)
 	await _until(func() -> bool: return main.screen is SettlementScreen and main.fade.color.a < 0.05 and main.camp.level_of("hall") == 1, "постройка стоит")
 	main.map()
 	await _until(func() -> bool: return main.screen is CampaignScreen and main.fade.color.a < 0.05, "карта из поселения")
@@ -343,6 +407,7 @@ func _flow() -> void:
 		b.battle.tick()
 		bot.think(Battle.TICK)
 	await _until(func() -> bool: return main.find_children("*", "ResultScreen", true, false).size() > 0 or main.get_children().any(func(n: Node) -> bool: return n is ResultScreen), "итог боя: %d" % b.battle.over)
+	await _frames(4)
 	await _press("Дальше")
 	await _until(func() -> bool: return main.screen is CampaignScreen and main.fade.color.a < 0.05, "снова карта")
 	var l := Campaign.load_saved()

@@ -7,6 +7,7 @@ signal ability_pressed
 signal pause_pressed
 signal exit_pressed
 signal form_pressed
+signal heal_pressed
 signal fort_picked(kind: String)
 signal start_pressed
 signal clash_pressed(at: Vector2)
@@ -25,6 +26,7 @@ var _pause := RoundButton.new("pause", 62.0)
 var _ability := RoundButton.new("wall", 78.0)
 var _ability_name := Ui.outlined("", 18, true)
 var _form := RoundButton.new("form_square", 62.0)
+var _heal := RoundButton.new("house", 62.0)
 var _arrows := ShipMarks.new()
 var _clashes := Ui.column(6)
 var _clash_for: Dictionary = {}   ## отряд -> плашка
@@ -82,13 +84,17 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	right.alignment = BoxContainer.ALIGNMENT_END
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ability_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	right.add_child(_ability_name)
 	_ability.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_pause.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_form.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_form.visible = false
 	_form.pressed.connect(form_pressed.emit)
+	_heal.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_heal.visible = false
+	_heal.pressed.connect(heal_pressed.emit)
+	right.add_child(_heal)
 	right.add_child(_form)
+	right.add_child(_ability_name)
 	right.add_child(_ability)
 	right.add_child(_pause)
 	_root.add_child(right)
@@ -178,7 +184,10 @@ func show_ability(s: Squad, aiming: bool) -> void:
 	_ability.visible = s != null
 	_ability_name.visible = s != null
 	_form.visible = s != null
+	_heal.visible = s != null and _pause.visible and (s.shelter != null or s.wounded())
 	if s:
+		_heal.active = s.shelter != null
+		_heal.queue_redraw()
 		_form.icon = Squad.FORMS[s.form][1]
 		_ability.icon = s.ability
 		_ability.fill = clampf(1.0 - s.ability_cd / (float(UnitTypes.T[s.cls].cooldown) * s.cool_k), 0.0, 1.0)
@@ -281,6 +290,9 @@ class SquadCard extends Control:
 			draw_rect(Rect2(10, r.end.y - 9, w * cd, 3), Color("e0b75c") if cd >= 1.0 else Color(0.6, 0.63, 0.66))
 			if squad.fighting and fmod(battle.time, 0.7) < 0.4:
 				draw_circle(Vector2(size.x - 13, r.position.y + 23), 5, Ui.CORAL, true, -1, true)
+			elif squad.shelter:
+				draw_circle(Vector2(size.x - 16, r.position.y + 25), 11, Color("5fae69"), true, -1, true)
+				Glyph.draw(self, "house", Vector2(size.x - 16, r.position.y + 25), 0.45, Color.WHITE)
 			elif n < squad.full and battle.refill_house(squad):
 				Glyph.draw(self, "house", Vector2(size.x - 15, r.position.y + 24), 0.42, Color("7fa06c"))
 

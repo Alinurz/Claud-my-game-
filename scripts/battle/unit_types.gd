@@ -7,7 +7,7 @@ const T := {
 	"sword": {title = "Мечники", hp = 12.0, speed = 1.55, dmg = 3.0, reach = 0.5, cd = 1.1, block = 0.4, block_arrow = 0.75, mass = 1.2, range = 0.0, style = 0, size = 1.0,
 		ability = "wall", cooldown = 24.0, note = "Держат стрелы и проход. Уступают копьям."},
 	"spear": {title = "Копейщики", hp = 10.0, speed = 1.5, dmg = 4.0, reach = 0.95, cd = 1.45, block = 0.12, block_arrow = 0.25, mass = 1.0, range = 0.0, style = 1, size = 1.0,
-		ability = "charge", cooldown = 22.0, note = "Бьют первыми, сильны на месте. Боятся стрел."},
+		ability = "charge", cooldown = 22.0, note = "Стоя держат врага на остриях. Толпа и великаны прорывают, бока открыты."},
 	"archer": {title = "Лучники", hp = 7.0, speed = 1.65, dmg = 3.2, reach = 0.42, cd = 2.4, block = 0.0, block_arrow = 0.0, mass = 0.8, range = 7.5, style = 2, size = 1.0,
 		ability = "volley", cooldown = 26.0, note = "Стреляют дальше с высоты. Беспомощны вблизи."},
 	"heavy": {title = "Латники", hp = 21.0, speed = 1.1, dmg = 5.5, reach = 0.62, cd = 1.75, block = 0.2, block_arrow = 0.5, mass = 2.4, range = 0.0, style = 3, size = 1.08, sweep = 2,

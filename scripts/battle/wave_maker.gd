@@ -21,6 +21,44 @@ static func make(difficulty: float, seed_value: int, count := -1, boss := "") ->
 	return out
 
 
+## Последний бой похода: восемь волн со всех сторон, три вожака, в конце всё сразу.
+static func invasion(difficulty: float, seed_value: int) -> Array:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	var k := difficulty / 9.0  # на «Обычном» примерно 1,15
+	var men := func(n: int) -> int: return clampi(roundi(n * k), 3, 16)
+	var few := func(n: int) -> int: return clampi(roundi(n * k), 1, 4)
+	var plan := [
+		[["e_grunt", 10], ["e_grunt", 10], ["e_runner", 8]],
+		[["e_shield", 9], ["e_grunt", 12], ["e_bow", 8], ["e_leaper", 5]],
+		[["b_sigga", 0], ["e_leaper", 6], ["e_runner", 10], ["e_grunt", 10]],
+		[["e_giant", -1], ["e_shield", 10], ["e_bow", 9], ["e_brute", -2]],
+		[["b_iron", 0], ["e_shield", 12], ["e_grunt", 12], ["e_hurler", -2]],
+		[["e_jarl", -2], ["e_runner", 12], ["e_leaper", 7], ["e_grunt", 14], ["e_bow", 8]],
+		[["b_frost", 0], ["e_shield", 12], ["e_giant", -1], ["e_bow", 10]],
+		[["e_jarl", -2], ["e_giant", -2], ["e_brute", -2], ["e_leaper", 8], ["e_shield", 12], ["e_grunt", 14], ["e_runner", 12]],
+	]
+	var out: Array = []
+	for w: Array in plan:
+		var ships: Array = []
+		var turn := r.randi_range(0, 7)
+		var boss := ""
+		for i in w.size():
+			var cls: String = w[i][0]
+			var n: int = 1 if w[i][1] == 0 else few.call(-w[i][1]) if w[i][1] < 0 else men.call(w[i][1])
+			var squads: Array = [[cls, n]]
+			if w[i][1] == 0:
+				boss = cls
+				squads.append(["e_shield", men.call(6)])
+			# корабли расходятся по всему берегу
+			ships.append({"model": "ship_l" if n > 14 or w[i][1] == 0 else "ship_m" if n > 8 or w[i][1] < 0 else "ship_s", "squads": squads, "side": (turn + i * 8 / w.size()) % 8})
+		var wave := {"ships": ships, "pause": 46.0}
+		if boss != "":
+			wave.boss = boss
+		out.append(wave)
+	return out
+
+
 static func one(difficulty: float, i: int, r: RandomNumberGenerator, last := false) -> Dictionary:
 	var budget := (9.0 + difficulty * 3.6) * (1.0 + i * 0.22)
 	var pool: Array = ["e_grunt", "e_grunt"]

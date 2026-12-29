@@ -14,7 +14,7 @@ func _init(battle: Battle) -> void:
 func danger_map() -> Dictionary:
 	var out := {}
 	for s in b.squads:
-		if s.team != 0:
+		if s.team != 0 or s.inside():
 			continue
 		var c := b.data.cell_at(s.center)
 		var w := s.men.size() / 12.0 * s.power

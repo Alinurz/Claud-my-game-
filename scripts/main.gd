@@ -43,6 +43,7 @@ func _ready() -> void:
 
 # ---------- переходы ----------
 func _cover(to: float) -> void:
+	fade.mouse_filter = Control.MOUSE_FILTER_STOP if to > 0.5 else Control.MOUSE_FILTER_IGNORE  # пока экран меняется, касания не проходят
 	var t := create_tween()
 	t.tween_property(fade, "color:a", to, 0.35)
 	await t.finished
@@ -95,7 +96,7 @@ func menu() -> void:
 func _on_menu(what: String) -> void:
 	match what:
 		"new0", "new1", "new2":
-			camp = Campaign.start(randi(), int(what.right(1)))
+			camp = Campaign.start(randi(), int(what.right(1)), Settlement.saved())
 			camp.save()
 			map()
 		"continue":
@@ -119,7 +120,7 @@ func map() -> void:
 
 
 ## Поселение на своём острове. После покупки остров собирается заново, уже с новой постройкой.
-func settlement(what := "hall") -> void:
+func settlement(what := "") -> void:
 	await _cover(1.0)
 	_drop()
 	world = World.create("island_01", "sunset" if camp.battles % 3 == 2 else "clear")
@@ -130,7 +131,9 @@ func settlement(what := "hall") -> void:
 	_set_screen(s)
 	world.camera.view(0.62, deg_to_rad(38), 27.0, Vector3(3, 0, 1))
 	s.setup(camp, world, what)
-	if what != "hall" or camp.built.has("hall"):
+	if what != "":
+		s.just_built = true
+		s._show()
 		s._look()
 	s.left.connect(map)
 	s.rebuilt.connect(func() -> void: settlement(s.chosen))
@@ -145,7 +148,7 @@ func fight(node: Dictionary, ids: Array) -> void:
 	b.lighthouse = camp.level_of("light")
 	b.free_tower = b.lighthouse >= 3
 	_set_screen(b)
-	b.setup(world, camp.team(ids), WaveMaker.make(node.diff, camp.seed_value + node.id * 31, -1, node.get("boss", "")), camp.seed_value + node.id)
+	b.setup(world, camp.team(ids), camp.waves(node), camp.seed_value + node.id)
 	_cover(0.0)
 	var r: Dictionary = await b.finished
 	var got := camp.settle(node, ids, r)
@@ -176,7 +179,7 @@ func _ending() -> void:
 	var res := ResultScreen.new()
 	add_child(res)
 	var won := camp.finished > 0
-	res.setup("Прилив отступил" if won else "Поход окончен", [["star" if won else "skull", Color("d8a03c") if won else Ui.CORAL, "Боёв: %d. Погибших командиров: %d" % [camp.battles, camp.fallen.size()]]], "В меню")
+	res.setup("Вторжение отбито. Прилив отступил" if won else "Поход окончен", [["star" if won else "skull", Color("d8a03c") if won else Ui.CORAL, "Боёв: %d. Погибших командиров: %d" % [camp.battles, camp.fallen.size()]], ["house", Color("5fae69"), "Поселение остаётся с вами и поможет в новом походе"]], "В меню")
 	await res.closed
 	res.queue_free()
 	Campaign.erase()

@@ -3,10 +3,10 @@ extends RefCounted
 ## Поход через архипелаг: карта, отряды, монеты, сохранение.
 
 const PATH := "user://campaign.json"
-const COLUMNS := 10
+const COLUMNS := 15
 ## Сложность похода: название, множитель силы волн, пояснение.
 const HARD := [["Спокойный", 0.7, "Можно ошибаться"], ["Обычный", 1.0, "Потери неизбежны"], ["Суровый", 1.3, "Каждый приказ важен"]]
-const REGION := ["meadow", "meadow", "autumn", "autumn", "heath", "heath", "snow", "snow", "snow", "heath"]
+const REGION := ["meadow", "meadow", "meadow", "autumn", "autumn", "autumn", "autumn", "heath", "heath", "heath", "snow", "snow", "snow", "snow", "meadow"]
 const WEATHER := {"meadow": ["clear", "clear", "sunset", "rain"], "autumn": ["sunset", "clear", "rain", "night"], "heath": ["fog", "sunset", "rain", "night"], "snow": ["clear", "fog", "clear", "night"]}
 
 var seed_value := 0
@@ -22,10 +22,10 @@ var finished := 0            ## 1 - поход завершён победой, 
 var battles := 0
 var built: Dictionary = {}   ## постройки поселения: ключ -> ступень
 var shop: Array = []         ## артефакты в лавке
-## На каждом третьем столбце один из островов держит вожак.
 ## Столбцы карты, где один из островов создаётся прямо на телефоне.
-const FOGGY := [2, 4, 5, 7, 8]
-const BOSSES := {3: "b_sigga", 6: "b_iron", 9: "b_frost"}
+const FOGGY := [2, 3, 5, 6, 7, 9, 10, 11, 13]
+## Столбцы, где один из островов держит вожак.
+const BOSSES := {4: "b_sigga", 8: "b_iron", 12: "b_frost"}
 
 
 static func biome_islands() -> Dictionary:
@@ -35,8 +35,10 @@ static func biome_islands() -> Dictionary:
 	return out
 
 
-static func start(s: int, level := 1) -> Campaign:
+static func start(s: int, level := 1, base := {}) -> Campaign:
 	var c := Campaign.new()
+	c.built = base.duplicate()
+	c.stock()
 	c.hard = level
 	c.seed_value = s
 	var r := RandomNumberGenerator.new()
@@ -50,6 +52,8 @@ static func start(s: int, level := 1) -> Campaign:
 func recruit(cls: String, r: RandomNumberGenerator) -> Dictionary:
 	var h := Roster.hero(next_id, cls, r)
 	next_id += 1
+	for i in level_of("barracks"):
+		h[["level", "weapon", "armor"][i]] = 1
 	heroes.append(h)
 	return h
 
@@ -69,22 +73,28 @@ func _make_map(r: RandomNumberGenerator) -> void:
 		var here: Array = []
 		for i in n:
 			var b: String = REGION[c]
-			if pool[b].is_empty():
-				b = "meadow" if not pool["meadow"].is_empty() else "autumn"
-			var island: String = "island_01" if c == 0 else pool[b].pop_back()
-			if c in FOGGY and i == 0:  # этих островов нет в наборе: каждый поход они другие
+			var last := c == COLUMNS - 1
+			var island := "island_01"  # поход начинается дома и дома кончается
+			if c > 0 and not last and not (c in FOGGY and i == 0) and not pool[b].is_empty():
+				island = pool[b].pop_back()
+			elif c > 0 and not last:  # этих островов нет в наборе: каждый поход они другие
 				island = "new_%d" % (r.randi_range(1, 200000) * 4 + IslandPlan.BIOMES.find(b))
 			# награды чередуются, чтобы в каждом столбце был выбор
 			var reward: String = ["coins", "recruit", "relic"][(i + c) % 3] if c > 0 else "recruit"
-			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": (1.5 + c * 0.8 + (0.5 if reward != "coins" else 0.0)) * HARD[hard][1],
+			var node := {"id": nodes.size(), "col": c, "y": (i + 0.5) / n + r.randf_range(-0.05, 0.05), "island": island, "diff": (1.5 + c * 0.57 + (0.5 if reward != "coins" else 0.0)) * HARD[hard][1],
 				"reward": reward, "prize": _prize(reward, c, r), "weather": WEATHER[b][r.randi() % 4], "next": [], "state": "open" if c == 0 else "ahead"}
 			if BOSSES.has(c) and i == n - 1:
 				node.boss = BOSSES[c]
 				node.diff -= 0.9
 				node.reward = "relic"
 				node.prize = _prize("relic", c, r)
-				if c == COLUMNS - 1:
+				if c == 12:
 					node.weather = "night"
+			if last:
+				node.invasion = true
+				node.reward = "coins"
+				node.prize = "0"
+				node.weather = "sunset"
 			nodes.append(node)
 			here.append(node)
 		for i in before.size():
@@ -154,8 +164,6 @@ func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
 				var r := RandomNumberGenerator.new()
 				r.seed = seed_value + node.id * 77
 				out.recruit = recruit(node.prize, r)
-				for i in level_of("barracks"):
-					out.recruit[["level", "weapon", "armor"][i]] = 1
 			"relic":
 				relics.append(node.prize)
 				out.relic = node.prize
@@ -168,9 +176,9 @@ func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
 			n.state = "closed"  # прилив забрал пройденные воды
 	for id: int in node.next:
 		nodes[id].state = "open"
-	if heroes.is_empty() or (node.col == COLUMNS - 1 and result.result <= 0):
+	if heroes.is_empty() or (node.id == nodes[-1].id and result.result <= 0):
 		finished = -1
-	elif node.col == COLUMNS - 1:
+	elif node.id == nodes[-1].id:
 		finished = 1
 	return out
 
@@ -242,8 +250,13 @@ func buy_relic(i: int) -> bool:
 	return true
 
 
+func waves(node: Dictionary) -> Array:
+	var s: int = seed_value + node.id * 31
+	return WaveMaker.invasion(node.diff, s) if node.has("invasion") else WaveMaker.make(node.diff, s, -1, node.get("boss", ""))
+
+
 func supplies(node: Dictionary) -> int:
-	return 3 + level_of("workshop") + int(node.col) / 3
+	return 3 + level_of("workshop") + mini(int(node.col) / 3, 4) + (4 if node.has("invasion") else 0)
 
 
 func take_relic(h: Dictionary) -> void:
@@ -263,6 +276,7 @@ func give_relic(h: Dictionary, relic: String) -> void:
 
 # ---------- сохранение ----------
 func save() -> void:
+	Settlement.store(built)
 	var f := FileAccess.open(PATH + ".tmp", FileAccess.WRITE)
 	f.store_string(JSON.stringify({"v": 1, "seed": seed_value, "hard": hard, "nodes": nodes, "heroes": heroes, "fallen": fallen, "relics": relics, "coins": coins, "col": col, "next_id": next_id, "finished": finished, "battles": battles, "built": built, "shop": shop}))
 	f.close()
@@ -296,8 +310,9 @@ static func load_saved() -> Campaign:
 	c.next_id = int(j.next_id)
 	c.finished = int(j.finished)
 	c.battles = int(j.battles)
-	for k: String in j.get("built", {}):
-		c.built[k] = int(j.built[k])
+	c.built = Settlement.saved()
+	for k: String in j.get("built", {}):  # походы 0.4.0 хранили поселение у себя
+		c.built[k] = maxi(c.level_of(k), int(j.built[k]))
 	c.shop = j.get("shop", [])
 	return c
 

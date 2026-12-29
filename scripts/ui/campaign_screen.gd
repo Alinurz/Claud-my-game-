@@ -31,7 +31,7 @@ func setup(c: Campaign) -> void:
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	add_child(scroll)
-	_map.custom_minimum_size = Vector2(STEP * Campaign.COLUMNS + 560, 0)
+	_map.custom_minimum_size = Vector2(STEP * (c.nodes[-1].col + 1) + 560, 0)
 	_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(_map)
@@ -113,6 +113,15 @@ func _show_island() -> void:
 		foe.add_child(Ui.Icon.new("skull", 28.0, Color("c4392f")))
 		foe.add_child(Ui.label("Вожак: %s" % UnitTypes.T[_chosen.boss].title, 21, true, Color("c4392f")))
 		_side.add_child(foe)
+	if _chosen.has("invasion"):
+		var big := Ui.row(8)
+		big.add_child(Ui.Icon.new("ship", 28.0, Color("c4392f")))
+		big.add_child(Ui.label("Великое вторжение", 23, true, Color("c4392f")))
+		_side.add_child(big)
+		var l := Ui.label("Все корабли и все три вожака идут к вашему дому. Восемь волн со всех сторон. Запас укреплений больше обычного.", 16, false, Ui.SOFT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(385, 0)
+		_side.add_child(l)
 	var effect: String = Weather.EFFECT[_chosen.weather]
 	if effect != "":
 		_side.add_child(Ui.label(effect, 16, false, Ui.SOFT))
@@ -120,7 +129,7 @@ func _show_island() -> void:
 	prize.add_child(Ui.Icon.new({"coins": "coin", "recruit": "recruit", "relic": "relic"}[_chosen.reward], 28.0, Color("d8a03c")))
 	var what := ""
 	match _chosen.reward:
-		"coins": what = "Награда: %s монет сверх домов" % _chosen.prize
+		"coins": what = "Награда: победа в походе" if _chosen.has("invasion") else "Награда: %s монет сверх домов" % _chosen.prize
 		"recruit": what = "Награда: командир, %s" % String(UnitTypes.T[_chosen.prize].title).to_lower()
 		"relic": what = "Награда: %s" % Roster.RELICS[_chosen.prize][0]
 	prize.add_child(Ui.label(what, 20))
@@ -163,6 +172,7 @@ class HeroTile extends Control:
 	signal pressed
 	var hero: Dictionary
 	var on := false
+	var _down := false
 
 	func _init(h: Dictionary, chosen: bool) -> void:
 		hero = h
@@ -170,10 +180,16 @@ class HeroTile extends Control:
 		custom_minimum_size = Vector2(70, 70)
 
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+		# выбор по отпусканию: панель перерисуется, когда пальца на экране уже нет
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()
-			Sfx.play("tap", -6.0)
-			pressed.emit()
+			if e.pressed:
+				_down = true
+			elif _down:
+				_down = false
+				if Rect2(Vector2.ZERO, size).grow(10).has_point(e.position):
+					Sfx.play("tap", -6.0)
+					pressed.emit.call_deferred()
 
 	func _draw() -> void:
 		var sb := Ui.box(Color("dfeceb") if on else Color(0.9, 0.9, 0.88, 0.7), 14, 0)
@@ -252,6 +268,11 @@ class MapView extends Control:
 			else:
 				draw_texture_rect(_thumbs[n.island], Rect2(p - Vector2(92, 69), Vector2(184, 138)), false, Color(1, 1, 1, dim))
 			var icon: String = {"won": "star", "lost": "skull"}.get(n.state, {"coins": "coin", "recruit": "recruit", "relic": "relic"}[n.reward])
+			if n.has("invasion"):
+				draw_arc(p, 84, 0, TAU, 60, Color("c4392f"), 5.0, true)
+				for i in 7:
+					var q := p + Vector2.from_angle(i * TAU / 7.0 - PI / 2) * 104.0
+					Glyph.draw(self, "ship", q, 0.8, Color("c4392f"))
 			if n.has("boss") and n.state in ["open", "ahead"]:
 				draw_circle(p + Vector2(-50, 46), 20, Color("c4392f"), true, -1, true)
 				Glyph.draw(self, "skull", p + Vector2(-50, 46), 0.8, Color.WHITE)
