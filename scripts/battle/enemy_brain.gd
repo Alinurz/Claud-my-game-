@@ -57,19 +57,32 @@ func think(dt: float) -> void:
 	for s in b.squads:
 		if s.team != 1 or s.ship != null or s.shaken > 0.0:
 			continue
+		s.back_t -= dt
+		s.storm -= dt
+		if s.fighting or s.center.distance_to(s.mark) > 1.2 or s.goal and s.mode == Squad.Mode.HOLD and s.cell in s.goal.doors:
+			s.mark = s.center
+			s.mark_t = 0.0
+		else:
+			s.mark_t += dt
+			if s.mark_t > 5.0 and not (s.shot > 0.0 and s.mode == Squad.Mode.HOLD and _in_shot(s)):
+				# пять секунд топчется: бросаем обход и идём напролом кратчайшим путём
+				s.mark_t = 0.0
+				s.storm = 12.0
+				s.goal = null
+				s.think = 0.0
 		s.think -= dt
 		if s.think > 0.0:
 			continue
-		s.think = RETHINK * b.rng.randf_range(0.8, 1.2)
+		s.think = (RETHINK if s.shot <= 0.0 else 0.8) * b.rng.randf_range(0.8, 1.2)
 		if s.fighting and s.shot <= 0.0:
 			continue
 		if danger == null:
 			danger = danger_map()
-		_decide(s, danger)
+		_decide(s, danger if s.storm <= 0.0 else {})
 
 
 func _decide(s: Squad, danger: Dictionary) -> void:
-	if s.shot > 0.0 and _shooter(s):
+	if s.shot > 0.0 and s.storm <= 0.0 and _shooter(s):
 		return
 	if s.goal and s.goal.burnt:
 		s.goal = null
@@ -105,7 +118,7 @@ func _decide(s: Squad, danger: Dictionary) -> void:
 			cost += 1.0 + float(danger.get(c, 0.0))
 		cost += int(taken.get(h, 0)) * 4.0
 		if h == s.goal:
-			cost -= 3.0  # не метаться между целями
+			cost = cost * 0.7 - 3.0  # новая цель должна быть заметно лучше, иначе отряд мечется
 		if cost < best_cost:
 			best_cost = cost
 			best = h
@@ -118,30 +131,51 @@ func _decide(s: Squad, danger: Dictionary) -> void:
 		b.go(s, best_cell, danger)
 
 
-## Домов нет или к ним не подойти - нападаем на ближайший отряд.
+## Домов нет или к ним не подойти - нападаем на ближайший отряд, до которого можно дойти.
 func _hunt(s: Squad) -> void:
-	var best: Squad = null
-	var d := INF
-	for o in b.squads:
-		if o.team == 0 and o.center.distance_to(s.center) < d:
-			d = o.center.distance_to(s.center)
-			best = o
-	if best:
-		var c := b.data.cell_at(best.center)
-		if b.data.is_free(c):
-			b.go(s, c)
+	var list := b.squads.filter(func(o: Squad) -> bool: return o.team == 0 and not o.inside())
+	list.sort_custom(func(x: Squad, y: Squad) -> bool: return x.center.distance_squared_to(s.center) < y.center.distance_squared_to(s.center))
+	for o: Squad in list:
+		var c := b.data.cell_at(o.center)
+		if not b.data.is_free(c):
+			c = o.cell
+		if s.cell == c and (s.mode == Squad.Mode.MARCH or s.center.distance_to(b.data.cell_center(c)) < 2.0) or b.go(s, c):
+			return
 
 
-## Стрелки держат дистанцию: встают, если отряд игрока в пределах выстрела.
-func _shooter(s: Squad) -> bool:
+func _in_shot(s: Squad) -> bool:
 	for o in b.squads:
-		if o.team != 0:
-			continue
-		var d := o.center.distance_to(s.center)
-		if d < s.shot * 0.95:
-			if s.mode == Squad.Mode.MARCH:
-				var c := b.data.cell_at(s.anchor)
-				if b.data.is_free(c):
-					b.go(s, c)
+		if o.team == 0 and not o.inside() and o.center.distance_to(s.center) < s.shot:
 			return true
 	return false
+
+
+## Стрелки держат дистанцию: встают, если отряд игрока в пределах выстрела, и отходят от ближников.
+func _shooter(s: Squad) -> bool:
+	var close: Squad = null
+	var d := s.shot * 0.95
+	for o in b.squads:
+		if o.team == 0 and not o.inside() and o.center.distance_to(s.center) < d:
+			d = o.center.distance_to(s.center)
+			close = o
+	if close == null:
+		return false
+	var here := b.data.cell_at(s.center)
+	if d < 3.4 and close.shot <= 0.0 and s.back_t <= 0.0:
+		var best := Vector2i(-1, -1)
+		var far := d + 1.0
+		for x in range(-2, 3):
+			for z in range(-2, 3):
+				var c := here + Vector2i(x, z)
+				if b.data.is_free(c) and b.data.level(c) == b.data.level(here) and b.occupant(c, 1) == null:
+					var w := b.data.cell_center(c).distance_to(close.center) - Vector2(x, z).length() * 0.3
+					if w > far and b.data.straight(s.center, b.data.cell_center(c)):
+						far = w
+						best = c
+		if best.x >= 0:
+			s.back_t = 7.0  # отбежали и снова стреляют, а не убегают без конца
+			b.go(s, best)
+			return true
+	if s.mode == Squad.Mode.MARCH and s.back_t < 4.5 and b.data.is_free(here) and b.occupant(here, 1) in [null, s]:
+		b.go(s, here)
+	return true

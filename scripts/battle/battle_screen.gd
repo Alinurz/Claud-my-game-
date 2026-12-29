@@ -3,6 +3,7 @@ extends Node3D
 ## Связывает бой, картинку, камеру и приказы игрока. Здесь же ход времени: замедление и пауза.
 
 signal finished(result: Dictionary)
+signal left                  ## игрок ушёл в меню, бой записан
 
 const SLOW := 0.2
 const COLORS := ["e8432f", "f7bd1e", "35a24a", "2c7be5", "9a4fd0", "ff7f27", "12b0ad", "ee4f9b"]
@@ -21,6 +22,9 @@ var difficulty := 1.0
 var prep := true             ## расстановка: время стоит, пока игрок не нажал «К бою»
 var supplies := 3
 var free_tower := false
+var info: Dictionary = {}    ## какой это бой: нужно, чтобы вернуться в него после закрытия игры
+var state: Dictionary = {}   ## снимок прерванного боя
+var _saved_at := 0.0
 var lighthouse := 0          ## ступень маяка: видно, откуда придут корабли
 var fort := ""
 var _speed := 1.0
@@ -38,6 +42,12 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	battle.wave_timer = 7.0
 	battle.weather = w.weather.current
 	battle.supplies = supplies
+	if not state.is_empty():
+		BattleSave.unpack(battle, state.battle)
+		team = []
+		free_tower = false
+		endless = state.endless
+		difficulty = state.difficulty
 	var cells := battle.deploy_cells(team.size())
 	for i in team.size():
 		var t: Dictionary = team[i]
@@ -64,6 +74,9 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.start_pressed.connect(start)
 	hud.clash_pressed.connect(func(p: Vector2) -> void: camera.look_to(Vector3(p.x, 0, p.y), 13.0))
 	hud.lighthouse = lighthouse
+	hud.leave_pressed.connect(func() -> void:
+		save()
+		left.emit())
 	hud.exit_pressed.connect(func() -> void: _finish(-1))
 	camera.instant_taps = true
 	camera.tapped.connect(_on_tap)
@@ -71,6 +84,26 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	view.free_place = true
 	hud.show_prep(true)
 	_prep_hint()
+	if not state.is_empty():
+		for h in battle.houses:
+			if h.burnt:
+				w.island.burn(h.model, h.index)
+		if not state.prep:
+			prep = false
+			view.free_place = false
+			hud.show_prep(false)
+			hud.hint("")
+			toggle_pause()
+			hud.note("Бой продолжается с того же места. Нажмите ▶" , 5.0)
+
+
+## Записывает бой на случай, если телефон закроет игру.
+func save() -> void:
+	if _done or battle == null or battle.over != 0 or info.is_empty():
+		return
+	clock._join()
+	battle.flush_events()
+	BattleSave.store(info, {"battle": BattleSave.pack(battle), "prep": prep, "endless": endless, "difficulty": difficulty})
 
 
 func _prep_hint() -> void:
@@ -178,6 +211,9 @@ func _process(dt: float) -> void:
 	hud.refresh(selected)
 	_listen()
 	hud.show_ability(selected, aiming)
+	if battle.time - _saved_at > 20.0:
+		_saved_at = battle.time
+		save()
 
 
 ## Гул схватки: сколько бойцов дерётся там, куда смотрит камера.
@@ -214,10 +250,17 @@ func toggle_pause() -> void:
 
 
 func _on_card(s: Squad) -> void:
-	if selected == s:
-		camera.look_to(Vector3(s.center.x, 0, s.center.y), 15.0)
-	else:
-		select(s)
+	_drop_fort()  # выбран отряд, а не рогатка
+	select(null if selected == s else s)
+
+
+## Последнее нажатое главнее: выбор отряда снимает выбранное укрепление.
+func _drop_fort() -> void:
+	if fort != "":
+		fort = ""
+		view.fort = ""
+		hud.fort = ""
+		_prep_hint()
 
 
 func _on_ability() -> void:
@@ -292,6 +335,9 @@ func _on_tap(p: Vector2) -> void:
 
 
 func _prep_tap(p: Vector2, c: Vector2i) -> void:
+	var s := squad_at(p)
+	if fort != "" and s:
+		_drop_fort()
 	if fort != "":
 		if battle.fortify(fort, c):
 			Sfx.play("build", -4.0)
@@ -299,7 +345,6 @@ func _prep_tap(p: Vector2, c: Vector2i) -> void:
 			hud.note("Не хватает запаса" if battle.supplies < int(Barrier.COST[fort]) else "Здесь не поставить", 1.2)
 		view.refresh_place()
 		return
-	var s := squad_at(p)
 	if s and s != selected:
 		select(s)
 	elif selected and world.data.is_free(c) and s == null:

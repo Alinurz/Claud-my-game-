@@ -93,6 +93,17 @@ func _sea() -> void:
 	sea.material_override = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sea)
+	# рамка открытой воды: при низкой камере море уходит в дымку, а не обрывается краем
+	var rim := PlaneMesh.new()
+	rim.size = Vector2(800, 325)
+	for i in 4:
+		var far := MeshInstance3D.new()
+		far.mesh = rim
+		far.material_override = m
+		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		far.rotation.y = i * PI / 2.0
+		far.position = Vector3(0, -0.25, 237).rotated(Vector3.UP, i * PI / 2.0)
+		add_child(far)
 
 
 func _place(model: String, items: Array) -> void:

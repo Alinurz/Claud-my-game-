@@ -42,7 +42,7 @@ func setup(c: Campaign) -> void:
 	top.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var exit := RoundButton.new("back", 52.0)
-	exit.pressed.connect(left.emit)
+	exit.pressed.connect(go_back)
 	top.add_child(exit)
 	var purse := Ui.row(6)
 	purse.add_child(Ui.Icon.new("coin", 30.0, Color("d8a03c")))
@@ -65,6 +65,11 @@ func setup(c: Campaign) -> void:
 	_panel = Ui.panel(_side, Color("fffdf6"))
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_panel.custom_minimum_size = Vector2(430, 0)
+	var cross := RoundButton.new("close", 46.0)
+	cross.size_flags_horizontal = Control.SIZE_SHRINK_END
+	cross.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	cross.pressed.connect(close)
+	_panel.add_child(cross)
 	_root.add_child(_panel)
 	_team = camp.heroes.map(func(h: Dictionary) -> int: return h.id).slice(0, camp.limit())
 	var open := camp.open_nodes()
@@ -82,17 +87,38 @@ func choose(n: Dictionary) -> void:
 	_show()
 
 
+## Закрывает открытое окно: сначала отряды, потом сведения об острове.
+func close() -> void:
+	if _camp_mode:
+		_camp_mode = false
+	else:
+		_chosen = {}
+	_show()
+
+
+## Стрелка назад и системная кнопка: из окна на карту, с карты в меню.
+func go_back() -> void:
+	if _camp_mode:
+		close()
+	else:
+		left.emit()
+
+
 func _show() -> void:
 	_coins.text = str(camp.coins)
 	for c in _side.get_children():
 		_side.remove_child(c)
 		c.queue_free()
-	_panel.reset_size()
 	_town.visible = not _camp_mode
 	if _camp_mode:
 		_show_camp()
 	else:
 		_show_island()
+	_panel.visible = _camp_mode or not _chosen.is_empty()
+	# раньше здесь сбрасывался размер, и белый фон иногда оставался сжатым; теперь размер заново считает сетка
+	_panel.update_minimum_size()
+	_panel.queue_sort()
+	_root.queue_sort()
 	_map.queue_redraw()
 
 

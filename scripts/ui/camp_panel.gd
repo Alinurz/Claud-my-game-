@@ -98,7 +98,7 @@ func _right() -> Control:
 	v.custom_minimum_size = Vector2(560, 0)
 	var u: Dictionary = UnitTypes.T[hero.cls]
 	v.add_child(Ui.label("%s, %s" % [hero.name, String(u.title).to_lower()], 27, true))
-	v.add_child(_wrap("%s Способность: %s. %s: %s." % [u.note, String(UnitTypes.ABILITIES[u.ability].title).to_lower(), Roster.TRAITS[hero.trait][0], String(Roster.TRAITS[hero.trait][1]).to_lower()], 17, 560, Ui.SOFT))
+	v.add_child(_wrap("%s Способность: %s. %s: %s." % [u.note, String(UnitTypes.ABILITIES[u.ability].title).to_lower(), Roster.TRAITS[hero.trait][0], String(Roster.TRAITS[hero.trait][1]).to_lower()], 17, 500, Ui.SOFT))
 	var next := hero.duplicate()
 	for t: String in plan:
 		next[t] = Roster.step(hero, t) + int(plan[t])

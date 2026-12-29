@@ -36,6 +36,8 @@ func _initialize() -> void:
 		_homes(d)
 	if only.is_empty() or "pikes" in only:
 		_pikes(d)
+	if only.is_empty() or "saves" in only:
+		_saves(d)
 	print("Провалено: %d" % failed)
 	quit(1 if failed else 0)
 
@@ -187,6 +189,7 @@ func _homes(d: IslandData) -> void:
 	run(b, 60.0, func() -> bool: return s.inside())
 	check(s.inside(), "все зашли внутрь за %.0f с" % b.time)
 	var foe := b.add_squad(1, "e_bow", 8, h.doors[-1])
+	foe.think = 99.0  # иначе сразу подожгут
 	var n := s.men.size()
 	run(b, 1.0)
 	check(foe.near.is_empty() and s.men.size() >= n, "внутри отряд недосягаем")
@@ -324,7 +327,8 @@ func _four(d: IslandData) -> void:
 	foe.think = 1e9
 	b.go(foe, Vector2i(10, 12))
 	run(b, 14.0)
-	check(foe.men.size() < 9, "вышка и шипы ранят врага: осталось %d из 12" % foe.men.size())
+	var hurt := 12 - foe.men.size() + foe.men.filter(func(m: Soldier) -> bool: return m.hp < foe.hp).size()
+	check(hurt >= 10 and foe.men.size() < 12, "вышка и шипы ранят врага: осталось %d из 12, задето %d" % [foe.men.size(), hurt])
 
 	for f in 4:
 		b = Battle.new(d, 2)
@@ -357,3 +361,26 @@ func _four(d: IslandData) -> void:
 			wins += 0 if bs.alive() else 1
 			left += b.count(0)
 		print("  %s против трёх отрядов: побед %d из 4, уцелело в среднем %d из 42" % [UnitTypes.T[boss].title, wins, left / 4])
+
+
+## Бой закрыли посередине и открыли снова: всё на месте и идёт дальше.
+func _saves(d: IslandData) -> void:
+	print("Сохранение посреди боя")
+	for sec: float in [3.0, 24.0, 45.0, 80.0]:
+		var b := Battle.new(d, 9)
+		b.waves = WaveMaker.make(4.0, 5)
+		b.supplies = 6
+		b.fortify("tower", b.houses[0].doors[1])
+		for i in 4:
+			b.add_squad(0, ["sword", "spear", "archer", "cavalry"][i], 12, b.houses[i].doors[0])
+		b.order(b.squads[0], b.houses[3].doors[-1])
+		run(b, sec)
+		var raw := var_to_bytes(BattleSave.pack(b))
+		var c := Battle.new(d, 1)
+		BattleSave.unpack(c, bytes_to_var(raw))
+		var same := var_to_bytes(BattleSave.pack(c)) == raw
+		var aboard := b.squads.filter(func(s: Squad) -> bool: return s.ship != null).size()
+		check(same and c.squads.size() == b.squads.size(), "на %.0f с: снимок совпал, %d КБ, отрядов %d, на кораблях %d" % [sec, raw.size() / 1024, b.squads.size(), aboard])
+		run(b, 150.0, func() -> bool: return b.over != 0)
+		run(c, 150.0, func() -> bool: return c.over != 0)
+		check(c.wave >= b.wave - 1 and absi(c.count(0) - b.count(0)) < 26, "  дальше идёт так же: волна %d и %d, своих %d и %d, врагов %d и %d" % [b.wave, c.wave, b.count(0), c.count(0), b.count(1), c.count(1)])

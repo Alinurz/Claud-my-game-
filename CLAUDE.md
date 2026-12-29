@@ -18,7 +18,7 @@
 ```
 godot --headless --path . --import                              # после клонирования и правки ассетов
 godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова, поход
-godot --headless --path . --script tests/battle_tests.gd         # бой; march_test.gd -- 1 28: марши (100 и дальше: острова, созданные игрой); campaign_sim.gd -- ЗЕРНО [СЛОЖНОСТЬ 0-2] [ПОСЕЛЕНИЕ 0-3]: бот проходит поход; invasion_sim.gd -- ПРОКАЧКА: последний бой
+godot --headless --path . --script tests/battle_tests.gd         # бой; march_test.gd -- 1 28: марши (100 и дальше: острова, созданные игрой); tiers_test.gd: наверх только по подъёмам; stand_test.gd -- ОСТРОВА: никто не в стене; idle_test.gd -- ЗЕРНО ОСТРОВА: топчутся ли враги; campaign_sim.gd -- ЗЕРНО [СЛОЖНОСТЬ 0-2] [ПОСЕЛЕНИЕ 0-3]: бот проходит поход; invasion_sim.gd -- ПРОКАЧКА: последний бой
 xvfb-run -a godot --path . --resolution 1560x720 -- flow        # сквозная проверка касаниями
 xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village fight war orders map camp melee prep night boss settle isle_07 new_5 ...)
 cd tools/art && python props.py [имя ...] ; python island_01.py ; python islandgen.py build 28 --jobs 4    # пересборка моделей (Python 3.13 + bpy)
@@ -35,4 +35,4 @@ TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/t
 - После правки картинки обязательно посмотри снимки, после правки карты запусти тесты.
 
 ## Документы
-GAME_DESIGN, ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/RESEARCH, docs/ENVIRONMENT.
+GAME_DESIGN, ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/PLAN (все принятые идеи по версиям 0.5-1.1), docs/RESEARCH, docs/ENVIRONMENT.

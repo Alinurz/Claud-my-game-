@@ -152,7 +152,9 @@ def quiver(m, r, y=0.):
 def soldier(kind):
     r = np.random.default_rng(5); m = Mesh()
     coral, cream, dark = '#cf6f5e', '#f3e6cc', '#a94f45'
-    en, en_d, en_t = '#4f5b72', '#3d4458', '#8fa7b0'
+    en, en_d, en_t = '#66718c', '#565f7a', '#9fb4bd'
+    # у каждого вида врага один яркий цвет и свой силуэт: узнаются с дальней камеры
+    RED, TEAL, LIME, PLUM, AMBER, FIRE = '#d8452f', '#2fb3ae', '#a9cf3e', '#b455d8', '#f0ad25', '#ff7d22'
     if kind == 'sword':
         body(m, r, coral, cream, armor=STEEL); arm(m, 1, coral, 4); h = arm(m, -1, coral, 3); head(m, r, 'cap'); sword(m, h); round_shield(m, arm(Mesh(), 1, coral, 4), .13)
     elif kind == 'spear':
@@ -183,26 +185,28 @@ def soldier(kind):
                 V, F = box(.05, .27, .055, (s * .07, 0, z), .01, .9); m.add(V, F, mix(c, '#5c4a48', .3), P(p))
         V, F = box(.29, .16, .3, (0, .27, -.02), .03); m.add(V, F, cream, P(0))
     elif kind == 'e_grunt':
-        body(m, r, en, en_t, '#4b4650'); arm(m, 1, en, 4); h = arm(m, -1, en, 3); head(m, r, '#5d6780'); horns(m, BONE, .085, .53, .055, .08, .02, .026); axe(m, h); round_shield(m, arm(Mesh(), 1, coral, 4), .11, '#5f7f8a', '#3d4458')
+        body(m, r, en, RED, '#5a5468', cape=RED); arm(m, 1, en, 4); h = arm(m, -1, en, 3); head(m, r, '#8d97ab'); horns(m, BONE, .085, .53, .085, .12, .02, .036); axe(m, h, .3); round_shield(m, arm(Mesh(), 1, coral, 4), .15, RED, '#f0dcc0')
     elif kind == 'e_shield':
-        body(m, r, en_d, en_t, '#4b4650', 1.08, armor='#6d7688'); arm(m, 1, en_d, 4, pad='#6d7688'); h = arm(m, -1, en_d, 3, pad='#6d7688'); head(m, r, 'cap'); crest(m, '#49a0a0', .09); sword(m, h, .22, col='#a9b4c0'); tall_shield(m, arm(Mesh(), 1, coral, 4), '#3f7078', '#5f959a')
+        body(m, r, en_d, TEAL, '#5a5468', 1.12, armor='#8a94a8'); arm(m, 1, en_d, 4, pad=TEAL); h = arm(m, -1, en_d, 3, pad=TEAL); head(m, r, 'cap'); crest(m, TEAL, .15, w=.04); sword(m, h, .22, col='#c3ccd6'); tall_shield(m, arm(Mesh(), 1, coral, 4), TEAL, '#8fe0d8', H=.46, W=.27)
     elif kind == 'e_bow':
-        body(m, r, '#5a6a6a', '#9fb3a8', '#4b4650'); arm(m, 1, '#5a6a6a', 4); arm(m, -1, '#5a6a6a', 3); head(m, r, '#465556'); bow(m, arm(Mesh(), 1, coral, 4), col='#4f423f'); quiver(m, r)
+        body(m, r, '#6b7a78', LIME, '#5a5468', .94, cape=LIME); arm(m, 1, '#6b7a78', 4, b=.94); arm(m, -1, '#6b7a78', 3, b=.94); head(m, r, LIME); V, F = lathe([(.545, .06), (.62, .04), (.74, .004)], 6, pos=(0, 0, -.05)); m.add(V, F, LIME, P(5)); bow(m, arm(Mesh(), 1, coral, 4), R=.25, col='#5c4238'); quiver(m, r)
         V = np.array([(.06, .55, -.04), (.075, .72, -.16), (.10, .70, -.10), (.075, .56, .0)]); m.add(V, [(0, 1, 2), (0, 2, 3), (2, 1, 0), (3, 2, 0)], '#d9e6dc', P(5))
     elif kind == 'e_runner':
-        body(m, r, '#6b5a72', '#a693ab', '#4b4650', .92); arm(m, 1, SKIN, 4, b=.92); h = arm(m, -1, SKIN, 3, b=.92); head(m, r, None, '#3f3a45'); sword(m, h, .17); sword(m, arm(Mesh(), 1, coral, 4), .17, 4)
-        V, F = lathe([(.385, .08), (.45, .092)], 8, pos=(0, 0, .005), cap=False); m.add(V, F, '#a693ab', P(5))
+        body(m, r, '#7a6a86', PLUM, '#5a5468', .88); arm(m, 1, SKIN, 4, b=.92); h = arm(m, -1, SKIN, 3, b=.92); head(m, r, None, '#4a4254'); sword(m, h, .24, col='#dfe6ec'); sword(m, arm(Mesh(), 1, coral, 4), .24, 4, col='#dfe6ec')
+        V, F = lathe([(.375, .1), (.41, .108), (.455, .097)], 8, pos=(0, 0, .005), cap=False); m.add(V, F, PLUM, P(5))
+        for s, l in ((-1, .3), (1, .22)):               # концы шарфа летят за спиной
+            V = np.array([(s * .03, .42, -.09), (s * .09, .40, -.08), (s * .13, .36, -.09 - l), (s * .05, .39, -.1 - l)]); m.add(V, [(0, 1, 2), (0, 2, 3), (2, 1, 0), (3, 2, 0)], PLUM, P(0))
     elif kind == 'e_brute':                          # великан с бычьими рогами и молотом
-        body(m, r, '#46506a', '#b08d6c', '#4b4650', 1.42, armor='#6d5348', cape='#59616f'); arm(m, 1, SKIN, 4, b=1.4, pad='#7a828f'); h = arm(m, -1, SKIN, 3, b=1.4, pad='#7a828f'); iron(m, r, '#6b7382', GOLD, R=.115); horns(m, BONE, .1, .5, .17, .15, .06, .055)
+        body(m, r, '#5e6884', AMBER, '#5a5468', 1.42, armor='#8a6450', cape=AMBER); arm(m, 1, SKIN, 4, b=1.4, pad=AMBER); h = arm(m, -1, SKIN, 3, b=1.4, pad=AMBER); iron(m, r, '#7f889a', AMBER, R=.115); horns(m, BONE, .1, .5, .17, .15, .06, .055)
         d = np.array([0, .72, .69]); b = h + d * .45; V, F = beam(h - d * .08, b, .034); m.add(V, F, WOOD, P(3)); V, F = beam(b - [0, .09, -.09], b + [0, .09, -.09], .13); m.add(V, F, '#767b88', P(3), .04, rng=r)
     elif kind == 'e_jarl':                           # вождь: крылатый золотой шлем, алый плащ, огромная секира
-        red = '#b5473f'; body(m, r, '#39405a', GOLD, '#4b4650', 1.25, armor='#8b95a6', cape=red); arm(m, 1, '#39405a', 4, b=1.2, pad=GOLD, glove=STEEL_D); h = arm(m, -1, '#39405a', 3, b=1.2, pad=GOLD, glove=STEEL_D); iron(m, r, GOLD, red, R=.112, top=.63); crest(m, red, .16)
+        red = '#b5473f'; body(m, r, '#4d5676', GOLD, '#5a5468', 1.25, armor='#8b95a6', cape=red); arm(m, 1, '#39405a', 4, b=1.2, pad=GOLD, glove=STEEL_D); h = arm(m, -1, '#39405a', 3, b=1.2, pad=GOLD, glove=STEEL_D); iron(m, r, GOLD, red, R=.112, top=.63); crest(m, red, .16)
         for s in (-1, 1):
             for i in range(3):
                 V = np.array([(s * .108, .50 + i * .02, .02), (s * .108, .50 + i * .02, -.05), (s * (.21 - i * .02), .60 + i * .055, -.09)]); m.add(V, [(0, 1, 2), (2, 1, 0)], '#f6efdd', P(5))
         V, F = blob(.07, 1, (1.5, .6, 1.2), .05, r, (0, .385, -.05)); m.add(V, F, '#8c7a6a', P(0)); axe(m, h, .46, big=True, col='#c3ccd6')
     elif kind == 'e_hurler':                         # великан-лучник: маска-череп и лук в рост
-        body(m, r, '#4f6260', '#a6b79f', '#4b4650', 1.25, armor='#6b5a4a', cape='#5d6f5f'); arm(m, 1, SKIN, 4, b=1.2, pad='#8c7a6a'); arm(m, -1, SKIN, 3, b=1.2, pad='#8c7a6a'); head(m, r, '#5d6f5f'); bow(m, arm(Mesh(), 1, coral, 4, b=1.2), R=.36, col='#5c4238'); quiver(m, r)
+        body(m, r, '#6b7a78', LIME, '#5a5468', 1.25, armor='#7d6a58', cape=LIME); arm(m, 1, SKIN, 4, b=1.2, pad='#8c7a6a'); arm(m, -1, SKIN, 3, b=1.2, pad='#8c7a6a'); head(m, r, LIME); bow(m, arm(Mesh(), 1, coral, 4, b=1.2), R=.36, col='#5c4238'); quiver(m, r)
         V, F = blob(.1, 1, (1, .95, .75), .02, r, (0, .505, .05)); m.add(V, F, BONE, P(5)); V, F = beam((0, .47, .1), (0, .43, .17), .09, .05); m.add(V, F, BONE, P(5))
         for s in (-1, 1):
             V, F = box(.036, .036, .02, (s * .04, .50, .115)); m.add(V, F, '#3b3a48', P(5))
@@ -216,11 +220,11 @@ def soldier(kind):
         d = np.array([0, .72, .69]); q = h + d * .36; V, F = beam(h - d * .08, q, .034); m.add(V, F, '#8a7a70', P(3)); V, F = blob(.085, 1, (1, 1, 1), .12, r, q); m.add(V, F, w2, P(3), .04, rng=r)
         tall_shield(m, arm(Mesh(), 1, coral, 4, b=1.45), w, ice, H=.48, W=.3)
     elif kind == 'e_leaper':                         # варвар-прыгун: голый торс, рогатый шлем, два больших топора
-        body(m, r, SKIN, '#b5473f', pants='#6b4b43', bulk=1.1, cape='#7a4a3c'); arm(m, 1, SKIN, 4, b=1.1, pad='#7a4a3c'); h = arm(m, -1, SKIN, 3, b=1.1, pad='#7a4a3c'); head(m, r, 'cap'); horns(m, BONE, .09, .53, .09, .12, .03, .036)
+        body(m, r, SKIN, FIRE, pants='#7a5548', bulk=1.1, cape='#8a5644'); arm(m, 1, SKIN, 4, b=1.1, pad='#7a4a3c'); h = arm(m, -1, SKIN, 3, b=1.1, pad='#7a4a3c'); head(m, r, 'cap'); horns(m, BONE, .09, .53, .09, .12, .03, .036); crest(m, FIRE, .24, z1=-.17, w=.045)
         for g, pt in ((h, 3), (arm(Mesh(), 1, SKIN, 4, b=1.1), 4)):
             axe(m, g, .36, pt, col='#c3ccd6')
-        V, F = lathe([(.375, .02), (.41, .06), (.46, .065)], 6, pos=(0, 0, .055)); m.add(V, F, '#b5673f', P(5))
-        V, F = box(.17, .022, .02, (0, .3, .085)); m.add(V, F, '#b5473f', P(0))
+        V, F = lathe([(.375, .02), (.41, .06), (.46, .065)], 6, pos=(0, 0, .055)); m.add(V, F, FIRE, P(5))
+        V, F = box(.17, .03, .02, (0, .3, .085)); m.add(V, F, FIRE, P(0))
     elif kind == 'engineer':
         body(m, r, '#a784b0', cream, armor='#8a6450'); arm(m, 1, '#a784b0', 4, pad='#8a6450'); h = arm(m, -1, '#a784b0', 3); head(m, r, 'hat')
         d = np.array([0, .72, .69]); b = h + d * .24; V, F = beam(h - d * .06, b, .024); m.add(V, F, WOOD, P(3)); V, F = beam(b - [0, .055, -.055], b + [0, .055, -.055], .075); m.add(V, F, STEEL, P(3))

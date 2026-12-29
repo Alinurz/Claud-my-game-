@@ -262,20 +262,21 @@ for (c1, r1), (dc, dr), kind in LINKS:
         except ValueError:                           # угол плато скруглён, с этого бока кромки нет
             pass
     e = a + d * (min(outs) * .75 + float(np.mean(outs)) * .25 + .2)
-    y1 = float(sample(heights, *(e + d * .35), 0)[0]); run = {'ramp': 3.3, 'stairs': 2.5, 'stairs_tall': 2.6}[kind]
+    # высота верха: кромка кривая, поэтому ищем саму площадку, а не низ у её края
+    y1 = max(float(sample(heights, *(e + d * q + sd_ * o), 0)[0]) for q in (.35, .7, 1.05) for o in (-.4, 0, .4)); run = {'ramp': 3.3, 'stairs': 2.5, 'stairs_tall': 2.6}[kind]
     low = e - d * run; y0 = float(sample(heights, *(low - d * .1), 0)[0])
     yaw = math.atan2(-d[0], -d[1])
     links_out.append(dict(kind=kind, top=[*e.tolist(), y1], bottom=[*low.tolist(), y0]))
     if kind == 'ramp':                               # травяной откос с тропой
         m, wn, ln = 7, 9, 8; side = np.array([d[1], -d[0]]); V, C, F = [], [], []
-        for i in range(ln + 1):
-            t = i / ln; ease = t * .75 + .25 * t * t * (3 - 2 * t)
+        for i in range(ln + 3):                      # два последних ряда: ровная площадка до плато
+            u = i / ln; t = min(u, 1.); ease = t * .75 + .25 * t * t * (3 - 2 * t)
             for j in range(wn):
-                s = j / (wn - 1) * 2 - 1; ww = 1.05 + .3 * (1 - t); q = low + d * run * t
+                s = j / (wn - 1) * 2 - 1; ww = 1.05 + .3 * (1 - t); q = low + d * run * u
                 sk = max(0, abs(s) - .62) / .38; o = s * ww * (1 + sk * (.35 + .4 * t)) + (rng.normal(0, .05) if sk else 0)
                 yy = y0 - .04 + (y1 + .015 - y0) * ease; yy = yy - sk ** 1.25 * (yy - y0 + .3)
                 p = q + side * o; V.append((p[0], yy, p[1])); C.append(GRASS[max(1, Lu - 1)] * (1 - t) + GRASS[Lu] * t if sk < .9 else ROCK_T)
-        for i in range(ln):
+        for i in range(ln + 2):
             for j in range(wn - 1):
                 p = i * wn + j; F += [(p, p + wn, p + 1), (p + 1, p + wn, p + wn + 1)]
         V = np.array(V); F = np.array(F); nn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])

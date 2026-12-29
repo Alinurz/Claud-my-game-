@@ -8,7 +8,7 @@ signal tapped(screen_pos: Vector2)
 
 const SIZE_MIN := 9.0
 const SIZE_MAX := 40.0
-const PITCH_MIN := deg_to_rad(26)
+const PITCH_MIN := deg_to_rad(10)
 const PITCH_MAX := deg_to_rad(58)
 const DISTANCE := 70.0
 const TAP_TIME := 0.28
@@ -44,7 +44,7 @@ var _now := 0.0
 func _ready() -> void:
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.near = 5.0
-	cam.far = 150.0
+	cam.far = 400.0
 	add_child(cam)
 	cam.make_current()
 	_apply()
@@ -174,7 +174,7 @@ func view(y: float, p: float, s: float, f := Vector3.ZERO) -> void:
 func ground_point(p: Vector2) -> Vector3:
 	var o := cam.project_ray_origin(p)
 	var d := cam.project_ray_normal(p)
-	return o + d * ((o.y - 1.5) / -d.y)
+	return o + d * ((o.y - 1.5) / -d.y) if d.y < -0.01 else focus
 
 
 func _zoom_at(k: float, p: Vector2) -> void:
@@ -215,8 +215,11 @@ func _process(dt: float) -> void:
 
 func _apply() -> void:
 	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	cam.look_at_from_position(focus + Vector3(0, 2.2, 0) + dir * DISTANCE, focus + Vector3(0, 2.2, 0))
+	# чем ниже камера, тем дальше уходит земля под нижним краем экрана: отодвигаемся, чтобы её не срезало
+	var reach := maxf(45.0, size * 0.5 / sin(pitch) + 20.0)
+	var far := maxf(DISTANCE, reach + 4.0)
+	cam.look_at_from_position(focus + Vector3(0, 2.2, 0) + dir * far, focus + Vector3(0, 2.2, 0))
 	cam.size = size
 	if sun:  # тени считаются только для видимого объёма - так они чётче
-		cam.near = maxf(1.0, DISTANCE - 45.0)
-		sun.directional_shadow_max_distance = DISTANCE + 45.0
+		cam.near = far - reach
+		sun.directional_shadow_max_distance = far + 45.0

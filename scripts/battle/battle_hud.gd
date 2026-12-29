@@ -5,6 +5,7 @@ extends CanvasLayer
 signal squad_pressed(s: Squad)
 signal ability_pressed
 signal pause_pressed
+signal leave_pressed
 signal exit_pressed
 signal form_pressed
 signal heal_pressed
@@ -234,9 +235,10 @@ func toggle_menu() -> void:
 		return
 	var v := Ui.column(12)
 	v.add_child(Ui.label("Покинуть остров?", 26, true))
-	v.add_child(Ui.label("Бой будет проигран, выжившие отряды уйдут.", 19))
-	v.add_child(Ui.button("Остаться", toggle_menu))
-	v.add_child(Ui.button("Отступить", exit_pressed.emit, Ui.CORAL))
+	v.add_child(Ui.button("Остаться", toggle_menu, Ui.TEAL, 380.0))
+	v.add_child(Ui.button("В меню, бой сохранится", leave_pressed.emit, Color("3f6f78"), 380.0))
+	v.add_child(Ui.label("Отступление: бой проигран, выжившие отряды уйдут.", 17, false, Ui.SOFT))
+	v.add_child(Ui.button("Отступить", exit_pressed.emit, Ui.CORAL, 380.0))
 	_menu = Ui.panel(v)
 	_menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER

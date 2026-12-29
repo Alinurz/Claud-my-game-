@@ -75,7 +75,8 @@ static func make(id: String) -> IslandData:
 		assert(m.plan != null, "Не нашёлся план для " + id)
 		m.rng.seed = seed_ + 77
 		var d := m._build(id)
-		if d.landings().size() >= 8:  # кораблям должно быть где причалить
+		d.bake_nav()
+		if d.landings().size() >= 8 and d.unreached().is_empty():  # кораблям есть где причалить, до каждой клетки можно дойти
 			return d
 		from = m.plan.attempt + 1
 	return null
@@ -552,7 +553,12 @@ func _link(l: Dictionary) -> void:
 			sum += t * CELL
 			count += 1
 	var e := a + d * (low_t * 0.75 + sum / maxi(count, 1) * 0.25 + 0.2 if count else 1.0)
-	var y1 := heights[_at(e.x + d.x * 0.35, e.y + d.y * 0.35)]
+	# высота верха: кромка кривая, поэтому ищем саму площадку, а не низ у её края
+	var y1 := -INF
+	for q: float in [0.35, 0.7, 1.05]:
+		for o: float in [-0.4, 0.0, 0.4]:
+			var p := e + d * q + side * o
+			y1 = maxf(y1, heights[_at(p.x, p.y)])
 	var run: float = {"ramp": 3.3, "stairs": 2.5, "stairs_tall": 2.6}[l.kind]
 	var low := e - d * run
 	var y0 := heights[_at(low.x - d.x * 0.1, low.y - d.y * 0.1)]
@@ -577,8 +583,9 @@ func _ramp(low: Vector2, d: Vector2, side: Vector2, run: float, y0: float, y1: f
 	var V := PackedVector3Array()
 	var C := PackedColorArray()
 	var F := PackedInt32Array()
-	for i in 9:
-		var t := i / 8.0
+	for i in 11:  # два последних ряда: ровная площадка до плато
+		var u := i / 8.0
+		var t := minf(u, 1.0)
 		var ease := t * 0.75 + 0.25 * t * t * (3.0 - 2.0 * t)
 		for j in 9:
 			var s := j / 8.0 * 2.0 - 1.0
@@ -586,10 +593,10 @@ func _ramp(low: Vector2, d: Vector2, side: Vector2, run: float, y0: float, y1: f
 			var o := s * (1.05 + 0.3 * (1.0 - t)) * (1.0 + sk * (0.35 + 0.4 * t)) + (rng.randfn(0.0, 0.05) if sk > 0.0 else 0.0)
 			var y := y0 - 0.04 + (y1 + 0.055 - y0) * ease
 			y -= pow(sk, 1.25) * (y - y0 + 0.3)
-			var p := low + d * run * t + side * o
+			var p := low + d * run * u + side * o
 			V.append(Vector3(p.x, y, p.y))
 			C.append(_grass[maxi(1, up - 1)].lerp(_grass[up], t) if sk < 0.9 else _rock[0])
-			if i < 8 and j < 8:
+			if i < 10 and j < 8:
 				var k := i * 9 + j
 				F.append_array([k, k + 9, k + 1, k + 1, k + 9, k + 10])
 	_soft(V, F, C)

@@ -12,6 +12,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 DIRS = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+SWAP = {21: 900}
 NAMES = {
     'meadow': ['Зелёный мыс', 'Овечий луг', 'Долгая коса', 'Старый брод', 'Белая отмель', 'Медовый холм', 'Чаячий берег'],
     'autumn': ['Рыжий утёс', 'Листопад', 'Кленовая бухта', 'Янтарный склон', 'Тихий омут', 'Костровая гряда', 'Последняя жатва'],
@@ -312,7 +313,10 @@ if __name__ == '__main__':
             b = list(NAMES)[i % 4]
             while not (p := plan(s, b)):
                 s += 1
-            s += 1; p['id'] = f'isle_{i + 1:02d}'; p['name'] = NAMES[b][i // 4 % 7]; f = f'{out}/{p["id"]}.json'; json.dump(p, open(f, 'w'), ensure_ascii=False); jobs.append((p, f))
+            s += 1; q = SWAP.get(i + 1)
+            while q:                                 # у прежнего плана берег упирался в откос
+                p = plan(q, b); q = 0 if p else q + 1
+            p['id'] = f'isle_{i + 1:02d}'; p['name'] = NAMES[b][i // 4 % 7]; f = f'{out}/{p["id"]}.json'; json.dump(p, open(f, 'w'), ensure_ascii=False); jobs.append((p, f))
 
         def go(j):
             q = subprocess.run([sys.executable, f'{here}/island.py', j[1]], capture_output=True, text=True, cwd=here)

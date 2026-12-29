@@ -5,6 +5,7 @@ extends Node
 const VIEWS := {
 	"home": ["island_01", "clear", 0.62, 37.0, 33.0, Vector3.ZERO], "back": ["island_01", "clear", 3.6, 37.0, 33.0, Vector3.ZERO],
 	"village": ["island_01", "clear", 0.5, 33.0, 13.0, Vector3(-4, 0, 5)], "bridge": ["island_01", "clear", 0.35, 32.0, 13.0, Vector3(3, 0, -6)],
+	"low": ["island_01", "clear", 0.62, 10.0, 30.0, Vector3.ZERO], "low2": ["isle_07", "sunset", 0.9, 14.0, 15.0, Vector3(0, 0, 3)], "low3": ["isle_18", "clear", 2.2, 10.0, 12.0, Vector3(0, 0, 3)],
 	"sunset": ["island_01", "sunset", 0.62, 35.0, 30.0, Vector3.ZERO], "fog": ["island_01", "fog", 0.62, 37.0, 30.0, Vector3.ZERO], "rain": ["island_01", "rain", 0.62, 35.0, 22.0, Vector3(0, 0, 3)],
 }
 var main: Node
@@ -352,6 +353,23 @@ func _flow() -> void:
 	print("ok куплено кнопкой" if main.camp.coins == 22 and hero.level == 1 else "FAIL покупка")
 	await _press("Отряды")
 	await _frames(3)
+	var side: CampaignScreen = main.screen
+	await _press("Отряды")
+	await _frames(3)
+	side._panel.get_child(1).pressed.emit()
+	await _frames(3)
+	print("ok крестик закрыл отряды" if not side._camp_mode and side._panel.visible else "FAIL крестик отрядов")
+	await _press("Отряды")
+	await _frames(3)
+	await _tap(side._root.find_children("*", "RoundButton", true, false)[0].get_global_rect().get_center())
+	await _frames(3)
+	print("ok стрелка вернула к островам" if main.screen == side and not side._camp_mode else "FAIL стрелка увела с карты")
+	await _tap(side._panel.get_child(1).get_global_rect().get_center())
+	await _frames(3)
+	print("ok крестик закрыл остров" if not side._panel.visible else "FAIL крестик острова")
+	side.choose(side.camp.open_nodes()[0])
+	await _frames(3)
+	print("ok фон панели на весь рост: %s" % side._panel.size if side._panel.visible and side._panel.size.y > side._root.size.y - 80 else "FAIL фон панели %s" % side._panel.size)
 	await _press("Поселение")
 	await _until(func() -> bool: return main.screen is SettlementScreen and main.fade.color.a < 0.05, "поселение")
 	var tiles: Array = main.screen.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c is SettlementScreen.BuildTile)
@@ -378,6 +396,13 @@ func _flow() -> void:
 	b._on_fort("spikes")
 	await _frames(5)
 	print("ok до боя время стоит, укрепление поставлено" if b.battle.time == 0.0 and b.battle.barriers.size() == 1 and b.battle.supplies == 2 else "FAIL расстановка")
+	b._on_fort("barricade")
+	var first := b.battle.player_squads()[0]
+	await _tap(b.camera.cam.unproject_position(Vector3(first.men[0].pos.x, first.men[0].y + 0.3, first.men[0].pos.y)))
+	print("ok отряд важнее рогатки" if b.selected == first and b.fort == "" else "FAIL рогатка не отпускает выбор")
+	b._on_fort("barricade")
+	print("ok рогатка важнее отряда" if b.selected == null and b.fort == "barricade" else "FAIL выбор рогатки")
+	b._on_fort("barricade")
 	await _press("К бою")
 	await _frames(5)
 	print("ok бой пошёл" if b.battle.time > 0.0 else "FAIL бой стоит")
@@ -398,6 +423,23 @@ func _flow() -> void:
 			break
 	await _tap(b.hud._cards.get_child(1).get_global_rect().get_center())
 	print("ok карточка выбирает отряд" if b.selected == b.battle.player_squads()[1] else "FAIL карточка")
+	await _tap(b.hud._cards.get_child(1).get_global_rect().get_center())
+	print("ok вторая плашка сняла выбор" if b.selected == null else "FAIL плашка не снимает выбор")
+	for i in 700:
+		b.battle.tick()
+	var was := [b.battle.wave, b.battle.count(0), b.battle.count(1), snappedf(b.battle.time, 1.0)]
+	b.hud.toggle_menu()
+	await _frames(4)
+	await _press("В меню, бой")
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "вышли из боя в меню")
+	main.camp = Campaign.load_saved()  # как после закрытия игры
+	await _press("Продолжить бой")
+	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "вернулись в бой")
+	b = main.screen
+	var now := [b.battle.wave, b.battle.count(0), b.battle.count(1), snappedf(b.battle.time, 1.0)]
+	print("ok бой с того же места: %s, пауза %s" % [now, b.paused] if now == was and b.paused else "FAIL бой другой: %s и %s" % [was, now])
+	b.toggle_pause()
+	await _frames(4)
 	await _tap(b.hud._pause.get_global_rect().get_center())
 	print("ok пауза" if b.paused else "FAIL пауза")
 	b.toggle_pause()
@@ -447,3 +489,43 @@ func _melee() -> void:
 	var p := (e.center + s.center + brute.center) / 3.0
 	main.world.camera.view(0.4, deg_to_rad(34), 7.5, Vector3(p.x, 0, p.y))
 	await _frames(25)
+
+
+## Смотр: все виды врагов рядом, чтобы сравнить силуэты и цвета. Вторая версия с обычной боевой дальности.
+func _foes() -> void:
+	await _line_up(7.5)
+
+
+func _foes_far() -> void:
+	await _line_up(27.0)
+
+
+func _line_up(size: float) -> void:
+	var b := await _battle_at("island_01", "clear", 1.0, 0, 9.0)
+	for s in b.battle.squads:
+		s.men.clear()
+	b.battle.squads.clear()
+	b.battle.ships.clear()
+	b.battle.over = 1
+	var at := [Vector2(-5.2, 0.6), Vector2(-3.4, 0.6), Vector2(-1.6, 0.6), Vector2(0.2, 0.6), Vector2(2.0, 0.6), Vector2(-5.2, 2.6), Vector2(-3.4, 2.6), Vector2(-1.6, 2.6), Vector2(0.2, 2.6), Vector2(2.0, 2.6)]
+	var kinds := ["e_grunt", "e_shield", "e_bow", "e_runner", "e_leaper", "e_brute", "e_hurler", "e_giant", "e_jarl", "sword"]
+	for i in 10:
+		var s: Squad = b.battle.add_squad(0 if kinds[i] == "sword" else 1, kinds[i], 1 if UnitTypes.T[kinds[i]].size > 1.3 else 6, Vector2i(9, 9))
+		s.anchor = at[i] + Vector2(1.0, 4.4)
+		s.color = Color(BattleScreen.COLORS[0])
+		s.dye = 1 if s.team == 0 else 0
+		s.think = 1e9
+		s.face = 0.5
+		s.near.clear()
+		for m in s.men:
+			m.pos = s.hold_slot(m.slot)
+			m.prev = m.pos
+			m.y = 0.55 if b.battle.data.height_at(m.pos) < 1.0 else 1.72
+			m.prev_y = m.y
+			m.yaw = 0.5
+			m.prev_yaw = 0.5
+	b.set_process(false)
+	b.hud.visible = false
+	b.view.sync(1.0)
+	main.world.camera.view(0.5, deg_to_rad(30), size, Vector3(-0.6, 0, 6))
+	await _frames(20)

@@ -66,9 +66,15 @@ var volley_n := 0
 var heal_t := 0.0
 var goal: House              ## дом, который враг решил сжечь
 var think := 0.0
+var mark := Vector2.ZERO     ## где враг был в последний раз, когда продвигался
+var mark_t := 0.0            ## сколько секунд с тех пор топчется
+var storm := 0.0             ## обхода нет: идёт напролом
+var back_t := 0.0            ## когда стрелки снова могут отступить
 var ship: Ship
 var shelter: House           ## дом, где отряд восстанавливается или куда идёт за этим
 var lost_hits := 0
+var spots: Array[Vector2] = []  ## места в строю с учётом стен и деревьев
+var spots_key: Array = []
 var brace := 1.0             ## запас копейной стены: 1 держит, 0 прорвана
 var broken := false          ## стена прорвана и ещё не собралась
 var held := 0                ## сколько врагов сейчас упёрлось в копья
@@ -160,7 +166,7 @@ func march_point(m: Soldier) -> Vector2:
 	var cols := (3 if mounted else 4) if charge else (2 if mounted else 3)
 	var sp := spacing()
 	var goal := minf(gone - (m.slot / cols) * sp * 1.05, total_len())
-	var side := ((m.slot % cols) - (cols - 1) * 0.5) * sp * (0.9 if m.stuck < 0.6 and m.idle < 0.8 else 0.0)
+	var side := ((m.slot % cols) - (cols - 1) * 0.5) * sp * (0.9 if m.stuck < 0.6 and m.idle < 0.8 and not m.narrow else 0.0)
 	var p := _beside(m.prog, side)
 	for i in 6:
 		if m.prog >= goal or m.pos.distance_squared_to(p) > 0.3:

@@ -8,8 +8,9 @@ const TICK := 0.05
 const PIKE_WEAR := 0.01        ## износ копейной стены от одного упёршегося врага, в секунду
 const CROWD := 80               ## пока врагов на острове больше, новая волна ждёт в море: иначе телефон не успевает
 const G := 9.0
-const AGGRO := 2.1
-const LEASH := 2.7
+const AGGRO := 2.1             ## на каком расстоянии ввязываются стрелки и копейщики
+const SIGHT := 4.0             ## ближники видят врага за две клетки
+const LEASH := 3.5             ## и не уходят дальше этого от своего места
 const RADIUS := 0.15
 
 var data: IslandData
@@ -42,6 +43,7 @@ var _all: Array[Soldier] = []
 
 func _init(d: IslandData, seed_value := 1) -> void:
 	data = d
+	d.bake_nav()
 	rng.seed = seed_value
 	landing_cells = d.landings()
 	brain = EnemyBrain.new(self)
@@ -57,6 +59,15 @@ func _init(d: IslandData, seed_value := 1) -> void:
 			for o: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN, Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
 				if d.is_free(h.cell + o) and d.level(h.cell + o) == d.level(h.cell):
 					h.doors.append(h.cell + o)
+			if h.doors.is_empty():  # дом у самой кромки: подходят с ближних клеток
+				for x in range(-2, 3):
+					for z in range(-2, 3):
+						var k := h.cell + Vector2i(x, z)
+						if d.is_free(k) and d.level(k) == d.level(h.cell):
+							h.doors.append(k)
+			if h.doors.is_empty():
+				i += 1
+				continue
 			houses.append(h)
 			i += 1
 
@@ -92,7 +103,7 @@ func add_squad(team: int, cls: String, count: int, cell: Vector2i, power := 1.0)
 		_add_man(s)
 	s.take_slots()
 	for m in s.men:
-		_place(m, s.hold_slot(m.slot))
+		_place(m, spot(s, m.slot))
 	squads.append(s)
 	_next += 1
 	return s
@@ -112,11 +123,50 @@ func _add_man(s: Squad) -> Soldier:
 
 
 func _place(m: Soldier, p: Vector2) -> void:
-	m.pos = data.push_out(p, RADIUS)
+	var y := data.height_at(m.squad.anchor)
+	m.pos = data.nearest_stand(data.push_out(p, RADIUS), y)
 	m.prev = m.pos
 	m.home = p
-	m.y = data.floor_at(m.pos, data.height_at(m.squad.anchor) + 0.3)
+	m.y = data.floor_at(m.pos, y + 0.3)
 	m.prev_y = m.y
+
+
+## Место бойца в строю. Если там стена, дом или дерево, берётся ближайшее свободное на том же ярусе.
+func spot(s: Squad, i: int) -> Vector2:
+	var key := [s.anchor, snappedf(s.face, 0.01), s.men.size(), s.form, s.wall_t > 0.0]
+	if key != s.spots_key:
+		s.spots_key = key
+		s.spots.clear()
+		var y := data.height_at(s.anchor)
+		var free := data.room(data.cell_at(s.anchor))
+		var late: Array[int] = []
+		for k in s.men.size():
+			var p := s.hold_slot(k)
+			s.spots.append(p)
+			if not data.can_stand(p, y) or not data.clear_line(s.anchor, y, p):
+				late.append(k)
+		for k in late:
+			var want := s.spots[k]
+			var gap := 0.3 if s.spacing() < 0.4 else s.spacing() * 0.95
+			while gap > 0.1:
+				var best := Vector2.INF
+				var low := INF
+				for q in free:
+					var w := q.distance_squared_to(want)
+					if w < low:
+						var ok := true
+						for j in s.men.size():
+							if (not j in late or j < k) and s.spots[j].distance_squared_to(q) < gap * gap:
+								ok = false
+								break
+						if ok:
+							low = w
+							best = q
+				if best != Vector2.INF:
+					s.spots[k] = best
+					break
+				gap -= 0.09
+	return s.spots[i] if i < s.spots.size() else s.anchor
 
 
 func player_squads() -> Array[Squad]:
@@ -196,7 +246,7 @@ func station(s: Squad, cell: Vector2i) -> void:
 		q.lengths = PackedFloat32Array()
 		q.face = atan2(q.anchor.x, q.anchor.y)
 		for m in q.men:
-			_place(m, q.hold_slot(m.slot))
+			_place(m, spot(q, m.slot))
 			m.yaw = q.face
 			m.prev_yaw = q.face
 
@@ -371,6 +421,9 @@ func find_route(s: Squad, cell: Vector2i, extra: Dictionary = {}) -> Array:
 			if s.path_cells[k].x >= 0:
 				starts.append([s.path_cells[k], back])
 				break
+	var on := data.cell_at(s.anchor)
+	if not starts.is_empty() and data.is_free(on) and data.nav(s.anchor) == 1 and data.clear_line(s.anchor, data.height_at(s.anchor), data.cell_center(on)):
+		starts.append([on, []])  # на ровном месте можно свернуть сразу, не доходя до точки пути
 	if starts.is_empty():
 		starts.append([data.cell_at(s.anchor) if data.is_free(data.cell_at(s.anchor)) else s.cell, []])
 	var best: Array = []
@@ -389,7 +442,7 @@ func find_route(s: Squad, cell: Vector2i, extra: Dictionary = {}) -> Array:
 			pts.append([data.cell_center(cells[i]), cells[i]])
 		if pts.size() == 1:
 			pts.append([data.cell_center(cells[0]), cells[0]])
-		pts = _shorten(pts)
+		pts = _shorten(pts, extra)
 		var l := 0.0
 		for i in range(1, pts.size()):
 			l += (pts[i][0] as Vector2).distance_to(pts[i - 1][0])
@@ -415,23 +468,37 @@ func _round(pts: Array) -> Array:
 	return out
 
 
-func _shorten(pts: Array) -> Array:
+## Спрямляет путь по клеткам. Через опасные клетки, которые путь обходил, не срезает.
+func _shorten(pts: Array, extra: Dictionary) -> Array:
 	var out: Array = [pts[0]]
 	var i := 0
 	while i < pts.size() - 1:
-		var j := i + 1
-		var k := mini(i + 7, pts.size() - 1)
-		while k > j:
-			var all_cells := true
-			for q in range(i + 1, k + 1):
-				if pts[q][1].x < 0:
-					all_cells = false
-			if all_cells and data.level(data.cell_at(pts[i][0])) == data.level(pts[k][1]) and data.straight(pts[i][0], pts[k][0]):
+		var last := i + 1
+		while last < pts.size() - 1 and last < i + 16 and pts[last][1].x >= 0 and pts[last + 1][1].x >= 0:
+			last += 1
+		var k := last
+		while k > i + 1:
+			if data.straight(pts[i][0], pts[k][0]) and _safe(pts, i, k, extra):
 				break
 			k -= 1
 		out.append(pts[k])
 		i = k
 	return out
+
+
+func _safe(pts: Array, i: int, k: int, extra: Dictionary) -> bool:
+	if extra.is_empty():
+		return true
+	var worst := 0.6
+	for q in range(i, k + 1):
+		worst = maxf(worst, float(extra.get(pts[q][1], 0.0)))
+	var a: Vector2 = pts[i][0]
+	var b: Vector2 = pts[k][0]
+	var n := ceili(a.distance_to(b))
+	for q in range(1, n):
+		if float(extra.get(data.cell_at(a.lerp(b, float(q) / n)), 0.0)) > worst:
+			return false
+	return true
 
 
 func use_ability(s: Squad, at := Vector2.INF) -> bool:
@@ -465,9 +532,7 @@ func use_ability(s: Squad, at := Vector2.INF) -> bool:
 				for m in s.men:
 					m.cool = rng.randf() * 0.4
 	if ok:
-		s.ability_cd = UnitTypes.T[s.cls].cooldown * s.cool_k * (0.75 if s.hero.get("trait", "") == "fast" else 1.0)
-		if s.relic == "horn":
-			s.ability_cd *= 0.75
+		s.ability_cd = UnitTypes.T[s.cls].cooldown * s.cool_k
 		_say("ability", Vector3(s.center.x, data.height_at(s.center), s.center.y), s)
 	return ok
 
@@ -587,6 +652,9 @@ func tick() -> void:
 		_squad(s)
 	if step_no % 2 == 0:
 		_fill_grid()
+	for s in squads:
+		if s.mode == Squad.Mode.HOLD and not s.men.is_empty():
+			spot(s, 0)  # места в строю пересчитываются раз за шаг, если отряд изменился
 	for m in _all:
 		if m.hp > 0.0:
 			_man(m)
@@ -617,7 +685,7 @@ func _find_near() -> void:
 			if a.team == b.team or a.inside() or b.inside():
 				continue
 			var d := a.center.distance_to(b.center)
-			if d < 5.2:
+			if d < 6.6:
 				a.near.append(b)
 				b.near.append(a)
 			else:
@@ -632,6 +700,8 @@ func _squad(s: Squad) -> void:
 	s.wall_t = maxf(0.0, s.wall_t - TICK)
 	s.rage_t = maxf(0.0, s.rage_t - TICK)
 	_spirit(s)
+	if s.men.is_empty():
+		return
 	if s.cls == "spear":
 		_brace(s)
 	if s.boss != "":
@@ -832,7 +902,7 @@ func _refill(s: Squad) -> void:
 		var m := _add_man(s)
 		m.slot = s.men.size() - 1
 		_place(m, home.pos + (s.anchor - home.pos).normalized() * 0.95)
-		m.home = s.hold_slot(m.slot)
+		m.home = spot(s, m.slot)
 		_say("refill", Vector3(m.pos.x, m.y, m.pos.y), s)
 
 
@@ -882,6 +952,8 @@ func _separation(m: Soldier) -> Vector2:
 	var kx := floori(m.pos.x * 2.0 - 0.5)
 	var kz := floori(m.pos.y * 2.0 - 0.5)
 	var big := 0.32 if m.squad.mounted or m.squad.mass > 5.0 else 0.0
+	if big > 0.0 and data.nav(m.pos) >= 10:
+		big = 0.08  # на лестнице кони идут гуськом и не выталкивают друг друга в стену
 	var need := 0.27 + big
 	for x in range(kx, kx + 2):
 		for z in range(kz, kz + 2):
@@ -932,7 +1004,8 @@ func _man(m: Soldier) -> void:
 	var marching := s.mode == Squad.Mode.MARCH
 	# отставшие догоняют по пути и после того, как отряд уже встал
 	var late := not marching and m.prog < s.total_len() - 0.3 and m.pos.distance_squared_to(s.anchor) > 1.7
-	m.home = s.march_point(m) if marching or late else s.hold_slot(m.slot)
+	m.narrow = (s.mounted or s.mass > 5.0) and (marching or late) and (data.nav(m.pos) >= 10 or data.nav(m.home) >= 10)
+	m.home = s.march_point(m) if marching or late else s.spots[m.slot] if m.slot < s.spots.size() else s.anchor
 	if s.shelter and not marching:
 		m.home = s.shelter.pos
 		m.calm = false
@@ -989,10 +1062,11 @@ func _man(m: Soldier) -> void:
 			m.fired = false
 	elif s.goal and not marching and s.team == 1 and not s.goal.burnt:
 		var d := s.goal.pos - m.pos
-		if d.length() < 3.6:
+		if d.length() < 6.0:  # от угловой двери до дома почти четыре шага
 			look = atan2(d.x, d.y)
 			want = s.goal.pos - d.normalized() * 1.1
-			if d.length() < 1.75:
+			var probe := m.pos + d.normalized() * 0.2
+			if d.length() < 1.75 or d.length() < 3.2 and data.push_out(probe, RADIUS).distance_squared_to(probe) > 0.003:  # упёрся в стену часовни или длинного дома
 				m.torch = true
 				s.goal.heat = 2.0
 				last_action = time
@@ -1050,7 +1124,8 @@ func _man(m: Soldier) -> void:
 		v = step / l * minf(speed, l / TICK * 0.5)
 	if m.swing >= 0.0 and not s.charge:
 		v *= 0.25
-	if step_no % 2 == 0:
+	# стоящий в строю на своём месте соседей не расталкивает: места и так не пересекаются
+	if step_no % 2 == 0 and (marching or late or m.target or l > 0.3):
 		v += _separation(m) * 7.0
 	v += m.push
 	m.push *= 0.78
@@ -1077,7 +1152,7 @@ func _man(m: Soldier) -> void:
 		m.idle = 0.0
 		m.prog = maxf(s.gone - 1.0, 0.0) if marching else 1e6
 		m.best = m.prog
-		_place(m, s.hold_slot(m.slot) if not marching else s.sample(m.prog))
+		_place(m, spot(s, m.slot) if not marching else s.sample(m.prog))
 	m.calm = moved < 0.002 and m.target == null and m.swing < 0.0 and not m.torch and s.goal == null and not late and s.volley == Vector2.INF and m.amp < 0.02
 	m.amp = lerpf(m.amp, clampf(real / 1.2, 0.0, 1.0) if real > 0.18 else 0.0, 0.35)
 	m.walk += moved * (6.5 if s.mounted else 11.0) / UnitTypes.T[s.cls].size
@@ -1121,8 +1196,8 @@ func _tumble(m: Soldier) -> void:
 		_say("sink", Vector3(m.pos.x, 0.05, m.pos.y), m)
 		_hurt(m, 1e5, Vector2.ZERO, null)
 		return
-	m.pos = _clear(m.pos, floor_y)
-	m.y = data.floor_at(m.pos, floor_y)
+	m.pos = data.nearest_stand(_clear(m.pos, floor_y), floor_y)
+	m.y = data.floor_at(m.pos, floor_y + 0.3)
 	m.down = rng.randf_range(0.5, 0.9)
 	if m.hop - m.y > 1.5:
 		_hurt(m, (m.hop - m.y) * 4.0, Vector2.ZERO, null)
@@ -1135,14 +1210,14 @@ func _try_leap(m: Soldier) -> bool:
 	for e in m.squad.near:
 		for o in e.men:
 			var q := o.pos.distance_to(m.pos)
-			if q < d and q > 1.3 and not o.aboard and absf(o.y - m.y) < 2.6:
+			if q < d and q > 1.3 and not o.aboard and o.y - m.y < 0.5 and m.y - o.y < 2.6:  # вниз с уступа можно, вверх через стену нет
 				d = q
 				best = o
 	if best == null:
 		return false
 	var p := best.pos + (m.pos - best.pos).normalized() * 0.3
 	var land := _clear(p, best.y)
-	if not data.is_free(data.cell_at(land)) or absf(data.floor_at(land, best.y) - best.y) > 0.4:
+	if is_nan(data.step(land, best.y)):
 		return false
 	m.leap = 0.0
 	m.leap_from = Vector3(m.pos.x, m.y, m.pos.y)
@@ -1205,16 +1280,19 @@ func _move(m: Soldier, d: Vector2) -> void:
 		m.bypass_t = time + 1.0
 		turn = 1.25 * m.bypass
 		d = d.rotated(turn)
-	for t: Vector2 in [d, Vector2(d.x, 0), Vector2(0, d.y)]:
-		var dist := t.length()
-		if dist < 0.0005:
+	if is_nan(data.step(m.pos, m.y)):
+		# сбили в обрыв или прижали к стене: выбирается на ближайшее ровное место
+		var q := data.nearest_stand(m.pos, m.y)
+		m.pos = m.pos.move_toward(q, 0.14)
+		m.y = move_toward(m.y, data.floor_at(q, m.y + 0.3), 0.25)
+		return
+	var around := 0.8 if m.id % 2 == 0 else -0.8
+	for t: Vector2 in [d, d.rotated(around) * 0.8, d.rotated(-around) * 0.8, Vector2(d.x, 0), Vector2(0, d.y)]:
+		if t.length_squared() < 0.0000003:
 			continue
 		var p := _clear(m.pos + t, m.y)
-		var h := data.floor_at(p, m.y)
-		# заглядываем чуть вперёд, чтобы не сползать с обрыва мелкими шажками
-		var look := data.floor_at(m.pos + t / dist * 0.16, m.y)
-		var limit := 0.27 if m.stuck < 0.6 else 0.6  # застрявший идёт точно по середине прохода
-		if h < 0.0 or absf(look - m.y) > limit or absf(h - m.y) > limit:
+		var h := data.step(p, m.y)
+		if is_nan(h):
 			continue
 		m.pos = p
 		m.y = h
@@ -1227,14 +1305,17 @@ func _pick(m: Soldier, marching: bool) -> Soldier:
 		return null
 	var best: Soldier = null
 	var best_d := INF
-	var melee := AGGRO
+	var melee := AGGRO if s.shot > 0.0 else SIGHT
 	if s.team == 0 and marching:
 		melee = s.reach + 0.2
-	elif s.wall_t > 0.0:
+	elif s.wall_t > 0.0 or s.pikes():  # стена и копья бьют с места, вперёд только по приказу
 		melee = s.reach + 0.25
 	elif s.team == 1:
 		melee = 2.6
+	var wide := (melee + 3.2) * (melee + 3.2)
 	for e in s.near:
+		if m.pos.distance_squared_to(e.center) > wide:
+			continue
 		for o in e.men:
 			if o.hp <= 0.0 or o.hidden:
 				continue
@@ -1247,6 +1328,9 @@ func _pick(m: Soldier, marching: bool) -> Soldier:
 					continue
 				best = o
 				best_d = d
+	if best and best != m.target and best_d > 1.4 and not data.clear_line(m.pos, m.y, best.pos):
+		best = null  # между ними стена или дом: не бьёмся лбом
+		best_d = INF
 	if s.shot > 0.0 and best_d > 0.8 and not marching and s.volley == Vector2.INF:
 		best = null
 		var r2 := INF
@@ -1378,7 +1462,7 @@ func _return(s: Squad, at: Vector2) -> void:
 	var m := _add_man(s)
 	m.slot = s.men.size() - 1
 	_place(m, at + Vector2.from_angle(rng.randf() * TAU) * 0.3)
-	m.home = s.hold_slot(m.slot)
+	m.home = spot(s, m.slot)
 	m.prog = s.gone
 	_say("refill", Vector3(m.pos.x, m.y, m.pos.y), s)
 
@@ -1551,6 +1635,7 @@ func _jump(sh: Ship, m: Soldier) -> void:
 		p -= sh.dir * 0.08
 	m.prog = 1e6
 	m.pos = p - sh.dir * 0.1 + Vector2(sh.dir.y, -sh.dir.x) * rng.randf_range(-0.35, 0.35)
+	m.pos = data.nearest_stand(m.pos, 0.35)
 	m.y = maxf(data.height_at(m.pos), 0.02)
 	m.squad.ship = null
 	m.squad.anchor = data.cell_center(sh.cell)

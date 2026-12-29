@@ -57,7 +57,7 @@ static func stats(h: Dictionary) -> Dictionary:
 	s.setup(h.cls, UnitTypes.LEVEL_POWER[lv])
 	apply(s, h)
 	return {"men": UnitTypes.squad_size(h.cls, lv) + (2 if h.get("trait", "") == "drill" else 0), "hp": s.hp, "dmg": s.dmg, "block": s.block * 100.0, "speed": s.speed,
-		"cooldown": float(UnitTypes.T[h.cls].cooldown) * s.cool_k * (0.75 if h.get("trait", "") == "fast" else 1.0) * (0.75 if s.relic == "horn" else 1.0)}
+		"cooldown": float(UnitTypes.T[h.cls].cooldown) * s.cool_k}
 
 
 ## Переносит особенность, прокачку и артефакт командира на отряд.
@@ -66,7 +66,8 @@ static func apply(s: Squad, h: Dictionary) -> void:
 	s.dmg *= 1.0 + 0.1 * step(h, "weapon")
 	s.hp *= 1.0 + 0.1 * step(h, "armor")
 	s.block = minf(0.8, s.block + 0.04 * step(h, "armor"))
-	s.cool_k = 1.0 - 0.12 * step(h, "skill")
+	# выучка, особенность и рог складываются, но короче 60% способность не перезаряжается
+	s.cool_k = maxf(0.6, (1.0 - 0.12 * step(h, "skill")) * (0.75 if h.get("trait", "") == "fast" else 1.0) * (0.75 if s.relic == "horn" else 1.0))
 	match h.get("trait", ""):
 		"strong": s.dmg *= 1.12
 		"healer": s.regen *= 2.0

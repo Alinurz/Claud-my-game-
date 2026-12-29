@@ -40,6 +40,9 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 		"back":
 			ln.call(Vector2(5, -10), Vector2(-5, 0))
 			ln.call(Vector2(-5, 0), Vector2(5, 10))
+		"close":
+			ln.call(Vector2(-8, -8), Vector2(8, 8), 1.4)
+			ln.call(Vector2(8, -8), Vector2(-8, 8), 1.4)
 		"pause":
 			ln.call(Vector2(-5, -8), Vector2(-5, 8), 1.8)
 			ln.call(Vector2(5, -8), Vector2(5, 8), 1.8)

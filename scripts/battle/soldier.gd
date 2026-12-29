@@ -44,3 +44,4 @@ var down := 0.0              ## лежит после падения
 var hop := 0.0               ## высота, с которой упал
 var chill := 0.0             ## скован холодом
 var torch := false
+var narrow := false          ## идёт по узкому подъёму

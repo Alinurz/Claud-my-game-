@@ -88,7 +88,7 @@ func menu() -> void:
 	world.camera.input_enabled = false
 	var m := MenuScreen.new()
 	_set_screen(m)
-	m.setup(camp != null and camp.finished == 0, int(settings.record))
+	m.setup(camp != null and camp.finished == 0, int(settings.record), BattleSave.load_saved().get("info", {}).get("mode", ""))
 	m.picked.connect(_on_menu)
 	_cover(0.0)
 
@@ -98,11 +98,16 @@ func _on_menu(what: String) -> void:
 		"new0", "new1", "new2":
 			camp = Campaign.start(randi(), int(what.right(1)), Settlement.saved())
 			camp.save()
+			BattleSave.erase()
 			map()
 		"continue":
-			map()
+			var d := BattleSave.load_saved("camp")
+			if d.is_empty() or d.info.node >= camp.nodes.size() or camp.nodes[d.info.node].state != "open":
+				map()
+			else:
+				fight(camp.nodes[d.info.node], d.info.ids, d.state)
 		"endless":
-			endless()
+			endless(BattleSave.load_saved("siege"))
 		"walk":
 			walk()
 
@@ -140,19 +145,23 @@ func settlement(what := "") -> void:
 	_cover(0.0)
 
 
-func fight(node: Dictionary, ids: Array) -> void:
+func fight(node: Dictionary, ids: Array, state := {}) -> void:
 	await open_world(node.island, node.weather)
 	var b := BattleScreen.new()
 	b.tutorial = camp.battles == 0
 	b.supplies = camp.supplies(node)
 	b.lighthouse = camp.level_of("light")
 	b.free_tower = b.lighthouse >= 3
+	b.info = {"mode": "camp", "node": node.id, "ids": ids}
+	b.state = state
+	b.left.connect(menu)
 	_set_screen(b)
 	b.setup(world, camp.team(ids), camp.waves(node), camp.seed_value + node.id)
 	_cover(0.0)
 	var r: Dictionary = await b.finished
 	var got := camp.settle(node, ids, r)
 	camp.save()
+	BattleSave.erase()
 	var lines: Array = [["house", Ui.INK, "Уцелело домов: %d из %d" % [r.houses, r.total]], ["skull", Ui.INK, "Повержено налётчиков: %d" % r.kills]]
 	if got.coins > 0:
 		lines.append(["coin", Color("d8a03c"), "Получено монет: %d" % got.coins])
@@ -187,12 +196,16 @@ func _ending() -> void:
 	menu()
 
 
-func endless() -> void:
-	await open_world("new_%d" % (randi() % 1000000), ["clear", "sunset"].pick_random())  # каждая осада на новом острове
+func endless(saved := {}) -> void:
+	var info: Dictionary = saved.get("info", {"mode": "siege", "island": "new_%d" % (randi() % 1000000), "sky": ["clear", "sunset"].pick_random()})  # каждая осада на новом острове
+	await open_world(info.island, info.sky)
 	var b := BattleScreen.new()
 	b.endless = true
 	b.difficulty = 1.5
 	b.supplies = 6
+	b.info = info
+	b.state = saved.get("state", {})
+	b.left.connect(menu)
 	_set_screen(b)
 	var team: Array = []
 	for cls: String in ["sword", "spear", "archer", "sword", "heavy", "archer"]:
@@ -200,6 +213,7 @@ func endless() -> void:
 	b.setup(world, team, WaveMaker.make(1.5, randi(), 3), randi())
 	_cover(0.0)
 	var r: Dictionary = await b.finished
+	BattleSave.erase()
 	var best: bool = r.wave > int(settings.record)
 	if best:
 		settings.record = r.wave
@@ -250,6 +264,8 @@ func _notification(what: int) -> void:
 		sound.stream_paused = true
 		if screen is BattleScreen and not screen.paused:
 			screen.toggle_pause()  # звонок не должен стоить острова
+		if screen is BattleScreen:
+			screen.save()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		sound.stream_paused = false
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and fade.color.a < 0.05:
@@ -258,6 +274,8 @@ func _notification(what: int) -> void:
 			map()
 		elif screen is BattleScreen:
 			screen.hud.toggle_menu()
+		elif screen is CampaignScreen:
+			screen.go_back()
 		elif screen is MenuScreen:
 			get_tree().quit()
 		else:

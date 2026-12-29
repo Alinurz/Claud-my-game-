@@ -30,6 +30,17 @@ var _hc := 0
 var _hr := 0
 var _hs := 1.0
 
+## Мелкая сетка проходимости: 0 стена или вода, 1 ровная земля, 10+i подъём номер i.
+const NAV := 0.25
+var ramps: Array[Dictionary] = []  ## {low, d, run, y0, y1, half, ease}
+var _nav: PackedByteArray
+var _span: PackedByteArray      ## 1, где над землёй есть мост
+var _nc := 0
+var _nr := 0
+var _flat: Array[float] = [0.0, 0.5, 1.65, 3.45, 5.45]  ## высота ровной земли каждого яруса
+var _rooms: Dictionary = {}
+var _cut: Dictionary = {}  ## соседние клетки, между которыми не протиснуться
+
 const SOLID := {"pine_a": 0.12, "pine_b": 0.12, "pine_c": 0.14, "tree_a": 0.12, "tree_b": 0.12, "tree_gold": 0.12, "tree_pink": 0.12, "birch": 0.1,
 	"pine_snow": 0.12, "tree_bare": 0.1, "tree_red": 0.12, "rock_a": 0.5, "rock_b": 0.28, "rock_c": 0.95, "tower": 1.0, "windmill": 0.95, "well": 0.34, "hay": 0.38, "barrels": 0.36}
 ## Длинные предметы: [радиус, смещения кругов вдоль X...]
@@ -80,6 +91,9 @@ static func from_dict(j: Dictionary) -> IslandData:
 			via = [b.a, b.b]
 		d.links.append({"low": Vector2i(l.low[0], l.low[1]), "high": Vector2i(l.high[0], l.high[1]), "via": via})
 	for l: Dictionary in j.links:
+		var lo2 := _v(l.bottom)
+		var run := lo2.distance_to(_v(l.top))
+		d.ramps.append({"low": lo2, "d": (_v(l.top) - lo2) / run, "run": run, "y0": float(l.bottom[2]), "y1": float(l.top[2]), "ramp": l.kind == "ramp", "half": 0.74 if l.kind == "ramp" else 0.62})
 		if l.kind != "ramp":  # валуны по бокам лестницы
 			var lo := _v(l.bottom)
 			var hi := _v(l.top)
@@ -106,6 +120,271 @@ static func from_dict(j: Dictionary) -> IslandData:
 		if d.cell_center(c).distance_to(Vector2(k.x, k.y)) < k.z + 0.25:
 			d.bulky[c] = true
 	return d
+
+
+## Строит сетку проходимости. Карта высот грубая, обрыв на ней выглядит крутым склоном,
+## поэтому земля считается ровной только около высоты своего яруса, а наверх ведут лишь подъёмы и мосты.
+func bake_nav() -> void:
+	if not _nav.is_empty():
+		return
+	for lv in range(2, 5):
+		var hs: Array[float] = []
+		for r in rows:
+			for c in cols:
+				if level(Vector2i(c, r)) == lv:
+					hs.append(height_at(cell_center(Vector2i(c, r))))
+		if not hs.is_empty():
+			hs.sort()
+			_flat[lv] = hs[hs.size() / 2]
+	_nc = ceili(map_size.x / NAV)
+	_nr = ceili(map_size.y / NAV)
+	var nav := PackedByteArray()
+	nav.resize(_nc * _nr)
+	for y in _nr:
+		for x in _nc:
+			var h := height_at(map_origin + Vector2(x + 0.5, y + 0.5) * NAV)
+			if h > 0.03 and h < 0.8 or absf(h - _flat[2] - 0.05) < 0.22 or absf(h - _flat[3] - 0.05) < 0.22 or absf(h - _flat[4] - 0.05) < 0.22:
+				nav[y * _nc + x] = 1
+	for pass_no in 2:  # сначала насыпи и валуны по бокам становятся стеной, потом открываются сами подъёмы
+		for i in ramps.size():
+			var q: Dictionary = ramps[i]
+			var top: Vector2 = q.low + q.d * q.run
+			var from := _nav_at(Vector2(minf(q.low.x, top.x), minf(q.low.y, top.y)) - Vector2(2.2, 2.2))
+			var to := _nav_at(Vector2(maxf(q.low.x, top.x), maxf(q.low.y, top.y)) + Vector2(2.2, 2.2))
+			for y in range(maxi(from.y, 0), mini(to.y, _nr - 1) + 1):
+				for x in range(maxi(from.x, 0), mini(to.x, _nc - 1) + 1):
+					var rel := map_origin + Vector2(x + 0.5, y + 0.5) * NAV - (q.low as Vector2)
+					var al: float = rel.dot(q.d)
+					var ac: float = absf(rel.cross(q.d))
+					if pass_no == 0:
+						var side := 1.25
+						if q.ramp:  # насыпь у подножия узкая, кверху шире
+							var rise: float = (q.y1 - q.y0) * al / q.run
+							var sk := pow(maxf(rise, 0.0) / (maxf(rise, 0.0) + 0.3), 0.8)
+							side = (0.62 + 0.38 * sk) * (1.35 - 0.3 * al / q.run) * (1.0 + sk * (0.35 + 0.4 * al / q.run))
+						if al > q.run * 0.2 and al < q.run + 0.05 and ac < side:
+							nav[y * _nc + x] = 0
+					elif al > -0.15 and al < q.run + 1.1 and ac < q.half:
+						nav[y * _nc + x] = 10 + i
+	var span := PackedByteArray()
+	span.resize(_nc * _nr)
+	for b: Dictionary in bridges:
+		var lo := _nav_at((b.a as Vector2).min(b.b) - Vector2.ONE)
+		var hi := _nav_at((b.a as Vector2).max(b.b) + Vector2.ONE)
+		for y in range(maxi(lo.y, 0), mini(hi.y, _nr - 1) + 1):
+			for x in range(maxi(lo.x, 0), mini(hi.x, _nc - 1) + 1):
+				span[y * _nc + x] = 1
+	_span = span
+	_nav = nav
+	_trim()
+
+
+## Убирает из игры клетки, где не поместиться или куда не дойти (край обрыва, кромка воды).
+func _trim() -> void:
+	var free: Array[Vector2i] = []
+	for r in rows:
+		for c in cols:
+			var k := Vector2i(c, r)
+			if is_free(k):
+				if room(k).size() < 10 and not links.any(func(l: Dictionary) -> bool: return l.low == k or l.high == k):
+					blocked[k] = "cliff"
+				else:
+					free.append(k)
+	for k in free:
+		for o: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			var n := k + o
+			if is_free(n) and level(n) == level(k) and not _gap(k, n):
+				_cut[[k, n]] = true
+				_cut[[n, k]] = true
+	var left := {}
+	for k in free:
+		left[k] = true
+	var best := {}
+	while not left.is_empty():
+		var part := reachable_from(left.keys()[0])
+		for k: Vector2i in part:
+			left.erase(k)
+		if part.size() > best.size():
+			best = part
+	for k in free:
+		if not best.has(k):
+			blocked[k] = "cliff"
+
+
+## Обход острова мелкими шагами, как идут бойцы. Настил моста записан со сдвигом 1000: под ним другое место.
+func flood(from: Vector2, by_ramps := true) -> Dictionary:
+	var a := _nav_at(from)
+	var seen := {a: height_at(from)}
+	var queue: Array[Vector2i] = [a]
+	var i := 0
+	while i < queue.size():
+		var k := queue[i]
+		i += 1
+		for o: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n := Vector2i(k.x % 1000, k.y) + o
+			if seen.has(n) and seen.has(n + Vector2i(1000, 0)):
+				continue
+			var p := map_origin + (Vector2(n) + Vector2(0.5, 0.5)) * NAV
+			var deck := _deck(p)
+			if not by_ramps and (nav(p) >= 10 or deck < 100.0):
+				continue
+			var h := step(p, seen[k])
+			if is_nan(h):
+				continue
+			if h == deck:
+				n.x += 1000
+			if not seen.has(n):
+				seen[n] = h
+				queue.append(n)
+	return seen
+
+
+## Свободные клетки, до которых по земле, подъёмам и мостам на самом деле не дойти. У годного острова пусто.
+func unreached() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var seen := {}
+	for r in rows:
+		for c in cols:
+			var k := Vector2i(c, r)
+			if is_free(k):
+				var p := room(k)[0]
+				if seen.is_empty():
+					seen = flood(p)
+				elif not seen.has(_nav_at(p)) and not seen.has(_nav_at(p) + Vector2i(1000, 0)):
+					out.append(k)
+	return out
+
+
+## Есть ли между соседними клетками место, чтобы пройти.
+func _gap(a: Vector2i, b: Vector2i) -> bool:
+	var d := cell_center(b) - cell_center(a)
+	var side := Vector2(-d.y, d.x).normalized()
+	for o: float in [0.0, 0.3, -0.3, 0.6, -0.6, 0.85, -0.85]:
+		var ok := true
+		for i in range(1, 9):
+			if nav(cell_center(a) + side * o + d * (0.1 + 0.1 * i)) == 0:
+				ok = false
+				break
+		if ok:
+			return true
+	return false
+
+
+func _nav_at(p: Vector2) -> Vector2i:
+	return Vector2i(((p - map_origin) / NAV).floor())
+
+
+func nav(p: Vector2) -> int:
+	var x := int((p.x - map_origin.x) / NAV)
+	var y := int((p.y - map_origin.y) / NAV)
+	return _nav[y * _nc + x] if x >= 0 and y >= 0 and x < _nc and y < _nr else 0
+
+
+func _ramp_floor(i: int, p: Vector2) -> float:
+	var q: Dictionary = ramps[i]
+	var t := clampf((p - (q.low as Vector2)).dot(q.d) / q.run, 0.0, 1.0)
+	if q.ramp:
+		t = t * 0.75 + 0.25 * t * t * (3.0 - 2.0 * t)
+	return lerpf(q.y0, q.y1, t) + (0.05 if q.ramp else 0.0)
+
+
+## Пол, на который можно ступить с высоты y, или NAN, если там стена, вода или другой ярус.
+func step(p: Vector2, y: float) -> float:
+	var x := int((p.x - map_origin.x) / NAV)
+	var z := int((p.y - map_origin.y) / NAV)
+	if x < 0 or z < 0 or x >= _nc or z >= _nr:
+		return NAN
+	var i := z * _nc + x
+	var h := NAN
+	if _span[i] != 0:
+		var deck := _deck(p)
+		if y > deck - 0.6:
+			return deck if absf(deck - y) < 0.36 else NAN
+	var k := _nav[i]
+	if k == 0:
+		return NAN
+	h = height_at(p) if k == 1 else _ramp_floor(k - 10, p)
+	return h if absf(h - y) < 0.36 else NAN
+
+
+## Высота настила моста в этой точке, INF вне моста.
+func _deck(p: Vector2) -> float:
+	for b: Dictionary in bridges:
+		var ab: Vector2 = b.b - b.a
+		var len := ab.length()
+		var u := ab / len
+		var along: float = (p - (b.a as Vector2)).dot(u)
+		if along < -0.05 or along > len + 0.05 or absf((p - (b.a as Vector2)).cross(u)) > 0.55:
+			continue
+		var t := clampf(along / len, 0.0, 1.0) * 2.0 - 1.0
+		return b.y + 0.34 * (1.0 - t * t)
+	return INF
+
+
+## Можно ли стоять: не стена, не вода, не внутри дома или камня.
+func can_stand(p: Vector2, y: float) -> bool:
+	return not is_nan(step(p, y)) and push_out(p, 0.15).distance_squared_to(p) < 0.0009
+
+
+## Ближайшее место, где можно стоять, по возможности на том же ярусе.
+func nearest_stand(p: Vector2, y: float) -> Vector2:
+	if can_stand(p, y):
+		return p
+	for any: bool in [false, true]:
+		for i in range(1, 13):
+			for k in 16:
+				var q := p + Vector2.from_angle(k * TAU / 16.0 + i * 0.2) * i * 0.22
+				if any and nav(q) == 1 and push_out(q, 0.15).distance_squared_to(q) < 0.0009 or not any and can_stand(q, y):
+					return q
+	return p
+
+
+## Свободные точки вокруг центра клетки, до которых можно дойти, не обходя стену.
+func room(c: Vector2i) -> PackedVector2Array:
+	if _rooms.has(c):
+		return _rooms[c]
+	var out := _room(c, false)
+	if out.size() < 24:  # тесно: можно встать и на край подъёма
+		out = _room(c, true)
+	_rooms[c] = out
+	return out
+
+
+func _room(c: Vector2i, on_ramp: bool) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var mid := cell_center(c)
+	var start := nearest_stand(mid, height_at(mid))
+	var seen := {Vector2i.ZERO: floor_at(start, height_at(start) + 0.3)}
+	var queue: Array[Vector2i] = [Vector2i.ZERO]
+	var i := 0
+	while i < queue.size():
+		var k := queue[i]
+		i += 1
+		out.append(start + Vector2(k) * NAV)
+		for o: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var n := k + o
+			if seen.has(n):
+				continue
+			var p := start + Vector2(n) * NAV
+			if absf(p.x - mid.x) < 1.3 and absf(p.y - mid.y) < 1.3 and (nav(p) == 1 or on_ramp) and can_stand(p, seen[k]):
+				seen[n] = step(p, seen[k])
+				queue.append(n)
+	return out
+
+
+## Видно ли бойцу с земли прямую дорогу до точки: ни стены, ни дома между ними.
+func clear_line(a: Vector2, ya: float, b: Vector2) -> bool:
+	var n := ceili(a.distance_to(b) / 0.24)
+	var y := ya
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		y = step(p, y)
+		if is_nan(y):
+			return false
+		for s: Vector3 in _solid_grid.get(Vector2i(floori(p.x), floori(p.y)), []):
+			if s.z > 0.4 and p.distance_squared_to(Vector2(s.x, s.y)) < s.z * s.z:
+				return false
+	return true
 
 
 static func _v(a: Array) -> Vector2:
@@ -136,14 +415,13 @@ func detour(a: Vector2, b: Vector2) -> Array[Vector2]:
 	var best_max := INF
 	var n := ceili(a.distance_to(b) / 0.25)
 	var side := (b - a).normalized().orthogonal()
-	var lv := level(cell_at(a))
 	for k: float in [1.0, -1.0]:
 		var out: Array[Vector2] = []
 		var far := 0.0
 		for i in range(1, n):
 			var p := a.lerp(b, float(i) / n)
 			var t := 0.0
-			while t < 1.5 and not (_roomy(p + side * k * t) and level(cell_at(p + side * k * t)) == lv):
+			while t < 1.5 and not (_roomy(p + side * k * t) and nav(p + side * k * t) == 1):
 				t += 0.1
 			far = maxf(far, t)
 			if t > 0.0:
@@ -173,19 +451,11 @@ func push_out(p: Vector2, r: float) -> Vector2:
 
 ## Высота пола с учётом моста: боец на настиле не проваливается, под мостом проходит.
 func floor_at(p: Vector2, near_y: float) -> float:
-	var h := height_at(p)
-	for b: Dictionary in bridges:
-		var ab: Vector2 = b.b - b.a
-		var len := ab.length()
-		var u := ab / len
-		var along: float = (p - (b.a as Vector2)).dot(u)
-		if along < -0.7 or along > len + 0.7 or absf((p - (b.a as Vector2)).dot(Vector2(-u.y, u.x))) > 0.62:
-			continue
-		var t := clampf(along / len, 0.0, 1.0) * 2.0 - 1.0
-		var deck: float = b.y + 0.34 * (1.0 - t * t)
-		if near_y > deck - 0.9:
-			return maxf(deck, h)
-	return h
+	var deck := _deck(p)
+	if near_y > deck - 0.9:
+		return deck
+	var k := nav(p) if not _nav.is_empty() else 0
+	return _ramp_floor(k - 10, p) if k >= 10 else height_at(p)
 
 
 ## Клетки, куда может причалить корабль, с направлением в открытое море.
@@ -300,16 +570,13 @@ func _bumps(a: Vector2, b: Vector2) -> bool:
 func straight(a: Vector2, b: Vector2) -> bool:
 	if _bumps(a, b):
 		return false
-	var lv := level(cell_at(a))
 	var d := b - a
-	var n := ceili(d.length() / 0.3)
-	var side := Vector2(-d.y, d.x).normalized() * 0.55
+	var n := ceili(d.length() / 0.24)
+	var side := Vector2(-d.y, d.x).normalized() * 0.42
 	for i in n + 1:
 		var p := a + d * (float(i) / maxi(n, 1))
-		for q: Vector2 in [p, p + side, p - side]:
-			var c := cell_at(q)
-			if level(c) != lv or not is_free(c):
-				return false
+		if nav(p) != 1 or nav(p + side) != 1 or nav(p - side) != 1 or blocked.get(cell_at(p), "") == "forest":
+			return false
 	return true
 
 
@@ -346,12 +613,12 @@ func is_free(c: Vector2i) -> bool:
 func neighbours(c: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		if is_free(c + d) and level(c + d) == level(c):
+		if is_free(c + d) and level(c + d) == level(c) and not _cut.has([c, c + d]):
 			out.append(c + d)
 	for l: Dictionary in links:
-		if l.low == c:
+		if l.low == c and is_free(l.high):
 			out.append(l.high)
-		elif l.high == c:
+		elif l.high == c and is_free(l.low):
 			out.append(l.low)
 	return out
 
