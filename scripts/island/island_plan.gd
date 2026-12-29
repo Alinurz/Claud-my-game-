@@ -10,6 +10,7 @@ const BIOMES := ["meadow", "autumn", "snow", "heath"]
 
 var rng := RandomNumberGenerator.new()
 var attempt := 0                       ## с какой попытки вышел годный план
+var big := false             ## большой остров: событие похода
 var cols := 0
 var rows := 0
 var g: PackedInt32Array                ## ярусы 0..4 по клеткам
@@ -33,6 +34,7 @@ static func find(seed_: int, from := 0) -> IslandPlan:
 		p.rng.seed = seed_ * 1000 + i
 		p.attempt = i
 		p.biome = BIOMES[seed_ % 4]
+		p.big = seed_ >= IslandMaker.BIG
 		if p._plan():
 			return p
 	return null
@@ -198,8 +200,8 @@ func _clean(m: PackedByteArray, size: int) -> PackedByteArray:
 
 
 func _layout() -> bool:
-	cols = rng.randi_range(20, 26)
-	rows = rng.randi_range(17, 20)
+	cols = rng.randi_range(29, 32) if big else rng.randi_range(20, 26)
+	rows = rng.randi_range(22, 24) if big else rng.randi_range(17, 20)
 	var n1 := _noise(2.2)
 	var n2 := _noise(2.4)
 	var bay := rng.randf() < 0.4
@@ -421,8 +423,8 @@ func _plan() -> bool:
 	village = _ranked(plain, func(k: Vector2i) -> float: return Vector2(k).distance_to(mid) + rng.randf() * 4.0)[0]
 	keep[village] = true
 	var homes: Array[Vector2i] = []
-	var want := rng.randi_range(4, 7)
-	var ring := all.filter(func(k: Vector2i) -> bool: return k != village and _far(k, village) <= 4 and lv(k) <= 2 and not coast.has(k))
+	var want := rng.randi_range(8, 10) if big else rng.randi_range(4, 7)
+	var ring := all.filter(func(k: Vector2i) -> bool: return k != village and _far(k, village) <= (6 if big else 4) and lv(k) <= 2 and not coast.has(k))
 	for k in _ranked(ring, func(k: Vector2i) -> float: return Vector2(k).distance_to(village) + rng.randf() * 2.2):
 		if homes.size() >= want:
 			break

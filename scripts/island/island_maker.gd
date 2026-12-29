@@ -62,6 +62,7 @@ var bridges_out: Array[Dictionary] = []
 var _placed: Array[Vector3] = []
 var _grass: Array[Color] = []
 var _rock: Array[Color] = []
+const BIG := 10000000            ## острова с такими номерами больше обычных
 var _v := PackedVector3Array()
 var _n := PackedVector3Array()
 var _c := PackedColorArray()

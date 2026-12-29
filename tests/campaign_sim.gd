@@ -39,13 +39,23 @@ func _initialize() -> void:
 		for q: Dictionary in c.heroes:
 			if q.relic == "" and not c.relics.is_empty():
 				c.give_relic(q, c.relics[0])
-		var ids: Array = c.heroes.map(func(h: Dictionary) -> int: return h.id).slice(-c.limit())
+		var pick := c.heroes.duplicate()  # сильнейшие, но стрелков не больше половины
+		var worth := func(h: Dictionary) -> float: return h.level * 1.3 + h.weapon + h.armor + (0.5 if h.relic != "" else 0.0) + (0.6 if h.cls in ["heavy", "spear", "sword"] else 0.0) - (3.0 if h.cls == "engineer" else 0.0)
+		pick.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return worth.call(x) > worth.call(y))
+		var ids: Array = []
+		var bows := 0
+		for h: Dictionary in pick:
+			var far: bool = h.cls in ["archer", "crossbow"]
+			if ids.size() < c.limit(node) and (not far or bows < c.limit(node) / 2):
+				ids.append(h.id)
+				bows += int(far)
 		var d := IslandData.open(node.island)
 		var b := Battle.new(d, c.seed_value + node.id)
 		b.waves = c.waves(node)
 		b.weather = node.weather
 		b.supplies = c.supplies(node)
 		b.wave_timer = 7.0
+		b.hold = node.get("hold", 0.0)
 		var team := c.team(ids)
 		var cells := b.deploy_cells(team.size())
 		for i in team.size():

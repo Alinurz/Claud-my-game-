@@ -11,19 +11,19 @@ const PRESETS := {
 		range = Vector2(28, 54), mist = 0.12, cloud = 0.15, wind = 0.7, wet = 0.0, glow = 0.9, deep = Color("7a93a8"), shallow = Color("e3bfae"),
 		shade = Color("b3a2c6"), fogbank = 0.45, rain = 0.0},
 	"fog": {title = "Туман", sun = Color(0.95, 0.95, 0.92), energy = 0.42, pitch = -55.0, yaw = -32.0, haze = Color("dde3e2"),
-		range = Vector2(14, 40), mist = 0.62, cloud = 0.0, wind = 0.35, wet = 0.15, glow = 0.7, deep = Color("8fb0b2"), shallow = Color("bcd6cf"),
+		range = Vector2(10, 31), mist = 0.8, cloud = 0.0, wind = 0.35, wet = 0.15, glow = 0.7, deep = Color("8fb0b2"), shallow = Color("bcd6cf"),
 		shade = Color("cdd3dc"), fogbank = 1.0, rain = 0.0},
 	"rain": {title = "Дождь", sun = Color(0.8, 0.87, 0.95), energy = 0.4, pitch = -58.0, yaw = -32.0, haze = Color("b9c6cc"),
 		range = Vector2(22, 48), mist = 0.28, cloud = 0.25, wind = 2.2, wet = 1.0, glow = 0.85, deep = Color("5f8693"), shallow = Color("98bcbd"),
 		shade = Color("b7c0d0"), fogbank = 0.6, rain = 1.0},
 	"night": {title = "Ночь", sun = Color(0.58, 0.7, 1.0), energy = 0.42, pitch = -48.0, yaw = 28.0, haze = Color("3b4a68"),
-		range = Vector2(24, 50), mist = 0.14, cloud = 0.2, wind = 0.6, wet = 0.0, glow = 1.6, deep = Color("2c4562"), shallow = Color("55788c"),
+		range = Vector2(17, 40), mist = 0.2, cloud = 0.2, wind = 0.6, wet = 0.0, glow = 1.6, deep = Color("2c4562"), shallow = Color("55788c"),
 		shade = Color("6d7bab"), fogbank = 0.25, rain = 0.0},
 }
 
 ## Как погода меняет бой, для подсказки.
-const EFFECT := {"fog": "Туман: корабли видно поздно, стрелки бьют ближе", "rain": "Дождь: стрелы летят хуже, дома горят медленнее",
-	"night": "Ночь: корабли не видно, стрелки бьют ближе", "clear": "", "sunset": ""}
+const EFFECT := {"fog": "Туман: корабли видно у самого берега, стрелки бьют ближе", "rain": "Дождь: стрелы летят хуже, дома горят медленнее",
+	"night": "Ночь: корабли видно у самого берега, стрелки бьют ближе", "clear": "", "sunset": ""}
 
 var current := "clear"
 var sun := DirectionalLight3D.new()

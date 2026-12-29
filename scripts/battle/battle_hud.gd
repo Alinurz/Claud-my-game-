@@ -9,6 +9,9 @@ signal leave_pressed
 signal exit_pressed
 signal form_pressed
 signal heal_pressed
+signal cover_pressed
+signal plan_pressed
+signal plan_picked(kind: String)   ## hold, attack или clear
 signal fort_picked(kind: String)
 signal start_pressed
 signal clash_pressed(at: Vector2)
@@ -28,7 +31,8 @@ var _ability := RoundButton.new("wall", 78.0)
 var _ability_name := Ui.outlined("", 18, true)
 var _form := RoundButton.new("form_square", 62.0)
 var _heal := RoundButton.new("house", 62.0)
-var _arrows := ShipMarks.new()
+var voices := Voices.new()
+var _cover := RoundButton.new("wall", 62.0)
 var _clashes := Ui.column(6)
 var _clash_for: Dictionary = {}   ## отряд -> плашка
 var _seen: Dictionary = {}        ## отряд -> плашку уже нажали в этой стычке
@@ -37,11 +41,12 @@ var _start: Button
 var _supply := Ui.outlined("", 22, true)
 var _boss := BossBar.new()
 var fort := ""
-var lighthouse := 0
 var _note_tween: Tween
 var _menu: Control
 var clean := false          ## всё спрятано: видно только остров
 var _eye := RoundButton.new("eye", 52.0)
+var _plan := RoundButton.new("plan", 52.0)
+var _choice: Control        ## что делать в конце нарисованного пути
 var _menu_button := RoundButton.new("menu", 52.0)
 var _hideable: Array[CanvasItem] = []
 
@@ -49,10 +54,10 @@ var _hideable: Array[CanvasItem] = []
 func setup(b: Battle, cam: OrbitCamera) -> void:
 	battle = b
 	camera = cam
-	_arrows.hud = self
-	_arrows.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_arrows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_arrows)
+	voices.hud = self
+	voices.set_anchors_preset(Control.PRESET_FULL_RECT)
+	voices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(voices)
 	_root = Ui.root(self)
 
 	var top := Ui.column(2)
@@ -97,6 +102,10 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	_heal.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_heal.visible = false
 	_heal.pressed.connect(heal_pressed.emit)
+	_cover.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_cover.visible = false
+	_cover.pressed.connect(cover_pressed.emit)
+	right.add_child(_cover)
 	right.add_child(_heal)
 	right.add_child(_form)
 	right.add_child(_ability_name)
@@ -107,12 +116,14 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	corner.size_flags_horizontal = Control.SIZE_SHRINK_END
 	corner.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.add_child(_plan)
 	corner.add_child(_eye)
 	corner.add_child(_menu_button)
 	_root.add_child(corner)
 	_eye.pressed.connect(func() -> void: set_clean(not clean))
 	_menu_button.pressed.connect(toggle_menu)
-	_hideable = [top, mid, _cards, _arrows]
+	_plan.pressed.connect(plan_pressed.emit)
+	_hideable = [top, mid, _cards, voices]
 	_pause.pressed.connect(pause_pressed.emit)
 	_ability.pressed.connect(ability_pressed.emit)
 	_ability.visible = false
@@ -130,6 +141,38 @@ func set_clean(on: bool) -> void:
 			n.visible = not on
 	_eye.icon = "eye_off" if on else "eye"
 	_eye.modulate.a = 0.6 if on else 1.0
+
+
+func set_planning(on: bool) -> void:
+	_plan.active = on
+	_plan.queue_redraw()
+	if on and clean:
+		set_clean(false)
+	if not on:
+		plan_choice(false)
+
+
+## Что делать отряду в конце пути.
+func plan_choice(on: bool) -> void:
+	if _choice:
+		_choice.queue_free()
+		_choice = null
+	if not on:
+		return
+	var box := Ui.column(0)
+	var v := Ui.row(10)
+	v.add_child(Ui.button("Держать", plan_picked.emit.bind("hold"), Ui.TEAL, 170.0))
+	v.add_child(Ui.button("Атаковать", plan_picked.emit.bind("attack"), Ui.CORAL, 180.0))
+	v.add_child(Ui.button("Стереть", plan_picked.emit.bind("clear"), Color("7d8790"), 150.0))
+	var gap := Control.new()  # над карточками отрядов
+	gap.custom_minimum_size = Vector2(0, 112)
+	box.add_child(v)
+	box.add_child(gap)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.size_flags_vertical = Control.SIZE_SHRINK_END
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_choice = box
+	_root.add_child(box)
 
 
 ## Полоса расстановки: укрепления и кнопка начала боя.
@@ -211,8 +254,11 @@ func show_ability(s: Squad, aiming: bool) -> void:
 	_ability.visible = s != null
 	_ability_name.visible = s != null
 	_form.visible = s != null
+	_cover.visible = s != null and s.shot > 0.0 and _pause.visible
 	_heal.visible = s != null and _pause.visible and (s.shelter != null or s.wounded())
 	if s:
+		_cover.active = s.escort_id > 0
+		_cover.queue_redraw()
 		_heal.active = s.shelter != null
 		_heal.queue_redraw()
 		_form.icon = Squad.FORMS[s.form][1]
@@ -231,10 +277,11 @@ func refresh(selected: Squad) -> void:
 		_supply.text = "Запас: %d" % battle.supplies
 		for c in _forts.get_children():
 			c.queue_redraw()
-	elif battle.wave == 0:
-		_wave.text = "Корабли через %d" % ceili(maxf(battle.wave_timer, 0.0))
+	elif battle.hold > 0.0:
+		var left := maxi(0, ceili(battle.hold - battle.time))
+		_wave.text = "До рассвета %d:%02d" % [left / 60, left % 60]
 	else:
-		_wave.text = "Волна %d из %d" % [battle.wave, battle.waves.size()]
+		_wave.text = ""
 	for i in battle.houses.size():
 		var h := battle.houses[i]
 		var ic: Ui.Icon = _houses.get_child(i)
@@ -249,13 +296,12 @@ func refresh(selected: Squad) -> void:
 	for c: SquadCard in _cards.get_children():
 		c.active = c.squad == selected
 		c.queue_redraw()
-	_arrows.queue_redraw()
+	voices.queue_redraw()
 	_show_clashes()
 	_boss.look(battle)
 
 
 func toggle_menu() -> void:
-	set_clean(false)
 	if _menu:
 		_menu.queue_free()
 		_menu = null
@@ -298,6 +344,10 @@ class SquadCard extends Control:
 		if active:
 			sb.set_border_width_all(3)
 			sb.border_color = squad.color
+		if alive and squad.lost_t > 0.0 and fmod(battle.time, 0.6) < 0.35:  # отряд быстро тает
+			sb.bg_color = Color("f08a7a")
+			sb.set_border_width_all(4)
+			sb.border_color = Color("d2261c")
 		draw_style_box(sb, r)
 		draw_style_box(Ui.box(squad.color if alive else Color("9a9da0"), 4, 0), Rect2(10, r.position.y + 7, size.x - 20, 6))
 		var ink := Ui.INK if alive else Color("9a9da0")
@@ -324,31 +374,46 @@ class SquadCard extends Control:
 				Glyph.draw(self, "house", Vector2(size.x - 16, r.position.y + 25), 0.45, Color.WHITE)
 
 
-## Указатели кораблей: у края экрана, если корабль не виден.
-class ShipMarks extends Control:
+## Возгласы над отрядами и полоски отдыха над домами.
+class Voices extends Control:
 	var hud: BattleHud
+	var said: Array = []     ## [отряд, слова, когда]
+
+	func say(s: Squad, text: String) -> void:
+		said = said.filter(func(q: Array) -> bool: return q[0] != s)
+		said.append([s, text, hud.battle.time])
+		if said.size() > 5:
+			said.pop_front()
 
 	func _draw() -> void:
 		var cam := hud.camera.cam
 		if not cam.is_inside_tree():
 			return
-		var area := get_viewport_rect().grow_individual(-58, -58, -108, -110)
-		for sh in hud.battle.ships:
-			if sh.state != Ship.State.SAIL or sh.dist > (15.0 if hud.battle.weather in ["fog", "night"] and hud.lighthouse < 2 else 99.0):
+		var b := hud.battle
+		for h in b.houses:
+			var s := b.guest(h) if not h.burnt else null
+			if s and s.inside():
+				var p := cam.unproject_position(Vector3(h.pos.x, h.y + 2.3, h.pos.y))
+				var part := 0.0
+				for m in s.men:
+					part += m.hp / s.hp / s.full
+				draw_style_box(Ui.box(Color(0.2, 0.23, 0.28, 0.6), 5, 0), Rect2(p - Vector2(36, 5), Vector2(72, 10)))
+				draw_style_box(Ui.box(Color("7fc06c"), 4, 0), Rect2(p - Vector2(34, 3), Vector2(maxf(6.0, 68 * clampf(part, 0.0, 1.0)), 6)))
+		said = said.filter(func(q: Array) -> bool: return b.time - float(q[2]) < 3.0 and (q[0] as Squad).alive())
+		for q: Array in said:
+			var s: Squad = q[0]
+			var age: float = b.time - float(q[2])
+			var at := Vector3(s.center.x, s.men[0].y + 1.25 * float(UnitTypes.T[s.cls].size), s.center.y)
+			if cam.is_position_behind(at):
 				continue
-			var p := sh.bow()
-			var s := cam.unproject_position(Vector3(p.x, 0.8, p.y))
-			var q := s.clamp(area.position, area.end)
-			var off := s.distance_to(q) > 4.0
-			var c := Color("3f5a68")
-			if off:
-				var d := (s - q).normalized()
-				draw_colored_polygon(PackedVector2Array([q + d * 36, q + d.rotated(1.9) * 21, q + d.rotated(-1.9) * 21]), c)
-			else:
-				q.y -= 44
-				draw_colored_polygon(PackedVector2Array([q + Vector2(0, 30), q + Vector2(-9, 16), q + Vector2(9, 16)]), c)
-			draw_circle(q, 21, c, true, -1, true)
-			Glyph.draw(self, "ship", q, 0.85, Color("f6f1e4"))
+			var p := cam.unproject_position(at)
+			var a := minf(1.0, minf(0.3 + age * 8.0, (3.0 - age) * 2.0))
+			var w := Ui.BOLD.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 24.0
+			var r := Rect2(p - Vector2(w / 2, 44), Vector2(w, 32))
+			var c := Color("fff6ea", 0.95 * a) if s.team == 0 else Color("7c2f2a", 0.92 * a)
+			draw_style_box(Ui.box(c, 12, 0), r)
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-7, -13), p + Vector2(7, -13), p + Vector2(0, -3)]), c)
+			draw_string(Ui.BOLD, r.position + Vector2(12, 23), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(Ui.INK if s.team == 0 else Color("fff1e2"), a))
 
 
 ## Плашка стычки: цвет и значок отряда, скрещённые мечи; пульсирует, пока её не нажали.
@@ -423,7 +488,7 @@ class BossBar extends Control:
 	func look(b: Battle) -> void:
 		boss = null
 		for s in b.squads:
-			if s.boss != "" and s.alive():
+			if s.boss != "" and s.alive() and s.ship == null:
 				boss = s.men[0]
 		visible = boss != null
 		if visible:

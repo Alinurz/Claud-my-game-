@@ -159,6 +159,8 @@ def soldier(kind):
         body(m, r, coral, cream, armor=STEEL); arm(m, 1, coral, 4); h = arm(m, -1, coral, 3); head(m, r, 'cap'); sword(m, h); round_shield(m, arm(Mesh(), 1, coral, 4), .13)
     elif kind == 'spear':
         body(m, r, '#e2b45f', cream, armor='#b88a5a'); arm(m, 1, '#e2b45f', 4); h = arm(m, -1, '#e2b45f', 3); head(m, r, 'hat'); spear(m, h, 1.02); round_shield(m, arm(Mesh(), 1, coral, 4), .095, '#e2b45f', '#8a6450')
+    elif kind == 'pike':
+        body(m, r, '#c9824a', cream, armor=STEEL_D, bulk=1.08); arm(m, 1, '#c9824a', 4); h = arm(m, -1, '#c9824a', 3); head(m, r, 'cap', plume='#c9824a'); spear(m, h, 1.62)
     elif kind == 'archer':
         body(m, r, '#7fa06c', cream); arm(m, 1, '#7fa06c', 4); arm(m, -1, '#7fa06c', 3); head(m, r, '#6b8c5e'); bow(m, arm(Mesh(), 1, coral, 4)); quiver(m, r)
     elif kind == 'heavy':
@@ -328,7 +330,7 @@ def boss(kind):
     return m
 
 
-TEAM = {'sword': ['#cf6f5e'], 'spear': ['#e2b45f'], 'archer': ['#7fa06c'], 'heavy': ['#a94f45', '#cf6f5e'], 'crossbow': ['#7e95ad'], 'berserk': ['#8a6a55'], 'cavalry': ['#cf6f5e'], 'engineer': ['#a784b0']}
+TEAM = {'sword': ['#cf6f5e'], 'spear': ['#e2b45f'], 'pike': ['#c9824a'], 'archer': ['#7fa06c'], 'heavy': ['#a94f45', '#cf6f5e'], 'crossbow': ['#7e95ad'], 'berserk': ['#8a6a55'], 'cavalry': ['#cf6f5e'], 'engineer': ['#a784b0']}
 
 
 def cloth(m, kind):
@@ -385,7 +387,7 @@ def torch():
     V, F = lathe([(.27, .03), (.33, .055), (.4, .035), (.48, .002)], 6); m.add(V, F, '#ffb347', glow=True); V, F = lathe([(.29, .02), (.34, .034), (.41, .002)], 5, pos=(0, .0, .025)); m.add(V, F, '#fff0a8', glow=True); return m
 
 
-KINDS = ['sword', 'spear', 'archer', 'heavy', 'crossbow', 'berserk', 'cavalry', 'e_grunt', 'e_shield', 'e_bow', 'e_runner', 'e_brute', 'e_jarl', 'e_hurler', 'e_giant', 'e_leaper', 'engineer']
+KINDS = ['sword', 'spear', 'archer', 'heavy', 'crossbow', 'berserk', 'cavalry', 'e_grunt', 'e_shield', 'e_bow', 'e_runner', 'e_brute', 'e_jarl', 'e_hurler', 'e_giant', 'e_leaper', 'engineer', 'pike']
 ITEMS = {f's_{k}': (lambda k=k: cloth(soldier(k), k)) for k in KINDS} | {f's_{k}': (lambda k=k: boss(k)) for k in ('b_iron', 'b_frost', 'b_sigga')} | {
     'grave': grave, 'fort_tower': fort_tower, 'spikes': spikes, 'torch': torch,
     'ship_s': lambda: longship(1, 3.0, .95, 3), 'ship_m': lambda: longship(2, 4.2, 1.2, 4), 'ship_l': lambda: longship(3, 5.6, 1.5, 6),

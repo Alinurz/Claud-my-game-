@@ -30,6 +30,10 @@ var _torches: MultiMesh
 var _glows: MultiMesh
 var _graves: MultiMesh
 var _tomb: Array = []           ## [место, цвет]
+var lighthouse := 0
+var plans: Dictionary = {}      ## нарисованный план боя, пока его правят
+var _burst := 0                 ## облачков пыли и брызг за этот кадр
+var _blow_mark: Array = []
 var fort := ""                  ## какое укрепление ставит игрок до боя
 var free_place := false         ## расстановка до боя
 var _stains: MultiMesh
@@ -84,7 +88,7 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 		_glows = _marks(0.0, 0.9, 120, 0.3)
 	_stains = _marks(0.0, 0.9, 90, 0.12)
 	_tiles = _marks(1.0, 0.4, 320, 0.45)
-	_dots = _marks(0.0, 0.9, 160, 0.7)
+	_dots = _marks(0.0, 0.9, 400, 0.7)
 	_rings = _marks(1.0, 0.5, 40, 0.35)
 	for i in 26:
 		_puffs.append(_make_puff())
@@ -118,6 +122,11 @@ func _marks(ring: float, radius: float, n: int, bias: float) -> MultiMesh:
 	m.set_shader_parameter("round_", radius)
 	m.set_shader_parameter("bias", bias)
 	return _multi(p, m, n, true, false, false)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(island):  # бой кончился: деревья снова обычные
+		island.thin({})
 
 
 # ---------- кадр ----------
@@ -155,6 +164,7 @@ func fill(alpha: float) -> void:
 
 
 func present(alpha: float) -> void:
+	_burst = 0
 	var cam := get_viewport().get_camera_3d()
 	if cam and not (_wood.is_empty() and _wood_was.is_empty()):  # лес просвечивает там, где бойцы, и на клетку ближе к камере
 		var to := Vector2(cam.global_basis.z.x, cam.global_basis.z.z).normalized()
@@ -207,7 +217,7 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	pack.n = i + 1
 	var o := i * 20
 	var a := lerp_angle(m.prev_yaw, m.yaw, alpha)
-	var k := pack.size
+	var k := pack.size * (1.0 + 0.05 * s.rank)  # бывалые враги чуть рослее
 	var c := cos(a) * k
 	var n := sin(a) * k
 	pack.buf[o] = c
@@ -239,7 +249,7 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	var stance := m.target != null or m.torch or m.swing >= 0.0 or s.wall_t > 0.0 or s.charge
 	pack.buf[o + 17] = clampf(m.amp, 0.0, 1.0) + (2.0 if stance else 0.0) + 4.0 * s.dye
 	pack.buf[o + 18] = 0.0 if m.swing < 0.0 else clampf((m.swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 1.0)
-	pack.buf[o + 19] = (0.2 if m.air else minf(0.22, m.down * 0.5)) if m.dead < 0.0 and (m.air or m.down > 0.0) else 0.0 if m.dead < 0.0 else clampf((m.dead + alpha * Battle.TICK) / 2.2, 0.001, 1.0)
+	pack.buf[o + 19] = m.id % 5 + (0.16 if m.air else minf(0.3, m.down * 0.5)) if m.dead < 0.0 and (m.air or m.down > 0.0) else 0.0 if m.dead < 0.0 else m.way + clampf((m.dead + alpha * Battle.TICK) / 2.8, 0.002, 0.995)
 
 
 func _draw_arrows(alpha: float) -> void:
@@ -278,7 +288,13 @@ func _ship_xf(sh: Ship, alpha: float) -> Transform3D:
 	return Transform3D(b, Vector3(p.x, 0.02 + sin(t * 1.1) * 0.05 * swim, p.y))
 
 
+## С какого расстояния видно корабль. Маяк помогает в туман и ночью.
+func ship_sight() -> float:
+	return {"fog": 9.0, "night": 11.0, "rain": 24.0}.get(battle.weather, 99.0) + 6.0 * mini(lighthouse, 2)
+
+
 func _draw_ships(alpha: float) -> void:
+	var far := ship_sight()
 	for sh in battle.ships:
 		if not _ships.has(sh):
 			var mi := MeshInstance3D.new()
@@ -288,6 +304,7 @@ func _draw_ships(alpha: float) -> void:
 			_ships[sh] = mi
 		var node: MeshInstance3D = _ships[sh]
 		node.transform = _ship_xf(sh, alpha)
+		node.visible = sh.state == Ship.State.STAY or lerpf(sh.prev_dist, sh.dist, alpha) < far
 	for sh: Ship in _ships.keys():
 		if sh.state == Ship.State.GONE:
 			_ships[sh].queue_free()
@@ -431,6 +448,11 @@ func _draw_marks() -> void:
 	elif selected:
 		select(null)
 	for s in battle.squads:
+		if s.windup > 0.0 and s.alive() and rings < 40:  # круг растёт до края удара: успей отойти
+			var m := s.men[0]
+			var part := clampf(1.0 - s.windup / (1.4 if s.boss != "sigga" else 0.9), 0.0, 1.0)
+			_mark(_rings, rings, Vector3(m.pos.x, m.y + 0.07, m.pos.y), s.windup_r * 2.0 * lerpf(0.45, 1.0, part), Color(1.0, 0.25, 0.15, 0.6 + 0.4 * part) if s.boss != "frost" else Color(0.5, 0.9, 1.0, 0.6 + 0.4 * part))
+			rings += 1
 		if s.team != 0:
 			continue
 		if s == selected and rings < 40:
@@ -451,6 +473,27 @@ func _draw_marks() -> void:
 				_mark(_dots, dots, Vector3(p.x, y + 0.08, p.y), 0.17, Color(s.color.lightened(0.45), 1.0))
 				dots += 1
 				at += 0.45
+	for s: Squad in plans:
+		var q: Dictionary = plans[s]
+		var col := Color(s.color.lightened(0.25), 1.0)
+		for i in q.way.size():
+			var pts: Array = [d.cell_center(q.way[i])]
+			if i + 1 < q.way.size():
+				var mid: Array = d.link_between(q.way[i], q.way[i + 1])
+				pts.append_array(mid if not mid.is_empty() else [d.cell_center(q.way[i]).lerp(d.cell_center(q.way[i + 1]), 0.5)])
+			for p: Vector2 in pts:
+				if dots < 400:
+					_mark(_dots, dots, Vector3(p.x, d.floor_at(p, 99.0) + 0.12, p.y), 0.5, col)
+					dots += 1
+		for c: Vector2i in q.bad:  # сюда не пройти
+			var p := d.cell_center(c)
+			if dots < 400:
+				_mark(_dots, dots, Vector3(p.x, maxf(d.floor_at(p, 99.0), 0.05) + 0.12, p.y), 0.55, Color(1.0, 0.2, 0.12, 0.95))
+				dots += 1
+		if rings < 40:
+			var p := d.cell_center(q.way[-1])
+			_mark(_rings, rings, Vector3(p.x, d.height_at(p) + 0.1, p.y), 2.0, Color(1.0, 0.3, 0.2, 1.0) if q.attack else col)
+			rings += 1
 	_tiles.visible_instance_count = n
 	_rings.visible_instance_count = rings
 	_dots.visible_instance_count = dots
@@ -490,6 +533,9 @@ func _make_puff() -> CPUParticles3D:
 
 
 func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0) -> void:
+	_burst += 1
+	if _burst > 5 and size < 2.0:  # в большой свалке десятки брызг за кадр дают рывок, а глазу хватает нескольких
+		return
 	var p := _puffs[_puff]
 	_puff = (_puff + 1) % _puffs.size()
 	p.position = at
@@ -591,6 +637,8 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 		"roar":
 			puff(pos + Vector3(0, 0.8, 0), Color("ff8a4a"), 3.0)
 			Sfx.at("boss", pos, -4.0)
+		"windup":
+			Sfx.at("shout", pos, -1.0, 0.3)
 		"broken":
 			puff(pos + Vector3(0, 0.7, 0), Color("ffffff"), 1.8)
 			Sfx.at("shout", pos, -8.0, 0.5)
@@ -611,6 +659,7 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 			Sfx.play("block", -2.0)
 		"landed":
 			Sfx.play("splash", -4.0)
+			Sfx.play("horn", -7.0)
 		"house_lost":
 			var h: House = extra
 			island.burn(h.model, h.index)

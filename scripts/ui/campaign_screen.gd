@@ -71,10 +71,10 @@ func setup(c: Campaign) -> void:
 	cross.pressed.connect(close)
 	_panel.add_child(cross)
 	_root.add_child(_panel)
-	_team = camp.heroes.map(func(h: Dictionary) -> int: return h.id).slice(0, camp.limit())
 	var open := camp.open_nodes()
 	if not open.is_empty():
 		_chosen = open[0]
+	_team = camp.heroes.map(func(h: Dictionary) -> int: return h.id).slice(0, camp.limit(_chosen))
 	_show()
 	await get_tree().process_frame
 	scroll.scroll_horizontal = int(maxf(0.0, (camp.col - 0.3) * STEP))
@@ -83,6 +83,11 @@ func setup(c: Campaign) -> void:
 func choose(n: Dictionary) -> void:
 	_chosen = n
 	_camp_mode = false
+	# на каждый остров свой размер войска: лишних оставляем дома, свободные места занимают следующие
+	_team = _team.slice(0, camp.limit(n))
+	for h: Dictionary in camp.heroes:
+		if _team.size() < camp.limit(n) and not h.id in _team:
+			_team.append(h.id)
 	Sfx.play("tap", -5.0)
 	_show()
 
@@ -148,6 +153,12 @@ func _show_island() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(385, 0)
 		_side.add_child(l)
+	var task := "Продержитесь до рассвета, пока цел хотя бы один дом. Сверх награды 6 монет." if _chosen.has("hold") else "Большой остров: можно взять пять отрядов, берегов больше и добыча богаче." if _chosen.has("big") else ""
+	if task != "":
+		var l := Ui.label(task, 17, true, Color("7a4fa0") if _chosen.has("hold") else Ui.TEAL)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(385, 0)
+		_side.add_child(l)
 	var effect: String = Weather.EFFECT[_chosen.weather]
 	if effect != "":
 		_side.add_child(Ui.label(effect, 16, false, Ui.SOFT))
@@ -164,7 +175,7 @@ func _show_island() -> void:
 		var why: String = {"won": "Остров спасён", "lost": "Остров потерян", "closed": "Воды сомкнулись, пути туда нет", "ahead": "Сюда ещё нужно доплыть"}[_chosen.state]
 		_side.add_child(Ui.label(why, 21, true, Ui.SOFT))
 		return
-	_side.add_child(Ui.label("Идут в бой: %d из %d" % [_team.size(), mini(camp.limit(), camp.heroes.size())], 20, true))
+	_side.add_child(Ui.label("Идут в бой: %d из %d" % [_team.size(), mini(camp.limit(_chosen), camp.heroes.size())], 20, true))
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 8)
@@ -175,7 +186,7 @@ func _show_island() -> void:
 			if h.id in _team:
 				if _team.size() > 1:
 					_team.erase(h.id)
-			elif _team.size() < camp.limit():
+			elif _team.size() < camp.limit(_chosen):
 				_team.append(h.id)
 			_show())
 		grid.add_child(t)

@@ -31,6 +31,7 @@ func run() -> void:
 		var times: Array[float] = []
 		var gpu := 0.0
 		var sim := 0.0
+		var peak := 0.0
 		var t0 := Time.get_ticks_usec()
 		var last := t0
 		while Time.get_ticks_usec() - t0 < stage_time * 1e6:
@@ -42,11 +43,13 @@ func run() -> void:
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 			if battle:
 				clock.frame(minf(dt, 0.1))
-				sim += (Time.get_ticks_usec() - now) / 1000.0
+				var took := (Time.get_ticks_usec() - now) / 1000.0
+				sim += took
+				peak = maxf(peak, took)
 			world.camera.view(world.camera.yaw + dt * 0.4, world.camera.pitch, 24.0)
 		var k := times.size()
 		times.sort()
-		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f мс, бой %.1f мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, sim / k])
+		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f мс, бой %.1f (пик %.0f) мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, sim / k, peak])
 		if view:
 			view.queue_free()
 	lines.append("%s, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name()])

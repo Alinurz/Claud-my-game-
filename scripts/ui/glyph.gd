@@ -58,6 +58,10 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 			ln.call(Vector2(-3, 3), Vector2(10, -10), 1.3)
 			ln.call(Vector2(-8, 0), Vector2(0, 8))
 			ln.call(Vector2(-5, 5), Vector2(-10, 10))
+		"pike":
+			ln.call(Vector2(-13, 13), Vector2(8, -8))
+			pl.call([Vector2(14, -14), Vector2(10, -4), Vector2(4, -10)])
+			ln.call(Vector2(-3, 13), Vector2(13, -3), 0.5)
 		"spear":
 			ln.call(Vector2(-10, 10), Vector2(5, -5))
 			pl.call([Vector2(12, -12), Vector2(8, -1), Vector2(1, -8)])
@@ -152,6 +156,14 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 			for x in g[0]:
 				for y in g[1]:
 					ci.draw_circle(c + Vector2((x - (g[0] - 1) * 0.5) * g[2], (y - (g[1] - 1) * 0.5) * g[3]) * u, (2.9 if kind == "form_wall" else 2.4) * u, k, true, -1, true)
+		"plan":
+			ln.call(Vector2(-11, 10), Vector2(-4, 1))
+			ln.call(Vector2(-4, 1), Vector2(4, 4))
+			ln.call(Vector2(4, 4), Vector2(9, -5))
+			ln.call(Vector2(4, -11), Vector2(13, -8))
+			ln.call(Vector2(13, -8), Vector2(10, -1))
+			ln.call(Vector2(9, -5), Vector2(12, -9))
+			ci.draw_circle(c + Vector2(-11, 10) * u, 3.4 * u, k, true, -1, true)
 		"check":
 			ln.call(Vector2(-10, 1), Vector2(-3, 8), 1.5)
 			ln.call(Vector2(-3, 8), Vector2(11, -8), 1.5)

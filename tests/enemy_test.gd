@@ -1,0 +1,143 @@
+extends SceneTree
+## Умный враг и новые приказы (0.6): паника без вожака, замах, обход копий, охота, рассвет, план боя, прикрытие.
+## godot --headless --path . --script tests/enemy_test.gd
+
+var bad := 0
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok " if ok else "FAIL ", what)
+	bad += int(not ok)
+
+
+func fresh(seed_value := 5) -> Battle:
+	return Battle.new(IslandData.open("island_01"), seed_value)
+
+
+func run(b: Battle, sec: float, until := Callable()) -> void:
+	for i in int(sec / Battle.TICK):
+		b.tick()
+		if until.is_valid() and until.call():
+			return
+
+
+func _initialize() -> void:
+	# вожак погиб
+	var b := fresh()
+	var said: Array = []
+	b.event.connect(func(k: String, _p: Vector3, x: Variant) -> void:
+		if k == "shout":
+			said.append(x[1]))
+	var jarl := b.add_squad(1, "e_jarl", 1, Vector2i(10, 12))
+	var guard := b.add_squad(1, "e_shield", 8, Vector2i(11, 12))
+	guard.guard_id = jarl.id
+	b._hurt(jarl.men[0], 1e5, Vector2.ZERO, null)
+	check(guard.daze > 3.0 and guard.morale < 0.7 and "Вожак убит!" in said, "свита в панике после гибели вожака: %.1f с, дух %.2f" % [guard.daze, guard.morale])
+
+	# замах: пока он идёт, никто не ранен, потом удар
+	b = fresh()
+	var us := b.add_squad(0, "sword", 14, Vector2i(10, 12))
+	var iron := b.add_squad(1, "b_iron", 1, Vector2i(10, 12))
+	iron.boss_cd = 0.0
+	run(b, 6.0, func() -> bool: return iron.windup > 0.0)
+	var t := b.time
+	check(iron.windup > 1.0, "Железный Лоб замахивается заранее")
+	run(b, 3.0, func() -> bool: return iron.windup <= 0.0)
+	var flown := us.men.filter(func(m: Soldier) -> bool: return m.air).size() + 14 - us.men.size()
+	check(b.time - t > 1.2 and flown >= 3, "удар через %.1f с после замаха, сбито %d" % [b.time - t, flown])
+
+	# копья обходят
+	var round_ := 0
+	for n in 6:
+		b = fresh(n)
+		var sp := b.add_squad(0, "spear", 14, Vector2i(10, 12))
+		b.add_squad(1, "e_grunt", 14, Vector2i(12, 12))
+		sp.face = PI / 2
+		var seen := [false]
+		b.event.connect(func(k: String, _p: Vector3, x: Variant) -> void:
+			if k == "shout" and x[1] == "Обходи копья!":
+				seen[0] = true)
+		run(b, 40.0, func() -> bool: return seen[0] or b.count(1) == 0 or b.count(0) == 0)
+		round_ += int(seen[0])
+	check(round_ >= 2, "копейщиков обходят в %d боях из 6" % round_)
+
+	# охота на стрелков без прикрытия
+	b = fresh()
+	b.add_squad(0, "heavy", 14, Vector2i(9, 11))
+	var bows := b.add_squad(0, "archer", 12, Vector2i(12, 12))
+	var wolves := b.add_squad(1, "e_runner", 10, Vector2i(10, 14))
+	wolves.plan = "hunt"
+	check(b.brain.prey(wolves) == bows, "охотники выбирают лучников")
+
+	# ослабевшего бьют с двух сторон
+	b = fresh()
+	b.add_squad(0, "sword", 5, Vector2i(10, 12))
+	b.army = 40
+	b.wave = 2
+	var parts := b._arrange({"plan": "front", "ships": [{"model": "ship_s", "squads": [["e_grunt", 8]], "side": 1}, {"model": "ship_s", "squads": [["e_grunt", 8]], "side": 1}]})
+	check(parts[1].side == 5 and parts[1].plan == "flank", "слабого бьют с двух сторон")
+
+	# паузы между волнами
+	b = fresh()
+	b.add_squad(0, "sword", 14, Vector2i(10, 12))
+	b.waves = WaveMaker.make(3.0, 4)
+	var at: Array = []
+	b.event.connect(func(k: String, _p: Vector3, _x: Variant) -> void:
+		if k == "wave":
+			at.append(b.time))
+	for i in 12000:
+		b.tick()
+		for s in b.squads:
+			if s.team == 1 and s.ship == null:
+				for m: Soldier in s.men.duplicate():
+					b._hurt(m, 1e5, Vector2.ZERO, null)
+		if b.over != 0:
+			break
+	var gaps: Array = []
+	for i in range(1, at.size()):
+		gaps.append(snappedf(at[i] - at[i - 1], 0.1))
+	check(at.size() >= 4 and at.size() <= 6 and gaps.min() >= 29.9 and gaps.max() <= 60.1, "волн %d, паузы %s" % [at.size(), gaps])
+	check(b.over == 1 and b.ships.size() > 0 and b.ships.all(func(s: Ship) -> bool: return s.state != Ship.State.SAIL), "победа, корабли стоят у берега: %d" % b.ships.size())
+
+	# до рассвета
+	b = fresh()
+	b.add_squad(0, "sword", 14, Vector2i(10, 12))
+	b.waves = WaveMaker.make(2.0, 4, 9)
+	b.hold = 20.0
+	run(b, 25.0, func() -> bool: return b.over != 0)
+	check(b.over == 1 and absf(b.time - 20.0) < 0.2, "рассвет заканчивает бой победой")
+
+	# план: через точки, потом атака
+	b = fresh()
+	us = b.add_squad(0, "sword", 14, Vector2i(10, 12))
+	var near: Array = b.data.reachable_from(Vector2i(10, 12)).keys()
+	near.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return Vector2(p - Vector2i(10, 12)).length() < Vector2(q - Vector2i(10, 12)).length())
+	var mid: Vector2i = near[10]
+	var end: Vector2i = near[30]
+	b.set_plan(us, [mid, end] as Array[Vector2i], false)
+	var passed := [false]
+	run(b, 40.0, func() -> bool:
+		passed[0] = passed[0] or us.cell == mid and us.mode == Squad.Mode.HOLD
+		return us.cell == end and us.mode == Squad.Mode.HOLD)
+	check(passed[0] and us.cell == end, "план выполнен через промежуточную точку")
+
+	# прикрытие
+	b = fresh()
+	us = b.add_squad(0, "sword", 14, near[2])
+	bows = b.add_squad(0, "archer", 12, near[5])
+	bows.escort_id = us.id
+	b.order(us, end)
+	run(b, 30.0)
+	check(b.data.cell_center(bows.cell).distance_to(b.data.cell_center(us.cell)) <= 3.0, "лучники пришли следом за мечниками")
+
+	# длинные копья держат дальше коротких
+	var gap := {}
+	for cls: String in ["spear", "pike"]:
+		b = fresh(3)
+		var sp := b.add_squad(0, cls, 14, Vector2i(10, 12))
+		b.add_squad(1, "e_grunt", 14, Vector2i(12, 12))
+		run(b, 14.0)
+		gap[cls] = [sp.men.size(), b.count(1)]
+	check(gap.pike[0] >= gap.spear[0], "за 14 с (свои, враги): короткие %s, длинные %s" % [gap.spear, gap.pike])
+	print("Провалено: %d" % bad)
+	quit(bad)

@@ -18,12 +18,14 @@ var world: World
 var paused := false
 var selected: Squad
 var aiming := false
+var covering := false        ## стрелкам выбирают, кого прикрывать
 var endless := false
 var tutorial := false
 var difficulty := 1.0
 var prep := true             ## расстановка: время стоит, пока игрок не нажал «К бою»
 var supplies := 3
 var free_tower := false
+var hold := 0.0              ## «Продержаться ночь»: секунд до рассвета
 var info: Dictionary = {}    ## какой это бой: нужно, чтобы вернуться в него после закрытия игры
 var state: Dictionary = {}   ## снимок прерванного боя
 var _saved_at := 0.0
@@ -32,6 +34,12 @@ var fort := ""
 var _speed := 1.0
 var clock := BattleClock.new()
 var _done := false
+var planning := false        ## рисуем план боя: время стоит, вид сверху
+var plans: Dictionary = {}   ## отряд -> {cells: точки пути, attack}
+var _pen: Squad              ## чей путь сейчас рисует палец
+var _last_pen: Squad
+var _line: Array[Vector2i] = []
+var _view_was: Array = []
 var _endless_rng := RandomNumberGenerator.new()
 
 
@@ -42,6 +50,7 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	battle = Battle.new(w.data, seed_value)
 	battle.waves = waves
 	battle.wave_timer = 7.0
+	battle.hold = hold
 	battle.weather = w.weather.current
 	battle.supplies = supplies
 	if not state.is_empty():
@@ -75,7 +84,11 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.fort_picked.connect(_on_fort)
 	hud.start_pressed.connect(start)
 	hud.clash_pressed.connect(func(p: Vector2) -> void: camera.look_to(Vector3(p.x, 0, p.y), 13.0))
-	hud.lighthouse = lighthouse
+	view.lighthouse = lighthouse
+	hud.cover_pressed.connect(_on_cover)
+	hud.plan_pressed.connect(toggle_plan)
+	hud.plan_picked.connect(_on_plan_pick)
+	camera.grab = _draw_plan
 	hud.leave_pressed.connect(func() -> void:
 		save()
 		left.emit())
@@ -126,6 +139,8 @@ func _gift_tower() -> void:
 func start() -> void:
 	if not prep:
 		return
+	if planning:
+		toggle_plan()
 	prep = false
 	fort = ""
 	view.fort = ""
@@ -193,6 +208,7 @@ func _exit_tree() -> void:
 	Sfx.melee(0.0)
 	if camera:
 		camera.instant_taps = false
+		camera.grab = Callable()
 		if camera.tapped.is_connected(_on_tap):
 			camera.tapped.disconnect(_on_tap)
 
@@ -203,7 +219,7 @@ func _process(dt: float) -> void:
 	if selected and not selected.alive():
 		select(null)
 	var want := 0.0 if paused else (SLOW if selected else 1.0)
-	if prep:
+	if prep or planning:
 		want = 0.0
 		_speed = 0.0
 	_speed = lerpf(_speed, want, 1.0 - exp(-dt * 12.0))
@@ -238,6 +254,7 @@ func _endless_more() -> void:
 func select(s: Squad) -> void:
 	selected = s
 	aiming = false
+	covering = false
 	view.select(s)
 	if s:
 		Sfx.play("tap", -4.0)
@@ -251,7 +268,109 @@ func toggle_pause() -> void:
 	hud.note("Пауза. Приказы принимаются" if paused else "", 2.0)
 
 
+## План боя: ведите пальцем от отряда. При выходе из плана отряды начинают его исполнять.
+func toggle_plan() -> void:
+	planning = not planning
+	select(null)
+	_drop_fort()
+	hud.set_planning(planning)
+	if planning:
+		plans.clear()
+		_view_was = [camera.yaw, camera.pitch, camera.size, camera.focus]
+		camera.view(camera.yaw, deg_to_rad(78), 36.0)
+		hud.hint("Проведите пальцем от отряда туда, куда ему идти. Готово: ещё раз кнопка плана")
+	else:
+		camera.view(_view_was[0], _view_was[1], _view_was[2], _view_was[3])
+		hud.hint("")
+		for s: Squad in plans:
+			if s.alive() and s.shaken <= 0.0:
+				battle.set_plan(s, plans[s].cells, plans[s].attack)
+		if prep:
+			_prep_hint()
+		elif not plans.is_empty():
+			Sfx.play("order", -4.0)
+	view.plans = plans if planning else {}
+
+
+## Касания в режиме плана. true - камере это касание не нужно.
+func _draw_plan(e: InputEvent) -> bool:
+	if not planning:
+		return false
+	if e is InputEventScreenTouch and e.pressed and _pen == null:
+		_pen = squad_at(e.position)
+		_line.clear()
+		return _pen != null
+	if _pen == null:
+		return false
+	if e is InputEventScreenDrag:
+		var c := cell_under(e.position)
+		if c.x >= 0 and (_line.is_empty() or _line[-1] != c):
+			_line.append(c)
+			_plot(_pen)
+	elif e is InputEventScreenTouch and not e.pressed:
+		if plans.has(_pen):
+			_last_pen = _pen
+			hud.plan_choice(true)
+		_pen = null
+	return true
+
+
+## Из нарисованной линии берём конец и до двух точек посередине; дорогу между ними находит обычный поиск пути.
+func _plot(s: Squad) -> void:
+	var seen := world.data.reachable_from(s.cell)
+	var good: Array[Vector2i] = []
+	var bad: Array[Vector2i] = []
+	for c in _line:
+		(good if c in seen else bad).append(c)
+	good = good.filter(func(c: Vector2i) -> bool: return c != s.cell)
+	if good.is_empty():
+		return
+	var n := good.size()
+	var pts: Array[Vector2i] = []
+	for k: float in [0.34, 0.67, 1.0] if n > 6 else [0.5, 1.0] if n > 3 else [1.0]:
+		var c := good[mini(n - 1, int(n * k))]
+		if not c in pts:
+			pts.append(c)
+	var way: Array[Vector2i] = [s.cell]
+	for c in pts:
+		way.append_array(world.data.find_path(way[-1], {c: true}).slice(1))
+	plans[s] = {"cells": pts, "attack": false, "way": way, "bad": bad}
+	view.plans = plans
+
+
+func _on_plan_pick(kind: String) -> void:
+	if plans.has(_last_pen):
+		if kind == "clear":
+			plans.erase(_last_pen)
+		else:
+			plans[_last_pen].attack = kind == "attack"
+	hud.plan_choice(false)
+
+
+## Стрелки будут ходить за выбранным отрядом. Повторное нажатие отменяет.
+func _on_cover() -> void:
+	if selected == null:
+		return
+	if selected.escort_id > 0:
+		selected.escort_id = 0
+		hud.note("%s: больше никого не прикрывают" % selected.title, 1.6)
+		return
+	covering = not covering
+	hud.hint("Кого прикрывать? Коснитесь отряда или его карточки" if covering else "")
+
+
+func _cover(s: Squad) -> void:
+	selected.escort_id = s.id
+	hud.hint("")
+	hud.note("%s прикрывают: %s" % [selected.title, s.title], 1.8)
+	Sfx.play("order", -6.0)
+	select(null)
+
+
 func _on_card(s: Squad) -> void:
+	if covering and selected and s != selected:
+		_cover(s)
+		return
 	_drop_fort()  # выбран отряд, а не рогатка
 	select(null if selected == s else s)
 
@@ -299,7 +418,7 @@ func cell_under(p: Vector2) -> Vector2i:
 
 
 func _on_tap(p: Vector2) -> void:
-	if _done:
+	if _done or planning:
 		return
 	var c := cell_under(p)
 	if prep:
@@ -314,6 +433,12 @@ func _on_tap(p: Vector2) -> void:
 			hud.note("Туда по прямой не пробежать" if selected.ability == "charge" else "Слишком далеко", 1.2)
 		return
 	var s := squad_at(p)
+	if covering and selected:
+		if s and s != selected:
+			_cover(s)
+			return
+		covering = false
+		hud.hint("")
 	if s and s != selected:
 		# занятая клетка рядом с выбранным отрядом всё равно означает выбор, а не обмен местами
 		select(s)
@@ -361,12 +486,14 @@ func _on_event(kind: String, _pos: Vector3, extra: Variant) -> void:
 	match kind:
 		"wave":
 			Sfx.play("horn", -3.0)
-			var boss: String = battle.waves[int(extra) - 1].get("boss", "")
-			if boss != "":
-				hud.note("Идёт %s!" % UnitTypes.T[boss].title, 4.0, BAD)
-				Sfx.play("boss", 0.0)
-			else:
-				hud.note("Волна %d" % int(extra))
+			hud.note("Враг идёт!" if battle.weather in ["clear", "sunset"] else "Слышен рог: враг где-то рядом", 2.6)
+		"landed":
+			for s in (extra as Ship).squads:
+				if s.boss != "":
+					hud.note("На берегу %s!" % s.title, 4.0, BAD)
+					Sfx.play("boss", 0.0)
+		"shout":
+			hud.voices.say(extra[0], extra[1])
 		"broken":
 			var b: Squad = extra
 			if b.team == 0:
@@ -398,6 +525,8 @@ func _finish(result: int) -> void:
 	for s in battle.player_squads():
 		out.alive.append(s.hero.get("id", -1))
 	Sfx.play("win" if result > 0 else "lose")
-	hud.note("Остров спасён" if result > 0 else "Остров потерян", 3.0)
+	if result > 0:
+		Sfx.play("horn", -2.0)
+	hud.note(("Рассвет! Враг уходит" if battle.hold > 0.0 else "Море спокойно") if result > 0 else "Остров потерян", 3.0)
 	await get_tree().create_timer(2.6).timeout
 	finished.emit(out)

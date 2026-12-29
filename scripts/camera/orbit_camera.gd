@@ -25,6 +25,8 @@ var sun: DirectionalLight3D
 var input_enabled := true
 var instant_taps := false       ## в бою касание срабатывает сразу, без ожидания двойного
 
+var grab := Callable()          ## кто первым смотрит на касания: рисование плана боя
+
 var _yaw_t := yaw
 var _pitch_t := pitch
 var _size_t := size
@@ -63,7 +65,7 @@ func _is_edge(p: Vector2) -> bool:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not input_enabled:
+	if not input_enabled or grab.is_valid() and grab.call(e):
 		return
 	if e is InputEventScreenTouch:
 		_on_touch(e)

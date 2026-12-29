@@ -73,6 +73,24 @@ var mark_t := 0.0            ## сколько секунд с тех пор т�
 var storm := 0.0             ## обхода нет: идёт напролом
 var back_t := 0.0            ## когда стрелки снова могут отступить
 var ship: Ship
+var plan := "front"          ## замысел врага: front в лоб, flank в обход, burn жечь дома, hunt убить слабый отряд
+var guard_id := 0            ## вожак, которого прикрывает этот отряд
+var prey_id := 0             ## на кого охотится
+var skirt := 0.0             ## обходит копья и в драку не ввязывается
+var skirt_cd := 0.0
+var poke := 0.0              ## сколько секунд упирается в копья
+var daze := 0.0              ## вожак убит: мечутся и кричат
+var rank := 0                ## опыт врага: 0 новички, 1 бывалые, 2 ветераны
+var windup := 0.0            ## вожак замахивается: сколько осталось до удара
+var windup_r := 0.0
+var angry := false           ## вожак на половине здоровья
+var great := false           ## следующий приём - сильный, раз за бой
+var might_t := 0.0           ## латники после удара оземь: сильнее и быстрее
+var escort_id := 0           ## стрелки ходят за этим отрядом
+var todo: Array[Vector2i] = []  ## план боя: оставшиеся точки пути
+var assault := false         ## дойдя до конца плана, сам нападает на ближайшего врага
+var lost_t := 0.0            ## быстро теряет людей: карточка мигает
+var recent := 0.0            ## сколько бойцов потеряно недавно
 var shelter: House           ## дом, где отряд восстанавливается или куда идёт за этим
 var lost_hits := 0
 var spots: Array[Vector2] = []  ## места в строю с учётом стен и деревьев
@@ -107,13 +125,22 @@ func spacing() -> float:
 	return 0.5 if mounted else 0.72 if UnitTypes.T[cls].size > 1.2 else 0.37
 
 
+## На каком расстоянии копья останавливают врага и насколько стойко.
+func hold_reach() -> float:
+	return 1.25 if cls == "pike" else 0.88
+
+
 func alive() -> bool:
 	return not men.is_empty()
 
 
+func spears() -> bool:
+	return cls == "spear" or cls == "pike"
+
+
 ## Копейщики, стоящие на месте, не подпускают врага спереди.
 func pikes() -> bool:
-	return cls == "spear" and mode == Mode.HOLD and shaken <= 0.0 and form != 2 and not broken and shelter == null and ship == null
+	return spears() and mode == Mode.HOLD and shaken <= 0.0 and form != 2 and not broken and shelter == null and ship == null
 
 
 ## Все бойцы уже в доме.

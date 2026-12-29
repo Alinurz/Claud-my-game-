@@ -1,5 +1,6 @@
 // Воины: походка, удар, стойка, падение считаются здесь, процессор передаёт четыре числа на бойца.
 // INSTANCE_CUSTOM: x фаза шага, y размах шага (+2 = боевая стойка, +4 за номер цвета отряда), z удар 0..1, w гибель 0..1.
+// Целая часть w - вид падения (0-4).
 // Цвет экземпляра больше 1 - вспышка от попадания.
 shader_type spatial;
 render_mode specular_disabled, ambient_light_disabled, cull_back;
@@ -22,6 +23,14 @@ void rx(inout vec3 v, inout vec3 n, vec3 p, float a) {
 	n = vec3(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
 }
 
+void rz(inout vec3 v, inout vec3 n, vec3 p, float a) {
+	float c = cos(a);
+	float s = sin(a);
+	v -= p;
+	v = vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z) + p;
+	n = vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
+}
+
 void vertex() {
 	int part = int(UV.y * 8.0 + 0.5);
 	float ph = INSTANCE_CUSTOM.x;
@@ -31,7 +40,8 @@ void vertex() {
 	float st = step(1.5, gait);
 	float amp = gait - 2.0 * st;
 	float at = INSTANCE_CUSTOM.z;
-	float dead = INSTANCE_CUSTOM.w;
+	int way = int(floor(INSTANCE_CUSTOM.w));
+	float dead = INSTANCE_CUSTOM.w - float(way);
 	vec3 v = VERTEX;
 	vec3 n = NORMAL;
 	float sw = sin(ph) * amp;
@@ -81,9 +91,39 @@ void vertex() {
 		rx(v, n, vec3(0.0, 0.17 + lift, 0.0), amp * 0.1 + hit * 0.28 - wind * 0.12);
 	}
 	if (dead > 0.0) {
-		float f = smoothstep(0.0, 0.22, dead);
-		rx(v, n, vec3(0.0, 0.02, 0.0), -1.5 * f * f);
-		v.y += 0.06 * f - smoothstep(0.7, 1.0, dead) * 0.4;
+		// сначала подгибаются колени и обмякают руки, потом тело валится с разгоном и чуть отскакивает
+		float k = smoothstep(0.0, 0.1, dead);
+		float t = clamp((dead - 0.035) / 0.2, 0.0, 1.0);
+		float f = t * t * (1.0 + 0.1 * sin(clamp((dead - 0.235) / 0.06, 0.0, 1.0) * 3.1416) * -1.0);
+		float fore = way == 1 || way == 4 ? 1.0 : way == 0 ? -1.0 : 0.25;
+		vec3 hip = vec3(0.0, 0.17 + lift, 0.0);
+		if (part == 1) {
+			rx(v, n, hip, k * 0.75 - f * 0.45);
+			rz(v, n, hip, -f * 0.28);
+		} else if (part == 2) {
+			rx(v, n, hip, k * 0.35 - f * 0.6);
+			rz(v, n, hip, f * 0.2);
+		} else if (part == 3) {
+			rx(v, n, sh_r, -k * 0.7 - f * 0.5);
+			rz(v, n, sh_r, -f * (way == 2 ? 1.5 : 0.9));
+		} else if (part == 4) {
+			rx(v, n, sh_l, -k * 0.4 - f * 0.9);
+			rz(v, n, sh_l, f * (way == 3 ? 1.5 : 0.7));
+		}
+		if (part != 1 && part != 2 && part != 6 && part != 7) {
+			rx(v, n, hip, fore * (k * (1.0 - f) * 0.75 + f * 0.12));
+			rz(v, n, hip, (way == 2 ? 1.0 : way == 3 ? -1.0 : 0.3) * k * (1.0 - f * 0.6) * 0.35);
+		}
+		v.y -= (way == 4 ? 0.12 : 0.06) * k * (1.0 - f);
+		if (way == 2) {
+			rz(v, n, vec3(0.0, 0.03, 0.0), 1.45 * f);
+		} else if (way == 3) {
+			rz(v, n, vec3(0.0, 0.03, 0.0), -1.45 * f);
+		} else {
+			rx(v, n, vec3(0.0, 0.03, 0.0), (way == 0 ? -1.48 : 1.42) * f);
+		}
+		float gone = smoothstep(0.66, 1.0, dead);
+		v.y = v.y * mix(1.0, 0.25, gone) + 0.07 * f - gone * 0.16;
 	}
 	VERTEX = v;
 	NORMAL = n;

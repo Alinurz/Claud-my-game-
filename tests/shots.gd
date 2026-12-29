@@ -505,6 +505,45 @@ func _flow() -> void:
 	var now := [b.battle.wave, b.battle.count(0), b.battle.count(1), snappedf(b.battle.time, 1.0)]
 	print("ok бой с того же места: %s, пауза %s" % [now, b.paused] if now == was and b.paused else "FAIL бой другой: %s и %s" % [was, now])
 	b.toggle_pause()
+	b.toggle_plan()  # план: ведём пальцем от отряда
+	await _frames(4)
+	var pen := b.battle.player_squads()[0]
+	for q in b.battle.player_squads():
+		if q.mode == Squad.Mode.HOLD and q.shelter == null and q.shaken <= 0.0:
+			pen = q
+	var goal := pen.cell
+	var ink: Array[Vector2] = [b.camera.cam.unproject_position(Vector3(pen.men[0].pos.x, pen.men[0].y + 0.3, pen.men[0].pos.y))]
+	for c: Vector2i in b.battle.data.reachable_from(pen.cell):
+		if Vector2(c - pen.cell).length() > Vector2(goal - pen.cell).length() and Vector2(c - pen.cell).length() < 5.0 and b.battle.occupant(c, 0) == null:
+			goal = c
+	for c in b.battle.data.find_path(pen.cell, {goal: true}):
+		var p := b.battle.data.cell_center(c)
+		ink.append(b.camera.cam.unproject_position(Vector3(p.x, b.battle.data.height_at(p), p.y)))
+	for i in ink.size() + 1:
+		var e: InputEvent
+		if i == 0 or i == ink.size():
+			e = InputEventScreenTouch.new()
+			e.pressed = i == 0
+		else:
+			e = InputEventScreenDrag.new()
+		e.position = get_viewport().get_screen_transform() * ink[mini(i, ink.size() - 1)]
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		await _frames(2)
+	print("ok путь нарисован пальцем" if b.plans.size() == 1 and b.hud._choice != null else "FAIL путь не нарисован: %s" % b.plans.size())
+	var drawn: Squad = b.plans.keys()[0] if not b.plans.is_empty() else pen
+	await _press("Атаковать")
+	await _frames(3)
+	b.toggle_plan()
+	print("ok отряд пошёл по плану" if drawn.mode == Squad.Mode.MARCH and drawn.assault else "FAIL отряд не идёт по плану")
+	for i in 9:  # глаз много раз подряд, меню, выбор отряда: лишнего на экране нет
+		await _tap(b.hud._eye.get_global_rect().get_center())
+	b.hud.toggle_menu()
+	await _frames(2)
+	b.hud.toggle_menu()
+	await _frames(2)
+	print("ok пустой экран держится" if b.hud.clean and b.hud._hideable.all(func(n: Variant) -> bool: return not is_instance_valid(n) or not n.visible) else "FAIL на пустом экране что-то появилось")
+	b.hud.set_clean(false)
 	await _frames(4)
 	await _tap(b.hud._pause.get_global_rect().get_center())
 	print("ok пауза" if b.paused else "FAIL пауза")
@@ -595,3 +634,80 @@ func _line_up(size: float) -> void:
 	b.view.sync(1.0)
 	main.world.camera.view(0.5, deg_to_rad(30), size, Vector3(-0.6, 0, 6))
 	await _frames(20)
+
+
+## Как падают убитые: пять видов падения, ряды от начала к концу.
+func _fall() -> void:
+	await _start_battle("island_01", "clear", 4.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	b.set_process(false)
+	b.clock.battle = null
+	b.battle.squads.clear()
+	var at := b.battle.data.cell_center(Vector2i(10, 12))
+	for r in 5:
+		for w in 5:
+			var s := b.battle.add_squad(w % 2, ["sword", "e_grunt", "spear", "e_shield", "archer"][w], 1, Vector2i(10, 12))
+			var m := s.men[0]
+			s.men.clear()
+			m.way = w
+			m.dead = [0.12, 0.35, 0.5, 0.62, 1.2][r]
+			m.pos = at + Vector2(w - 2, r - 2) * 0.75
+			m.prev = m.pos
+			m.y = b.battle.data.height_at(at)
+			m.prev_y = m.y
+			m.yaw = 0.4
+			m.prev_yaw = 0.4
+			b.battle.corpses.append(m)
+	b.view.sync(0.0)
+	main.world.camera.view(0.0, deg_to_rad(32), 5.0, Vector3(at.x, 0, at.y))
+	await _frames(3)
+	b.view.sync(0.0)
+	b.hud.visible = false
+	await _frames(2)
+
+
+func _plan() -> void:
+	await _start_battle("island_01", "clear", 4.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	b.toggle_plan()
+	await _frames(4)
+	var list := b.battle.player_squads()
+	for k in 2:
+		var s := list[k]
+		var far: Array = b.battle.data.reachable_from(s.cell).keys()
+		far.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return p.x - p.y * (k * 2 - 1) > q.x - q.y * (k * 2 - 1))
+		b._line.assign(b.battle.data.find_path(s.cell, {far[4]: true}))
+		if k == 0:
+			b._line.append(b._line[-1] + Vector2i(1, 0))
+			b._line.append(b._line[-1] + Vector2i(1, 0))
+		b._plot(s)
+		b.plans[s].attack = k == 1
+	b._last_pen = list[1]
+	b.hud.plan_choice(true)
+	await _frames(6)
+
+
+## Замах вожака и возгласы.
+func _blow() -> void:
+	await _start_battle("island_01", "clear", 4.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	var boss := b.battle.add_squad(1, "b_iron", 1, Vector2i(9, 12))
+	b.battle.add_squad(1, "e_shield", 8, Vector2i(9, 11))
+	b.battle.station(b.battle.player_squads()[0], Vector2i(10, 12))
+	var p := b.battle.add_squad(0, "pike", 14, Vector2i(8, 13))
+	p.color = Color(BattleScreen.COLORS[4])
+	p.dye = 5
+	boss.boss_cd = 0.3
+	for i in 120:
+		b.battle.tick()
+		if boss.windup > 0.0 and boss.windup < 0.5:
+			break
+	b.battle._shout_t = 0.0
+	b.battle.shout(boss, "Обходи копья!", true)
+	main.world.camera.view(0.4, deg_to_rad(36), 9.0, Vector3(boss.center.x, 0, boss.center.y))
+	b.battle.squads[0].lost_t = 4.0
+	b.paused = true
+	await _frames(8)

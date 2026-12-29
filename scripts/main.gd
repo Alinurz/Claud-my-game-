@@ -152,6 +152,7 @@ func fight(node: Dictionary, ids: Array, state := {}) -> void:
 	b.supplies = camp.supplies(node)
 	b.lighthouse = camp.level_of("light")
 	b.free_tower = b.lighthouse >= 3
+	b.hold = node.get("hold", 0.0)
 	b.info = {"mode": "camp", "node": node.id, "ids": ids}
 	b.state = state
 	b.left.connect(menu)
@@ -169,6 +170,8 @@ func fight(node: Dictionary, ids: Array, state := {}) -> void:
 		lines.append(["recruit", Color("d8a03c"), "К походу примыкает %s, %s" % [got.recruit.name, String(UnitTypes.T[got.recruit.cls].title).to_lower()]])
 	if got.relic != "":
 		lines.append(["relic", Color("d8a03c"), "%s. %s" % Roster.RELICS[got.relic]])
+	if not got.saved_by.is_empty():
+		lines.append(["recruit", Color("5fae69"), "Пришли добровольцы: %s" % ", ".join(got.saved_by)])
 	if not got.saved.is_empty():
 		lines.append(["house", Color("5fae69"), "Лечебница выходила: %s" % ", ".join(got.saved)])
 	if not got.fallen.is_empty():

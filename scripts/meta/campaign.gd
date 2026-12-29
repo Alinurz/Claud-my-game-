@@ -4,8 +4,9 @@ extends RefCounted
 
 const PATH := "user://campaign.json"
 const COLUMNS := 15
+const FORCE := {3: 0.55, 4: 0.5, 5: 0.58, 8: 1.0}   ## сила волн по числу отрядов
 ## Сложность похода: название, множитель силы волн, пояснение.
-const HARD := [["Спокойный", 0.7, "Можно ошибаться"], ["Обычный", 1.0, "Потери неизбежны"], ["Суровый", 1.3, "Каждый приказ важен"]]
+const HARD := [["Спокойный", 0.6, "Можно ошибаться"], ["Обычный", 1.0, "Потери неизбежны"], ["Суровый", 1.3, "Каждый приказ важен"]]
 const REGION := ["meadow", "meadow", "meadow", "autumn", "autumn", "autumn", "autumn", "heath", "heath", "heath", "snow", "snow", "snow", "snow", "meadow"]
 const WEATHER := {"meadow": ["clear", "clear", "sunset", "rain"], "autumn": ["sunset", "clear", "rain", "night"], "heath": ["fog", "sunset", "rain", "night"], "snow": ["clear", "fog", "clear", "night"]}
 
@@ -23,6 +24,9 @@ var battles := 0
 var built: Dictionary = {}   ## постройки поселения: ключ -> ступень
 var shop: Array = []         ## артефакты в лавке
 ## Столбцы карты, где один из островов создаётся прямо на телефоне.
+const BIG := [6, 11]
+## Столбцы, где нужно продержаться до рассвета.
+const NIGHTS := [3, 7, 10]
 const FOGGY := [2, 3, 5, 6, 7, 9, 10, 11, 13]
 ## Столбцы, где один из островов держит вожак.
 const BOSSES := {4: "b_sigga", 8: "b_iron", 12: "b_frost"}
@@ -90,6 +94,14 @@ func _make_map(r: RandomNumberGenerator) -> void:
 				node.prize = _prize("relic", c, r)
 				if c == 12:
 					node.weather = "night"
+			if BIG.has(c) and i == 0:  # большой остров: больше домов, берега и награды
+				node.island = "new_%d" % (IslandMaker.BIG + r.randi_range(1, 200000) * 4 + IslandPlan.BIOMES.find(b))
+				node.big = true
+				node.reward = "coins"
+				node.prize = str(16 + c)
+			elif NIGHTS.has(c) and i == 1 and not node.has("boss"):
+				node.hold = 230.0 + c * 5.0
+				node.weather = "night"
 			if last:
 				node.invasion = true
 				node.reward = "coins"
@@ -115,15 +127,18 @@ func _make_map(r: RandomNumberGenerator) -> void:
 func _prize(reward: String, c: int, r: RandomNumberGenerator) -> String:
 	match reward:
 		"recruit":
-			var pool: Array = ["sword", "spear", "archer"] if c < 1 else (["heavy", "engineer", "archer", "berserk"] if c < 4 else ["heavy", "crossbow", "berserk", "cavalry", "engineer"])
+			var pool: Array = ["sword", "spear", "archer"] if c < 1 else (["heavy", "engineer", "pike", "archer", "berserk"] if c < 4 else ["heavy", "crossbow", "pike", "berserk", "cavalry", "engineer"])
 			return pool[r.randi() % pool.size()]
 		"relic":
 			return Roster.RELICS.keys()[r.randi() % Roster.RELICS.size()]
 	return str(6 + c)
 
 
-func limit() -> int:
-	return 8
+## Сколько отрядов берёт остров: чем важнее бой, тем больше. Поэтому в дело идут разные отряды.
+func limit(node := {}) -> int:
+	if node.is_empty():
+		return 8
+	return 8 if node.has("invasion") else 5 if node.has("boss") or node.has("big") else 3 if node.col < 4 else 4
 
 
 func open_nodes() -> Array:
@@ -140,7 +155,7 @@ func team(ids: Array) -> Array:
 
 ## Итог боя. Возвращает описание добычи для экрана результатов.
 func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
-	var out := {"coins": 0, "fallen": [], "recruit": null, "relic": "", "saved": []}
+	var out := {"coins": 0, "fallen": [], "recruit": null, "relic": "", "saved": [], "saved_by": []}
 	battles += 1
 	for h: Dictionary in heroes.duplicate():
 		if h.id in sent and not h.id in result.alive:
@@ -169,6 +184,8 @@ func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
 				out.relic = node.prize
 	if result.result > 0 and node.has("boss"):
 		out.coins += 12
+	if result.result > 0 and node.has("hold"):
+		out.coins += 6
 	coins += out.coins
 	stock()
 	for n: Dictionary in nodes:
@@ -176,6 +193,11 @@ func settle(node: Dictionary, sent: Array, result: Dictionary) -> Dictionary:
 			n.state = "closed"  # прилив забрал пройденные воды
 	for id: int in node.next:
 		nodes[id].state = "open"
+	# от войска почти ничего не осталось: из спасённых деревень приходят добровольцы
+	var help := RandomNumberGenerator.new()
+	help.seed = seed_value + node.id * 131
+	while not heroes.is_empty() and heroes.size() < 3 and node.id != nodes[-1].id:
+		out.saved_by.append(recruit(["sword", "spear", "archer"][help.randi() % 3], help).name)
 	if heroes.is_empty() or (node.id == nodes[-1].id and result.result <= 0):
 		finished = -1
 	elif node.id == nodes[-1].id:
@@ -252,7 +274,12 @@ func buy_relic(i: int) -> bool:
 
 func waves(node: Dictionary) -> Array:
 	var s: int = seed_value + node.id * 31
-	return WaveMaker.invasion(node.diff, s) if node.has("invasion") else WaveMaker.make(node.diff, s, -1, node.get("boss", ""))
+	if node.has("hold"):  # до рассвета волны идут одна за другой
+		var w := WaveMaker.make(node.diff, s, 9, "", FORCE[limit(node)] * 0.75)
+		for q: Dictionary in w:
+			q.pause = 30.0
+		return w
+	return WaveMaker.invasion(node.diff, s) if node.has("invasion") else WaveMaker.make(node.diff, s, -1, node.get("boss", ""), FORCE[limit(node)])
 
 
 func supplies(node: Dictionary) -> int:

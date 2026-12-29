@@ -1,8 +1,8 @@
 class_name Ship
 extends RefCounted
-## Корабль налётчиков: подходит, высаживает отряды, уходит.
+## Корабль налётчиков: подходит, высаживает отряды и остаётся у берега.
 
-enum State { SAIL, UNLOAD, LEAVE, GONE }
+enum State { SAIL, UNLOAD, LEAVE, GONE, STAY }
 
 const SPEED := 2.5
 const LENGTH := {"ship_s": 3.0, "ship_m": 4.2, "ship_l": 5.6}
