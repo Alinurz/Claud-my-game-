@@ -626,7 +626,7 @@ func _build(s: Squad, c: Vector2i) -> bool:
 
 
 func can_build(c: Vector2i) -> bool:
-	return data.is_free(c) and occupant(c, 0) == null and not barriers.any(func(r: Barrier) -> bool: return r.cell == c)
+	return data.is_free(c) and not data.woods.has(c) and occupant(c, 0) == null and not barriers.any(func(r: Barrier) -> bool: return r.cell == c)
 
 
 func _barriers() -> void:
@@ -761,6 +761,8 @@ func _squad(s: Squad) -> void:
 		# враг останавливается, чтобы принять бой; игрок идёт куда приказано
 		if s.team == 0 or not s.fighting or s.shot > 0.0:
 			var v := s.speed * (2.3 if s.charge else 1.3 if s.shaken > 0.0 else 0.72 if s.form == 3 else 1.0) * (1.35 if s.rage_t > 0.0 else 1.0)
+			if data.woods.has(data.cell_at(s.anchor)):
+				v *= 0.5 if s.mounted else 0.7
 			# голова колонны ждёт отставших
 			if s.center.distance_to(s.sample(s.gone - s.men.size() * 0.06)) > 1.5 and not s.charge and s.shaken <= 0.0:
 				v *= 0.35
@@ -1107,6 +1109,8 @@ func _man(m: Soldier) -> void:
 	var want := m.home
 	var stop := 0.06
 	var speed := s.speed * (1.35 if marching or m.pos.distance_squared_to(m.home) > 1.0 else 1.0) * (1.4 if rage else 1.0) * (2.35 if s.charge else 0.8 if s.form == 3 else 1.0) * (0.45 if m.chill > 0.0 else 1.0) * (1.25 if s.shaken > 0.0 else 1.0)
+	if not data.woods.is_empty() and data.woods.has(data.cell_at(m.pos)):  # в лесу медленнее, верхом особенно
+		speed *= 0.5 if s.mounted else 0.7
 	var look := s.face
 	var t := m.target
 	if t:

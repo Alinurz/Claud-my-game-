@@ -17,6 +17,9 @@ var island: IslandView
 var weather: Weather
 var selected: Squad
 var aim := ""                  ## способность, для которой выбирается цель
+var _wood := {}                ## лесные клетки, где сейчас бойцы
+var _wood_was := {}
+var _wood_step := -1
 var _men: Dictionary = {}      ## класс -> Pack
 var _poles: MultiMesh
 var _cloths: MultiMesh
@@ -128,6 +131,15 @@ func fill(alpha: float) -> void:
 	for k: String in _men:
 		_men[k].n = 0
 	_rides.clear()
+	if not battle.data.woods.is_empty() and battle.step_no != _wood_step:
+		_wood_step = battle.step_no
+		var now := {}
+		for s in battle.squads:
+			for m in s.men:
+				var c := battle.data.cell_at(m.pos)
+				if battle.data.woods.has(c):
+					now[c] = true
+		_wood = now
 	for sh in battle.ships:
 		if not sh.queue.is_empty():
 			var xf := _ship_xf(sh, alpha)
@@ -143,6 +155,15 @@ func fill(alpha: float) -> void:
 
 
 func present(alpha: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam and not (_wood.is_empty() and _wood_was.is_empty()):  # лес просвечивает там, где бойцы, и на клетку ближе к камере
+		var to := Vector2(cam.global_basis.z.x, cam.global_basis.z.z).normalized()
+		var all := _wood.duplicate()
+		for c: Vector2i in _wood:
+			all[c + Vector2i(to.round())] = true
+		if all != _wood_was:
+			_wood_was = all
+			island.thin(all)
 	var flags := 0
 	for s in battle.squads:
 		if s.team == 0 and flags < 40 and not s.men.is_empty():

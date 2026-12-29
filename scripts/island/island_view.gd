@@ -14,6 +14,10 @@ const CHIMNEYS := {
 	"house_c": Vector3(-0.53, 2.0, -0.25), "house_d": Vector3(-0.39, 1.9, -0.23),
 }
 
+const HIDDEN := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
+var _trees: Array[Dictionary] = []      ## лесные деревья: модель, номер, клетка, просвечивает ли
+var _ghosts: Dictionary = {}
+var _leaf: ShaderMaterial
 var data: IslandData
 var surface := ShaderMaterial.new()
 var cloth := ShaderMaterial.new()
@@ -143,6 +147,45 @@ func _place(model: String, items: Array) -> void:
 			_multi(model, mesh_of(model), xf, surface)
 
 
+## Деревья в лесных клетках, где сейчас бойцы, просвечивают. Вызывается из картинки боя.
+func thin(cells: Dictionary) -> void:
+	for t: Dictionary in _trees:
+		var want: bool = cells.has(t.cell)
+		if want == t.thin:
+			continue
+		t.thin = want
+		var ghost: MultiMesh = _ghosts[t.model]
+		(t.mesh as MultiMesh).set_instance_transform(t.i, HIDDEN if want else t.xf)
+		ghost.set_instance_transform(t.g, t.xf if want else HIDDEN)
+
+
+## Лесные деревья получают прозрачного двойника: пока он не нужен, его размер нулевой.
+func _grove(model: String, mm: MultiMesh, xf: Array[Transform3D]) -> void:
+	var list: Array[int] = []
+	for i in xf.size():
+		if data.woods.has(data.cell_at(Vector2(xf[i].origin.x, xf[i].origin.z))):
+			list.append(i)
+	if list.is_empty():
+		return
+	if _leaf == null:
+		_leaf = ShaderMaterial.new()
+		_leaf.shader = preload("res://shaders/thin.gdshader")
+	var ghost := MultiMesh.new()
+	ghost.transform_format = MultiMesh.TRANSFORM_3D
+	ghost.mesh = mm.mesh
+	ghost.instance_count = list.size()
+	for g in list.size():
+		ghost.set_instance_transform(g, HIDDEN)
+		_trees.append({"model": model, "mesh": mm, "i": list[g], "g": g, "xf": xf[list[g]], "cell": data.cell_at(Vector2(xf[list[g]].origin.x, xf[list[g]].origin.z)), "thin": false})
+	_ghosts[model] = ghost
+	var node := MultiMeshInstance3D.new()
+	node.name = model + "_thin"
+	node.multimesh = ghost
+	node.material_override = _leaf
+	node.custom_aabb = AABB(Vector3(-40, -2, -40), Vector3(80, 20, 80))
+	add_child(node)
+
+
 func _multi(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -163,6 +206,8 @@ func _multi(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) ->
 	if label in NO_SHADOW:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
+	if label.begins_with("pine") or label.begins_with("tree") or label == "birch":
+		_grove(label, mm, xf)
 
 
 ## Дым из труб: гранёные клубы, которые растут и тают.

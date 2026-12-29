@@ -285,6 +285,24 @@ func _hurdle() -> void:
 	main.world.camera.view(0.5, deg_to_rad(30), 7.0, Vector3(p.x, d.height_at(p), p.y))
 
 
+## Отряды в лесу: деревья просвечивают.
+func _woods() -> void:
+	await _start_battle("isle_19", "clear", 6.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	var d := b.battle.data
+	var list := d.woods.keys().filter(func(c: Vector2i) -> bool: return d.is_free(c))
+	var deep := func(c: Vector2i) -> int: return d.woods.keys().filter(func(k: Vector2i) -> bool: return absi(k.x - c.x) < 3 and absi(k.y - c.y) < 3).size()
+	list.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return deep.call(p) > deep.call(q))
+	for i in 2:
+		b.battle.station(b.battle.player_squads()[i], list[i * 2])
+	for i in 40:
+		b.battle.tick()
+	b.toggle_pause()
+	var p := d.cell_center(list[0])
+	main.world.camera.view(0.5, deg_to_rad(36), 11.0, Vector3(p.x, d.height_at(p), p.y))
+
+
 ## Корабль с бойцами на палубе.
 func _crew() -> void:
 	await _start_battle("island_01", "clear", 6.0, "")

@@ -12,7 +12,8 @@ import numpy as np
 from scipy import ndimage as ndi
 
 DIRS = [(1, 0), (-1, 0), (0, 1), (0, -1)]
-SWAP = {21: 900}
+CUT = {1: (18, 10), 7: (15, 2)}   # лестницы, чьё подножие оказалось под водой
+SWAP = {21: 900, 6: 940}
 NAMES = {
     'meadow': ['Зелёный мыс', 'Овечий луг', 'Долгая коса', 'Старый брод', 'Белая отмель', 'Медовый холм', 'Чаячий берег'],
     'autumn': ['Рыжий утёс', 'Листопад', 'Кленовая бухта', 'Янтарный склон', 'Тихий омут', 'Костровая гряда', 'Последняя жатва'],
@@ -169,7 +170,7 @@ def bridge(m, r):
         _, a, b = max(opt); m.bridges.append((a, b))
 
 
-def plan(seed, biome=None):
+def plan(seed, biome=None, cut=None):
     r = np.random.default_rng(seed); m = Map(layout(r))
     if not (m.g > 0).any():
         return None
@@ -254,6 +255,12 @@ def plan(seed, biome=None):
             line.append([k[0] + .5, k[1] + .5])
         if len(line) > 1:
             paths.append(line)
+    # спуск в воду, где от подножия некуда идти: убираем вместе с клеткой
+    for j in reversed(range(len(m.links))):
+        b, d, _ = m.links[j]; low = (b[0] - 2 * d[0], b[1] - 2 * d[1]); foot = (b[0] - d[0], b[1] - d[1])
+        if low == cut or m.lv(*low) == 1 and set(m.near(low)) == {b}:
+            m.links.pop(j); m.feet.discard(foot); m.g[low[1], low[0]] = 0; m.g[foot[1], foot[0]] = 0
+            paths = [[[q[0], q[1] - (q[1] > j), q[2]] if q[0] == 'l' else q for q in line] for line in paths if not any(q[0] == 'l' and q[1] == j for q in line)]
     # морские скалы в стороне от берегов
     st = []; ox, oz = -m.cols, -m.rows
     for _ in range(9):
@@ -312,7 +319,7 @@ if __name__ == '__main__':
         out = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../build/plans'); os.makedirs(out, exist_ok=True); here = os.path.dirname(os.path.abspath(__file__)); jobs = []; s = 500
         for i in range(n):
             b = list(NAMES)[i % 4]
-            while not (p := plan(s, b)):
+            while not (p := plan(s, b, cut=CUT.get(i + 1))):
                 s += 1
             s += 1; q = SWAP.get(i + 1)
             while q:                                 # у прежнего плана берег упирался в откос

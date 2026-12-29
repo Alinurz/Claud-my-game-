@@ -450,6 +450,7 @@ func _plan() -> bool:
 	_grow_forest(all.size(), coast, keep, homes)
 	_furnish(keep)
 	_trails(coast, mid)
+	_drop_dead_ends()
 	_skerries()
 	var left := cells()
 	var beach := shore()
@@ -528,6 +529,26 @@ func _trails(coast: Dictionary, mid: Vector2) -> void:
 			line.append(way[i])
 		if line.size() > 1:
 			paths.append(line)
+
+
+## Спуск в воду, где от подножия некуда идти: убирается вместе с клеткой.
+func _drop_dead_ends() -> void:
+	for j in range(links.size() - 1, -1, -1):
+		var foot: Vector2i = links[j].b - links[j].d
+		var low: Vector2i = foot - links[j].d
+		if lv(low) != 1 or bridges.any(func(b: Array) -> bool: return low in b):
+			continue
+		if [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].any(func(o: Vector2i) -> bool: return low + o != foot and lv(low + o) == 1 and open(low + o)):
+			continue
+		links.remove_at(j)
+		for k: Vector2i in [low, foot]:
+			g[k.y * cols + k.x] = 0
+			busy[k.y * cols + k.x] = 0
+		paths = paths.filter(func(line: Array) -> bool: return not line.any(func(q: Variant) -> bool: return q is Array and q[0] == "l" and q[1] == j))
+		for line: Array in paths:
+			for q: Variant in line:
+				if q is Array and q[0] == "l" and q[1] > j:
+					q[1] -= 1
 
 
 ## Морские скалы в стороне от берегов.

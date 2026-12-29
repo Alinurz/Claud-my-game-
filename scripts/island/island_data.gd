@@ -15,8 +15,9 @@ var props: Dictionary = {}
 var sheep: Array = []
 var map_origin := Vector2.ZERO
 var map_size := Vector2.ONE
+var woods: Dictionary = {}     ## лесные клетки: пройти можно, но медленнее
 var bulky: Dictionary = {}     ## клетки, где посередине стоит телега, прилавок или колодец
-var blocked: Dictionary = {}   ## клетки, занятые постройками и лесом
+var blocked: Dictionary = {}   ## клетки, занятые постройками
 var biome := "meadow"
 var bridges: Array = []        ## [{a, b, y, half}] - концы настила и его высота
 var solids: Array[Vector3] = []  ## круглые препятствия: x, z, радиус
@@ -106,11 +107,12 @@ static func from_dict(j: Dictionary) -> IslandData:
 		for p: Array in d.props.get(b, []):
 			d.blocked[d.cell_at(Vector2(p[0], p[2]))] = b
 	for f: Array in j.get("forest", []):
-		d.blocked[Vector2i(f[0], f[1])] = "forest"
+		if not d.blocked.has(Vector2i(f[0], f[1])):
+			d.woods[Vector2i(f[0], f[1])] = true
 	for kind: String in SOLID:
 		for p: Array in d.props.get(kind, []):
-			if SOLID[kind] <= 0.14 and d._by_cliff(Vector2(p[0], p[2])):
-				continue  # тонкий ствол вплотную к скале: в щели между ними застревали
+			if SOLID[kind] <= 0.14 and (d.woods.has(d.cell_at(Vector2(p[0], p[2]))) or d._by_cliff(Vector2(p[0], p[2]))):
+				continue  # сквозь лес продираются;  тонкий ствол вплотную к скале: в щели между ними застревали
 			d._add_solid(Vector3(p[0], p[2], SOLID[kind] * p[4]))
 	for kind: String in LONG:
 		for p: Array in d.props.get(kind, []):
@@ -188,7 +190,7 @@ func _trim() -> void:
 		for c in cols:
 			var k := Vector2i(c, r)
 			if is_free(k):
-				if room(k).size() < 10 and not links.any(func(l: Dictionary) -> bool: return l.low == k or l.high == k):
+				if height_at(cell_center(k)) < -0.3 or room(k).size() < 10 and not links.any(func(l: Dictionary) -> bool: return l.low == k or l.high == k):
 					blocked[k] = "cliff"
 				else:
 					free.append(k)
@@ -210,6 +212,10 @@ func _trim() -> void:
 			best = part
 	for k in free:
 		if not best.has(k):
+			blocked[k] = "cliff"
+	var lost := unreached()  # клетка есть, а ногами до неё не дойти
+	if lost.size() < best.size() / 4:
+		for k in lost:
 			blocked[k] = "cliff"
 
 
@@ -249,11 +255,14 @@ func unreached() -> Array[Vector2i]:
 		for c in cols:
 			var k := Vector2i(c, r)
 			if is_free(k):
-				var p := room(k)[0]
 				if seen.is_empty():
-					seen = flood(p)
-				elif not seen.has(_nav_at(p)) and not seen.has(_nav_at(p) + Vector2i(1000, 0)):
-					out.append(k)
+					seen = flood(room(k)[0])
+				else:
+					var ok := false
+					for p in room(k):
+						ok = ok or seen.has(_nav_at(p)) or seen.has(_nav_at(p) + Vector2i(1000, 0))
+					if not ok:
+						out.append(k)
 	return out
 
 
@@ -479,7 +488,7 @@ func landings() -> Array[Dictionary]:
 	for r in rows:
 		for c in cols:
 			var k := Vector2i(c, r)
-			if level(k) != 1 or not is_free(k):
+			if level(k) != 1 or not is_free(k) or woods.has(k):
 				continue
 			var from := cell_center(k)
 			var best := {}
@@ -551,7 +560,7 @@ func find_path(start: Vector2i, goals: Dictionary, extra: Dictionary = {}) -> Ar
 		for n in neighbours(cur):
 			if done.has(n):
 				continue
-			var c: float = cost[cur] + Vector2(n - cur).length() + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (1.6 if bulky.has(n) else 0.0)
+			var c: float = cost[cur] + Vector2(n - cur).length() + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (1.6 if bulky.has(n) or woods.has(n) else 0.0)
 			if c < float(cost.get(n, INF)):
 				cost[n] = c
 				from[n] = cur
@@ -578,7 +587,7 @@ func spread(start: Vector2i, extra: Dictionary = {}) -> Dictionary:
 		for n in neighbours(cur):
 			if done.has(n):
 				continue
-			var c: float = cost[cur] + 1.0 + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (1.6 if bulky.has(n) else 0.0)
+			var c: float = cost[cur] + 1.0 + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (1.6 if bulky.has(n) or woods.has(n) else 0.0)
 			if c < float(cost.get(n, INF)):
 				cost[n] = c
 				open.append([c, n])
@@ -616,7 +625,7 @@ func straight(a: Vector2, b: Vector2) -> bool:
 	var side := Vector2(-d.y, d.x).normalized() * 0.42
 	for i in n + 1:
 		var p := a + d * (float(i) / maxi(n, 1))
-		if nav(p) != 1 or nav(p + side) != 1 or nav(p - side) != 1 or blocked.get(cell_at(p), "") == "forest":
+		if nav(p) != 1 or nav(p + side) != 1 or nav(p - side) != 1 or woods.has(cell_at(p)):
 			return false
 	return true
 
