@@ -249,6 +249,36 @@ func _fight() -> void:
 	await _battle_at("island_01", "clear", 4.0, 26, 9.0)
 
 
+## Спрятанный интерфейс.
+func _clean() -> void:
+	var b := await _battle_at("island_01", "clear", 4.0, 26, 9.0)
+	b.hud.set_clean(true)
+
+
+func _broken() -> void:
+	var b := await _battle_at("island_01", "clear", 4.0, 26, 9.0)
+	await _frames(3)
+	b._on_event("broken", Vector3.ZERO, b.battle.squads.filter(func(s: Squad) -> bool: return s.team == 1)[0])
+
+
+func _coward() -> void:
+	var b := await _battle_at("isle_03", "clear", 4.0, 26, 9.0)
+	await _frames(3)
+	b._on_event("broken", Vector3.ZERO, b.battle.player_squads()[0])
+
+
+## Корабль с бойцами на палубе.
+func _crew() -> void:
+	await _start_battle("island_01", "clear", 6.0, "")
+	var b: BattleScreen = main.screen
+	b.start()
+	while b.battle.ships.is_empty() or b.battle.ships[0].dist > 9.0:
+		b.battle.tick()
+	b.toggle_pause()
+	var p := b.battle.ships[0].bow()
+	main.world.camera.view(0.5, deg_to_rad(24), 7.0, Vector3(p.x, 0, p.y))
+
+
 func _war() -> void:
 	await _battle_at("isle_03", "clear", 6.0, 90, 24.0)
 

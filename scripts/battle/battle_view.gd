@@ -39,6 +39,7 @@ var _fires: Dictionary = {}
 var _puffs: Array[CPUParticles3D] = []
 var _puff := 0
 var _reach: Array[Vector2i] = []
+var _rides: Dictionary = {}  ## отряд на палубе -> положение его корабля
 
 
 func setup(b: Battle, view: IslandView, w: Weather) -> void:
@@ -126,6 +127,12 @@ func sync(alpha: float) -> void:
 func fill(alpha: float) -> void:
 	for k: String in _men:
 		_men[k].n = 0
+	_rides.clear()
+	for sh in battle.ships:
+		if not sh.queue.is_empty():
+			var xf := _ship_xf(sh, alpha)
+			for s in sh.squads:
+				_rides[s] = xf
 	for s in battle.squads:
 		var pack: Pack = _men[s.cls]
 		for m in s.men:
@@ -187,9 +194,14 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	pack.buf[o + 2] = n
 	pack.buf[o + 3] = lerpf(m.prev.x, m.pos.x, alpha)
 	pack.buf[o + 4] = 0.0
+	var high := lerpf(m.prev_y, m.y, alpha)
+	if m.aboard and _rides.has(s):  # качается вместе с палубой
+		var deck: Transform3D = _rides[s]
+		var up := deck.basis.y
+		high += deck.origin.y - 0.02 - (up.x * (pack.buf[o + 3] - deck.origin.x) + up.z * (lerpf(m.prev.y, m.pos.y, alpha) - deck.origin.z)) / up.y
 	pack.buf[o + 5] = k
 	pack.buf[o + 6] = 0.0
-	pack.buf[o + 7] = lerpf(m.prev_y, m.y, alpha)
+	pack.buf[o + 7] = high
 	pack.buf[o + 8] = -n
 	pack.buf[o + 9] = 0.0
 	pack.buf[o + 10] = c
@@ -234,6 +246,17 @@ func _along(p: Vector3, v: Vector3) -> Transform3D:
 	return Transform3D(Basis(x, z.cross(x), z).scaled(Vector3.ONE * 1.5), p)
 
 
+## Положение корабля с качкой: общее для корпуса и для бойцов на палубе.
+func _ship_xf(sh: Ship, alpha: float) -> Transform3D:
+	var d := lerpf(sh.prev_dist, sh.dist, alpha)
+	var p: Vector2 = sh.land + sh.dir * (d + Ship.LENGTH[sh.model] * 0.5)
+	var t := battle.time + alpha * Battle.TICK
+	var swim := clampf(d / 3.0, 0.15, 1.0)
+	var roll := sin(t * 0.9 + sh.land.x) * 0.05 * swim
+	var b := Basis(Vector3.UP, sh.yaw()) * Basis.from_euler(Vector3(sin(t * 1.3) * 0.045 * swim, 0, roll))
+	return Transform3D(b, Vector3(p.x, 0.02 + sin(t * 1.1) * 0.05 * swim, p.y))
+
+
 func _draw_ships(alpha: float) -> void:
 	for sh in battle.ships:
 		if not _ships.has(sh):
@@ -243,12 +266,7 @@ func _draw_ships(alpha: float) -> void:
 			add_child(mi)
 			_ships[sh] = mi
 		var node: MeshInstance3D = _ships[sh]
-		var d := lerpf(sh.prev_dist, sh.dist, alpha)
-		var p: Vector2 = sh.land + sh.dir * (d + Ship.LENGTH[sh.model] * 0.5)
-		var t := battle.time + alpha * Battle.TICK
-		var swim := clampf(d / 3.0, 0.15, 1.0)
-		var b := Basis(Vector3.UP, sh.yaw()) * Basis.from_euler(Vector3(sin(t * 1.3) * 0.045 * swim, 0, sin(t * 0.9 + p.x) * 0.05 * swim))
-		node.transform = Transform3D(b, Vector3(p.x, 0.02 + sin(t * 1.1) * 0.05 * swim, p.y))
+		node.transform = _ship_xf(sh, alpha)
 	for sh: Ship in _ships.keys():
 		if sh.state == Ship.State.GONE:
 			_ships[sh].queue_free()

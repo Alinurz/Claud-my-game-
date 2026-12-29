@@ -40,7 +40,7 @@ func _initialize() -> void:
 					men += 1
 					if not d.can_stand(m.pos, m.y):
 						wall += 1
-					if m.pos.distance_to(d.cell_center(s.cell)) > 2.4 or absf(m.y - d.height_at(d.cell_center(s.cell))) > 1.0:
+					if m.pos.distance_to(d.cell_center(s.cell)) > 2.4 or absf(m.y - maxf(d.height_at(d.cell_center(s.cell)), 0.3)) > 1.0:
 						far += 1
 						print("  далеко %s %s клетка %s у %s y %.2f, клетка %.2f" % [id, kind, s.cell, m.pos, m.y, d.height_at(d.cell_center(s.cell))])
 					if trip[m] > 0.25:

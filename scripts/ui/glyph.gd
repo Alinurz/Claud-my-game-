@@ -43,6 +43,12 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 		"close":
 			ln.call(Vector2(-8, -8), Vector2(8, 8), 1.4)
 			ln.call(Vector2(8, -8), Vector2(-8, 8), 1.4)
+		"eye", "eye_off":
+			for q: float in [1.0, -1.0]:
+				ci.draw_arc(c + Vector2(0, 8.0 * q) * u, 15.5 * u, -PI / 2 * q - 0.86, -PI / 2 * q + 0.86, 20, k, w, true)
+			ci.draw_circle(c, 4.2 * u, k, true, -1, true)
+			if kind == "eye_off":
+				ln.call(Vector2(-11, 11), Vector2(11, -11), 1.2)
 		"pause":
 			ln.call(Vector2(-5, -8), Vector2(-5, 8), 1.8)
 			ln.call(Vector2(5, -8), Vector2(5, 8), 1.8)

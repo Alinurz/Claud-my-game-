@@ -143,7 +143,7 @@ func bake_nav() -> void:
 	for y in _nr:
 		for x in _nc:
 			var h := height_at(map_origin + Vector2(x + 0.5, y + 0.5) * NAV)
-			if h > 0.03 and h < 0.8 or absf(h - _flat[2] - 0.05) < 0.22 or absf(h - _flat[3] - 0.05) < 0.22 or absf(h - _flat[4] - 0.05) < 0.22:
+			if h > 0.03 and h < 0.8 or absf(h - _flat[2] - 0.01) < 0.27 or absf(h - _flat[3] - 0.01) < 0.27 or absf(h - _flat[4] - 0.01) < 0.27:
 				nav[y * _nc + x] = 1
 	for pass_no in 2:  # сначала насыпи и валуны по бокам становятся стеной, потом открываются сами подъёмы
 		for i in ramps.size():
@@ -303,8 +303,21 @@ func step(p: Vector2, y: float) -> float:
 	var k := _nav[i]
 	if k == 0:
 		return NAN
-	h = height_at(p) if k == 1 else _ramp_floor(k - 10, p)
+	h = _ground(p) if k == 1 else _ramp_floor(k - 10, p)
 	return h if absf(h - y) < 0.36 else NAN
+
+
+## Высота земли своего яруса. У самого обрыва карта высот уже ползёт вверх или вниз по скале, а боец стоит ровно.
+func _ground(p: Vector2) -> float:
+	var h := height_at(p)
+	if h <= 0.8:
+		return h
+	var best := 0.8
+	for lv in range(2, 5):
+		var near := clampf(h, _flat[lv] - 0.26, _flat[lv] + 0.28)
+		if absf(near - h) < absf(best - h):
+			best = near
+	return best
 
 
 ## Высота настила моста в этой точке, INF вне моста.
@@ -455,7 +468,7 @@ func floor_at(p: Vector2, near_y: float) -> float:
 	if near_y > deck - 0.9:
 		return deck
 	var k := nav(p) if not _nav.is_empty() else 0
-	return _ramp_floor(k - 10, p) if k >= 10 else height_at(p)
+	return _ramp_floor(k - 10, p) if k >= 10 else _ground(p) if k == 1 else height_at(p)
 
 
 ## Клетки, куда может причалить корабль, с направлением в открытое море.
@@ -542,6 +555,32 @@ func find_path(start: Vector2i, goals: Dictionary, extra: Dictionary = {}) -> Ar
 				from[n] = cur
 				open.append([c, n])
 	return [] as Array[Vector2i]
+
+
+## Цена дороги от клетки до всех, куда можно дойти. Дешевле, чем искать путь к каждому дому отдельно.
+func spread(start: Vector2i, extra: Dictionary = {}) -> Dictionary:
+	var cost := {start: 0.0}
+	var open: Array = [[0.0, start]]
+	var done := {}
+	while not open.is_empty():
+		var bi := 0
+		for i in range(1, open.size()):
+			if open[i][0] < open[bi][0]:
+				bi = i
+		var cur: Vector2i = open[bi][1]
+		open[bi] = open[-1]
+		open.pop_back()
+		if done.has(cur):
+			continue
+		done[cur] = true
+		for n in neighbours(cur):
+			if done.has(n):
+				continue
+			var c: float = cost[cur] + 1.0 + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (1.6 if bulky.has(n) else 0.0)
+			if c < float(cost.get(n, INF)):
+				cost[n] = c
+				open.append([c, n])
+	return cost
 
 
 func link_between(a: Vector2i, b: Vector2i) -> Array[Vector2]:

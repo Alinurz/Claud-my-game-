@@ -99,6 +99,12 @@ func _ship(d: IslandData) -> void:
 	b.add_squad(0, "sword", 1, Vector2i(7, 5))
 	var sh := b.send_ship({"model": "ship_m", "squads": [["e_grunt", 14]], "side": 2})
 	var foe := sh.squads[0]
+	var slip := 0.0
+	for i in 60:
+		b.tick()
+		for m in sh.queue:  # боец едет вместе с палубой, а не догоняет её рывком
+			slip = maxf(slip, absf((m.pos - m.prev).length() - absf(sh.prev_dist - sh.dist)))
+	check(slip < 0.001, "бойцы на палубе не дёргаются, расхождение %.3f" % slip)
 	run(b, 60, func() -> bool: return sh.queue.is_empty() and sh.state != Ship.State.SAIL)
 	check(sh.queue.is_empty() and foe.men.size() == 14, "все сошли на берег за %.0f с" % b.time)
 	run(b, 90, func() -> bool: return b.houses_left() < b.houses.size())

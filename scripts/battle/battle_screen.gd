@@ -8,6 +8,8 @@ signal left                  ## игрок ушёл в меню, бой запи
 const SLOW := 0.2
 const COLORS := ["e8432f", "f7bd1e", "35a24a", "2c7be5", "9a4fd0", "ff7f27", "12b0ad", "ee4f9b"]
 
+const GOOD := Color("ffe27a")   ## надпись о хорошем
+const BAD := Color("ff9a86")    ## надпись о плохом
 var battle: Battle
 var view := BattleView.new()
 var hud := BattleHud.new()
@@ -361,25 +363,28 @@ func _on_event(kind: String, _pos: Vector3, extra: Variant) -> void:
 			Sfx.play("horn", -3.0)
 			var boss: String = battle.waves[int(extra) - 1].get("boss", "")
 			if boss != "":
-				hud.note("Идёт %s!" % UnitTypes.T[boss].title, 4.0)
+				hud.note("Идёт %s!" % UnitTypes.T[boss].title, 4.0, BAD)
 				Sfx.play("boss", 0.0)
 			else:
 				hud.note("Волна %d" % int(extra))
 		"broken":
 			var b: Squad = extra
-			hud.note("%s: отряд дрогнул!" % b.title if b.team == 0 else "Враги дрогнули и бегут", 2.4)
+			if b.team == 0:
+				hud.note("%s: отряд дрогнул и бежит!" % b.title, 3.0, BAD)
+			else:
+				hud.note("Враги дрогнули и бегут!", 3.0, GOOD)
 		"healed":
 			hud.note("%s: отряд восстановлен" % (extra as Squad).title, 2.2)
 		"pierced":
-			hud.note("%s: копейную стену прорвали" % (extra as Squad).title, 2.0)
+			hud.note("%s: копейную стену прорвали" % (extra as Squad).title, 2.6, BAD)
 		"driven_out":
-			hud.note("%s: дом подожгли, отряд выбежал" % (extra as Squad).title, 2.4)
+			hud.note("%s: дом подожгли, отряд выбежал" % (extra as Squad).title, 2.6, BAD)
 		"squad_lost":
 			var s: Squad = extra
 			if s.team == 0:
-				hud.note("Отряд погиб: %s" % s.title, 3.0)
+				hud.note("Отряд погиб: %s" % s.title, 3.5, BAD)
 		"house_lost":
-			hud.note("Дом сгорел", 2.0)
+			hud.note("Дом сгорел", 2.6, BAD)
 		"over":
 			_finish(int(extra))
 

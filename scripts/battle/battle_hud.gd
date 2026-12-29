@@ -40,6 +40,10 @@ var fort := ""
 var lighthouse := 0
 var _note_tween: Tween
 var _menu: Control
+var clean := false          ## всё спрятано: видно только остров
+var _eye := RoundButton.new("eye", 52.0)
+var _menu_button := RoundButton.new("menu", 52.0)
+var _hideable: Array[CanvasItem] = []
 
 
 func setup(b: Battle, cam: OrbitCamera) -> void:
@@ -99,11 +103,16 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	right.add_child(_ability)
 	right.add_child(_pause)
 	_root.add_child(right)
-	var menu := RoundButton.new("menu", 52.0)
-	menu.size_flags_horizontal = Control.SIZE_SHRINK_END
-	menu.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_root.add_child(menu)
-	menu.pressed.connect(toggle_menu)
+	var corner := Ui.row(10)
+	corner.size_flags_horizontal = Control.SIZE_SHRINK_END
+	corner.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.add_child(_eye)
+	corner.add_child(_menu_button)
+	_root.add_child(corner)
+	_eye.pressed.connect(func() -> void: set_clean(not clean))
+	_menu_button.pressed.connect(toggle_menu)
+	_hideable = [top, mid, _cards, _arrows]
 	_pause.pressed.connect(pause_pressed.emit)
 	_ability.pressed.connect(ability_pressed.emit)
 	_ability.visible = false
@@ -111,6 +120,16 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 		var c := SquadCard.new(s, battle)
 		c.pressed.connect(func() -> void: squad_pressed.emit(s))
 		_cards.add_child(c)
+
+
+## Спрятать или вернуть всё, что закрывает картинку. Глаз и пауза остаются.
+func set_clean(on: bool) -> void:
+	clean = on
+	for n in _hideable:
+		if is_instance_valid(n):
+			n.visible = not on
+	_eye.icon = "eye_off" if on else "eye"
+	_eye.modulate.a = 0.6 if on else 1.0
 
 
 ## Полоса расстановки: укрепления и кнопка начала боя.
@@ -136,6 +155,7 @@ func show_prep(on: bool) -> void:
 	_start = Ui.button("К бою", start_pressed.emit, Ui.CORAL, 268.0)
 	v.add_child(_start)
 	_root.add_child(v)
+	_hideable.append(v)
 
 
 ## Плашки стычек: отряд сцепился с врагом, нажатие переносит камеру к нему.
@@ -163,8 +183,14 @@ func _show_clashes() -> void:
 			c.queue_redraw()
 
 
-func note(t: String, sec := 2.4) -> void:
+## Надпись сверху. Важное показывается цветом и крупнее, чтобы не потерялось.
+func note(t: String, sec := 2.4, color := Color.TRANSPARENT) -> void:
 	_note.text = t
+	var loud := color.a > 0.0
+	_note.add_theme_color_override("font_color", color if loud else Ui.INK)
+	_note.add_theme_color_override("font_outline_color", Color("2b333c") if loud else Color(1, 1, 1, 0.6))
+	_note.add_theme_constant_override("outline_size", 10 if loud else 6)
+	_note.add_theme_font_size_override("font_size", 32 if loud else 24)
 	_note.modulate.a = 1.0
 	if _note_tween:
 		_note_tween.kill()
@@ -229,6 +255,7 @@ func refresh(selected: Squad) -> void:
 
 
 func toggle_menu() -> void:
+	set_clean(false)
 	if _menu:
 		_menu.queue_free()
 		_menu = null

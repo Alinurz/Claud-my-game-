@@ -54,6 +54,7 @@ func pick_landing(side: int) -> Dictionary:
 
 func think(dt: float) -> void:
 	var danger: Variant = null
+	var busy := false
 	for s in b.squads:
 		if s.team != 1 or s.ship != null or s.shaken > 0.0:
 			continue
@@ -71,13 +72,14 @@ func think(dt: float) -> void:
 				s.goal = null
 				s.think = 0.0
 		s.think -= dt
-		if s.think > 0.0:
+		if s.think > 0.0 or busy:  # за шаг думает один отряд, чтобы кадр не дёргался
 			continue
 		s.think = (RETHINK if s.shot <= 0.0 else 0.8) * b.rng.randf_range(0.8, 1.2)
 		if s.fighting and s.shot <= 0.0:
 			continue
 		if danger == null:
 			danger = danger_map()
+		busy = true
 		_decide(s, danger if s.storm <= 0.0 else {})
 
 
@@ -98,31 +100,28 @@ func _decide(s: Squad, danger: Dictionary) -> void:
 			taken[o.cell] = true
 			if o.goal:
 				taken[o.goal] = int(taken.get(o.goal, 0)) + 1
+	var reach := b.data.spread(here, danger)
 	var best: House = null
 	var best_cell := Vector2i.ZERO
 	var best_cost := INF
 	for h in b.houses:
 		if h.burnt:
 			continue
-		var goals := {}
+		var cost := INF
+		var door := Vector2i.ZERO
 		for d in h.doors:
-			if not taken.has(d):
-				goals[d] = true
-		if goals.is_empty():
+			if not taken.has(d) and float(reach.get(d, INF)) < cost:
+				cost = reach[d]
+				door = d
+		if cost == INF:
 			continue
-		var path := b.data.find_path(here, goals, danger)
-		if path.is_empty():
-			continue
-		var cost := 0.0
-		for c in path:
-			cost += 1.0 + float(danger.get(c, 0.0))
 		cost += int(taken.get(h, 0)) * 4.0
 		if h == s.goal:
 			cost = cost * 0.7 - 3.0  # новая цель должна быть заметно лучше, иначе отряд мечется
 		if cost < best_cost:
 			best_cost = cost
 			best = h
-			best_cell = path[-1]
+			best_cell = door
 	if best == null:
 		_hunt(s)
 		return

@@ -67,7 +67,7 @@ static func apply(s: Squad, h: Dictionary) -> void:
 	s.hp *= 1.0 + 0.1 * step(h, "armor")
 	s.block = minf(0.8, s.block + 0.04 * step(h, "armor"))
 	# выучка, особенность и рог складываются, но короче 60% способность не перезаряжается
-	s.cool_k = maxf(0.6, (1.0 - 0.12 * step(h, "skill")) * (0.75 if h.get("trait", "") == "fast" else 1.0) * (0.75 if s.relic == "horn" else 1.0))
+	s.cool_k = maxf(0.7, (1.0 - 0.12 * step(h, "skill")) * (0.75 if h.get("trait", "") == "fast" else 1.0) * (0.75 if s.relic == "horn" else 1.0))
 	match h.get("trait", ""):
 		"strong": s.dmg *= 1.12
 		"healer": s.regen *= 2.0
