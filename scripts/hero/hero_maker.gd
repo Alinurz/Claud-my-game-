@@ -4,7 +4,7 @@ extends RefCounted
 
 const TRADES := {
 	"farmer": {"title": "Крестьянин", "fem": "Крестьянка", "stars": 1, "weight": 24, "style": "spear", "weapon": "fork", "hp": 95, "dmg": 15, "skill": "Держит вилами на расстоянии", "cloth": ["b8764a", "8f9a55", "c39a52", "7d8f9e"], "trim": ["d9574a", "e8d9b0"]},
-	"thief": {"title": "Вор", "fem": "Воровка", "stars": 1, "weight": 20, "style": "dual", "weapon": "daggers", "hp": 80, "dmg": 12, "skill": "Перекатывается и бьёт в спину", "cloth": ["5c5470", "4d6263", "6d4a55"], "trim": ["b8484a", "8a8398"]},
+	"thief": {"title": "Вор", "fem": "Воровка", "stars": 1, "weight": 20, "style": "dual", "weapon": "daggers", "hp": 80, "dmg": 12, "skill": "Перекатывается и бьёт в спину", "cloth": ["6a5a86", "4d6f73", "8a4a5a", "4a5f86", "7a6a44"], "trim": ["b8484a", "8a8398"]},
 	"fisher": {"title": "Рыбак", "fem": "Рыбачка", "stars": 1, "weight": 16, "style": "spear", "weapon": "harpoon", "hp": 95, "dmg": 16, "skill": "Гарпуном подтягивает врага", "cloth": ["3f7f97", "4c6fa0", "5a9488"], "trim": ["f0e4c8"]},
 	"cook": {"title": "Повар", "fem": "Повариха", "stars": 1, "weight": 12, "style": "shield", "weapon": "cleaver", "off": "pan", "hp": 110, "dmg": 14, "skill": "Оглушает сковородой", "cloth": ["d98a6a", "8fb0b8", "c9a24e"], "trim": ["d9574a"]},
 	"woodcutter": {"title": "Дровосек", "fem": "Дровосек", "stars": 1, "weight": 12, "style": "great", "weapon": "bigaxe", "hp": 125, "dmg": 24, "skill": "Разбрасывает врагов топором", "cloth": ["b84a3f", "4f7d5c", "8f5a3a"], "trim": ["3d3a44", "e0c27a"]},
@@ -95,7 +95,7 @@ static func make(rng: RandomNumberGenerator, need := 1, taken: Array[String] = [
 		hair = "short" if not fem else "braid"
 	if trade in ["thief", "knight"]:
 		hair = "short"
-	var look := {"trade": trade, "sex": "f" if fem else "m", "face": face, "hair": hair, "beard": "" if fem or trade == "knight" else String(beards[rng.randi() % beards.size()]),
+	var look := {"trade": trade, "sex": "f" if fem else "m", "face": face, "hair": hair, "beard": "" if fem or trade in ["knight", "thief"] else String(beards[rng.randi() % beards.size()]),
 		"weapon": info.weapon, "off": info.get("off", ""), "skin": HeroLook.SKINS[mini(rng.randi() % 7, 4) if rng.randf() < 0.5 else rng.randi() % 2], "hair_color": tone,
 		"cloth": info.cloth[rng.randi() % info.cloth.size()], "trim": info.trim[rng.randi() % info.trim.size()]}
 	return {"id": rng.randi(), "name": who, "trade": trade, "fem": fem, "age": age, "temper": temper, "stars": int(info.stars), "story": story, "look": look, "level": 1, "exp": 0, "kills": 0, "runs": 0, "saved": 0, "bonds": {}}

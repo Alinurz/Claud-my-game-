@@ -33,6 +33,8 @@ func _ready() -> void:
 		return
 	if args[0] == "flow":
 		await _flow()
+	elif args[0] == "heroes":
+		await _heroes()
 	elif args[0] == "near":
 		await _near()
 	elif args[0] == "fits":
@@ -1082,3 +1084,123 @@ func _blow() -> void:
 	b.battle.squads[0].lost_t = 4.0
 	b.paused = true
 	await _frames(8)
+
+
+## Весь путь пятёрки касаниями: призыв, выбор, вылазка с приказами, лодка, итог, память.
+func _heroes() -> void:
+	HeroStore.path = "user://test_heroes.json"
+	DirAccess.remove_absolute(HeroStore.path)
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	main.menu()
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
+	await _check_fit("меню")
+	await _press("Пробная вылазка")
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "лагерь")
+	var s: HeroesScreen = main.screen
+	await _check_fit("призыв")
+	await _snap("/tmp/shots/h_summon.png")
+	await _press("Призвать пятерых")
+	for i in 5:
+		await _until(func() -> bool: return s._newcomer != null and is_instance_valid(s._newcomer) and s._queue.size() == 4 - i, "вышел человек %d" % (i + 1))
+		await _check_fit("новый человек")
+		if i == 0:
+			await get_tree().create_timer(2.0).timeout
+			await _snap("/tmp/shots/h_new.png")
+		await _press("Следующий" if i < 4 else "Дальше")
+		await _frames(3)
+	print("ok пятёрка собрана за 100 кристаллов" if s.store.list.size() == 5 and s.store.team.size() == 5 and s.store.crystals == 0 else "FAIL призыв")
+	await _press("Призвать бесплатно")
+	await _until(func() -> bool: return s._newcomer != null and is_instance_valid(s._newcomer), "бесплатный человек")
+	await _frames(4)
+	await _press("Дальше")
+	await _frames(3)
+	print("ok бесплатный один раз" if s.store.list.size() == 6 and s.store.free_in() > 0 else "FAIL бесплатный призыв")
+	await _press("Люди")
+	await _frames(3)
+	var faces := main.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is HeroesScreen.Face)
+	await _tap(faces[0].get_global_rect().get_center())
+	await _frames(3)
+	await _check_fit("карточка человека")
+	await _snap("/tmp/shots/h_people.png")
+	await _press("Убрать из пятёрки")
+	await _frames(3)
+	print("ok убран" if s.store.team.size() == 4 else "FAIL убрать")
+	await _press("Взять в пятёрку")
+	await _frames(3)
+	print("ok взят обратно" if s.store.team.size() == 5 else "FAIL взять")
+	await _press("На «Пустой берег»")
+	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка")
+	var b: SortieScreen = main.screen
+	await _check_fit("вылазка")
+	var cards: Array = b._cards.values()
+	await _tap(cards[1].get_global_rect().get_center())
+	print("ok карточка выбирает" if b.chosen == [b.so.heroes[1]] else "FAIL карточка")
+	await _frames(4)
+	await _snap("/tmp/shots/h_pick.png")
+	var h: Body = b.so.heroes[1]
+	var cam := main.world.camera.cam as Camera3D
+	for q: Vector2 in [Vector2(780, 300), Vector2(900, 420), Vector2(620, 380), Vector2(1000, 330)]:
+		if b.chosen.is_empty():
+			break
+		if b.so.heroes.all(func(o: Body) -> bool: return cam.unproject_position(o.v3(0.35)).distance_to(q) > 60.0):
+			await _tap(q)
+	print("ok приказ идти принят" if h.ordered == "go" and b.chosen.is_empty() else "FAIL приказ идти: %s" % h.ordered)
+	await _tap(cam.unproject_position(b.so.heroes[2].v3(0.35)))
+	print("ok боец выбран касанием" if b.chosen.size() == 1 else "FAIL касание бойца")
+	await _press("Снять выбор")
+	await _press("Пусть решают сами")
+	await _frames(2)
+	print("ok снова сами" if h.ordered == "" else "FAIL сами")
+	await _tap(b._pause.get_global_rect().get_center())
+	print("ok пауза" if b.paused else "FAIL пауза")
+	await _tap(b._pause.get_global_rect().get_center())
+	b.toggle_menu()
+	await _check_fit("меню вылазки")
+	await _snap("/tmp/shots/h_menu.png")
+	await _press("Продолжить")
+	print("ok продолжили" if not b.paused and b._menu == null else "FAIL меню вылазки")
+	b.set_process(false)
+	while b.so.result == 0 and (b.so.foes.is_empty() or b.so.foes[0].pos.distance_to(b.so.heroes[0].pos) > 6.0):
+		b.so.step(1.0 / 60.0)
+	b.set_process(true)
+	await _press("Выбрать всех")
+	await _frames(2)
+	var foe: Body = b.so.foes[0]
+	main.world.camera.view(0.0, 0.7, 6.0, foe.v3())
+	await _frames(1)
+	await _tap(cam.unproject_position(foe.v3(0.35 * foe.size)))
+	print("ok приказ бить принят" if b.so.heroes.any(func(o: Body) -> bool: return o.ordered == "kill") else "FAIL приказ бить")
+	b.set_process(false)
+	while b.so.result == 0 and not b.so.boat_in:
+		b.so.step(1.0 / 60.0)
+	b.set_process(true)
+	print("ok лодка пришла, живых %d" % b.so.heroes.filter(func(o: Body) -> bool: return not o.dead).size() if b.so.boat_in else "ok бой проигран")
+	if b.so.boat_in:
+		await _press("Все к лодке")
+		await _frames(2)
+		b.set_process(false)
+		while b.so.result == 0 and not b.so.heroes.any(func(o: Body) -> bool: return o.aboard):
+			b.so.step(1.0 / 60.0)
+		b.set_process(true)
+		await _frames(2)
+		await _check_fit("лодка")
+		await _snap("/tmp/shots/h_boat.png")
+		if b._off.visible:
+			await _press("Отчаливать")
+			await _frames(3)
+			if b._menu:
+				await _check_fit("отчалить без них")
+				await _snap("/tmp/shots/h_leave.png")
+				await _press("Отчалить")
+	await _until(func() -> bool: return main.get_children().any(func(n: Node) -> bool: return n is SortieResult), "итог")
+	await _check_fit("итог вылазки")
+	await _snap("/tmp/shots/h_result.png")
+	var dead := b.so.heroes.filter(func(o: Body) -> bool: return not o.aboard).size()
+	var kept := HeroStore.load_saved()
+	print("ok сохранено: людей %d, погибших %d, кристаллов %d" % [kept.list.size(), kept.fallen.size(), kept.crystals] if kept.list.size() == 6 - dead and kept.fallen.size() == dead else "FAIL сохранение")
+	await _press("К людям")
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "снова лагерь")
+	await _press("Память")
+	await _check_fit("память")
+	await _snap("/tmp/shots/h_memory.png")
+	DirAccess.remove_absolute(HeroStore.path)

@@ -65,7 +65,7 @@ func setup(s: Sortie, w: World) -> void:
 	_slashes = _multi(flat, arc, 40, true, false, false)
 	_arrows = _multi(IslandView.mesh_of("arrow"), world.island.surface, 80)
 	var streak := BoxMesh.new()
-	streak.size = Vector3(0.04, 0.04, 0.9)
+	streak.size = Vector3(0.022, 0.022, 0.6)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.vertex_color_use_as_albedo = true
@@ -88,8 +88,9 @@ func setup(s: Sortie, w: World) -> void:
 	_boat.mesh = IslandView.mesh_of("boat")
 	_boat.material_override = world.island.surface
 	_boat.scale = Vector3.ONE * 1.9
-	_boat.visible = false
+	_boat.position = Vector3(0, -20, 0)
 	add_child(_boat)
+	_boat.visible = false
 	so.event.connect(_on_event)
 	so.said.connect(_on_said)
 
@@ -354,6 +355,8 @@ func _draw_marks() -> void:
 	_stains.visible_instance_count = _stain.size()
 	while not _cuts.is_empty() and _clock - float(_cuts[0][4]) > 0.22:
 		_cuts.pop_front()
+	while _cuts.size() > 40:
+		_cuts.pop_front()
 	for i in _cuts.size():
 		var s: Array = _cuts[i]
 		var age := clampf((_clock - float(s[4])) / 0.22, 0.0, 1.0)
@@ -502,10 +505,10 @@ func _bleed(o: Body, to: Vector3, heavy: bool) -> void:
 		_stain.append([p, randf_range(0.12, 0.2) * (1.6 if heavy else 1.0), _clock])
 	while _stain.size() > 120:
 		_stain.pop_front()
-	if heavy or randf() < 0.3:
+	if heavy or randf() < 0.16:
 		var p := o.v3(0.02)
 		if p.y > 0.06:
-			_mark(_dry, _dry_n % 90, p, randf_range(0.25, 0.5) * (1.4 if heavy else 1.0), Color(0.33, 0.055, 0.055, 0.6))
+			_mark(_dry, _dry_n % 90, p, randf_range(0.25, 0.5) * (1.4 if heavy else 1.0), Color(0.33, 0.055, 0.055, 0.48))
 			_dry_n += 1
 			_dry.visible_instance_count = mini(_dry_n, 90)
 

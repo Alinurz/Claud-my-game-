@@ -281,6 +281,9 @@ func sortie(store: HeroStore, team: Array) -> void:
 	var b := SortieScreen.new()
 	_set_screen(b)
 	b.setup(world, team, randi(), 0.85 if store.runs == 0 else 1.0)
+	b.so.event.connect(func(kind: String, _at: Vector3, who: Variant) -> void:
+		if kind == "death" and who.team == 0:
+			store.bury(who))
 	_cover(0.0)
 	var so: Sortie = await b.finished
 	var got := store.settle(so, "shore_01")

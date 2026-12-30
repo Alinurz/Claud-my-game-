@@ -59,6 +59,8 @@ func crew() -> Array:
 
 
 func free_in(now := int(Time.get_unix_time_from_system())) -> int:
+	if list.is_empty() and crystals < PRICE:
+		return 0   # совсем без людей не оставляем
 	return clampi(free_at - now, 0, FREE_EVERY)
 
 
@@ -75,7 +77,16 @@ func summon(rng: RandomNumberGenerator, free := false) -> Dictionary:
 	var names: Array[String] = []
 	for h: Dictionary in list + fallen:
 		names.append(String(h.name))
-	var h := HeroMaker.make(rng, 2 if dry >= PITY or lost >= 3 else 1, names)
+	var need_ := 2 if dry >= PITY or lost >= 3 else 1
+	var h := HeroMaker.make(rng, need_, names)
+	# звёзды выпали, а ремесло пусть будет новым: трое одинаковых воров подряд скучны
+	var trades := list.map(func(o: Dictionary) -> String: return o.trade)
+	for i in 12:
+		if not trades.has(h.trade):
+			break
+		var o := HeroMaker.make(rng, need_, names)
+		if o.stars == h.stars and not trades.has(o.trade):
+			h = o
 	while not by_id(h.id).is_empty():
 		h.id = rng.randi()
 	dry = dry + 1 if h.stars < 2 else 0
@@ -123,13 +134,22 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 			got.safe.append(b)
 		else:
 			got.dead.append(b)
-			h["end"] = last_minutes(b)
-			fallen.append(h)
-			list.erase(h)
-			team.erase(h.id)
+			bury(b)
 	crystals += got.crystals
 	save()
 	return got
+
+
+## Смерть записывается сразу: закрыв игру посреди вылазки, погибшего не вернуть.
+func bury(b: Body) -> void:
+	var h: Dictionary = b.hero
+	h["end"] = last_minutes(b)
+	if by_id(h.id).is_empty():
+		return
+	fallen.append(h)
+	list.erase(by_id(h.id))
+	team.erase(h.id)
+	save()
 
 
 static func need(level: int) -> int:

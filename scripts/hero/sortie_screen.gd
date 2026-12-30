@@ -27,21 +27,21 @@ var _off: Button
 var _menu: Control
 var _acc := 0.0
 var _over := false
-var _hand := 0.0              ## когда игрок последний раз крутил камеру
+var _hand := -99.0              ## когда игрок последний раз крутил камеру
 var _ask := 0.0
 
 
 func setup(w: World, team: Array, seed_value: int, hard := 1.0) -> void:
 	world = w
 	so.setup(w.data, team, seed_value, hard)
-	view.setup(so, w)
 	w.add_child(view)
+	view.setup(so, w)
 	view.shaken.connect(w.camera.shake)
 	so.said.connect(_on_said)
 	so.event.connect(_on_event)
 	w.camera.instant_taps = true
 	w.camera.tapped.connect(_on_tap)
-	w.camera.view(0.0, deg_to_rad(38), 11.0, Vector3(-1.0, 0, 5.0))
+	w.camera.view(0.0, deg_to_rad(41), 7.5, Vector3(-1.0, 0, 5.6))
 	_build()
 	view.present(0.016)
 	_tell("Лодка в пути. Продержитесь на берегу до неё", 5.0)
@@ -65,10 +65,10 @@ func _build() -> void:
 	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	all.add_child(top)
-	_goal = Ui.outlined("", 25, true)
+	_goal = _light("", 26, true)
 	_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_goal)
-	_hint = Ui.outlined("", 20)
+	_hint = _light("", 21)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_hint)
 	var tools := Ui.row(10)
@@ -167,9 +167,9 @@ func _camera(dt: float) -> void:
 	mid /= sum
 	var far := 0.0
 	for p in pts:
-		far = maxf(far, minf(p.distance_to(mid), 5.5))
+		far = maxf(far, minf(p.distance_to(mid), 5.0))
 	var hot := pts.size() > 0 and so.heroes.any(func(b: Body) -> bool: return b.up() and b.foe != null and b.foe.pos.distance_to(b.pos) < 2.0)
-	var size := clampf(far * 1.7 + 3.6, 5.2 if hot else 7.0, 12.5)
+	var size := clampf(far * 1.25 + 2.2, 3.8 if hot else 5.4, 8.5)
 	if cam._focus_t.distance_to(Vector3(mid.x, 0, mid.y)) > 0.7 or absf(cam._size_t - size) > 1.5:
 		cam.fly_to(Vector3(mid.x, so.data.height_at(mid) + 0.4, mid.y), cam.yaw, cam._pitch_t, size)
 
@@ -188,11 +188,24 @@ func _words() -> void:
 		_cards[b].lit = chosen.has(b)
 		_cards[b].queue_redraw()
 	var cam := world.camera.cam
+	var taken: Array[Rect2] = []
 	for b: Body in view.bubbles():
 		var u: RuneBubble = view.bubbles()[b]
 		var p := b.v3(1.0)
 		u.visible = not cam.is_position_behind(p)
 		u.position = cam.unproject_position(p) - Vector2(57, 54)
+		for o: Rect2 in taken:
+			if o.intersects(Rect2(u.position, RuneBubble.SIZE)):
+				u.position.y = o.position.y - 48.0
+		taken.append(Rect2(u.position, RuneBubble.SIZE))
+
+
+## Светлая надпись с тёмной каймой: читается и на траве, и на песке.
+static func _light(t: String, px: int, bold := false) -> Label:
+	var l := Ui.label(t, px, bold, Color("fff7e6"))
+	l.add_theme_color_override("font_outline_color", Color(0.17, 0.16, 0.22, 0.85))
+	l.add_theme_constant_override("outline_size", 7)
+	return l
 
 
 func _tell(t: String, sec := 3.0) -> void:
@@ -204,10 +217,10 @@ func _tell(t: String, sec := 3.0) -> void:
 
 
 func _on_said(b: Body, mood: String, gist: String) -> void:
-	var l := Ui.outlined(gist, 19)
+	var l := _light(gist, 20)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if mood in ["pain", "fear"]:
-		l.add_theme_color_override("font_color", Color("a8323c"))
+		l.add_theme_color_override("font_color", Color("ffb3a8"))
 	_feed.add_child(l)
 	while _feed.get_child_count() > 3:
 		var old := _feed.get_child(0)

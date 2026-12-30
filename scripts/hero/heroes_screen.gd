@@ -69,7 +69,7 @@ func _ring() -> void:
 
 
 func _view() -> void:
-	world.camera.fly_to(Vector3(CAMP.x + (0.9 if tab == "people" else 0.0), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
+	world.camera.fly_to(Vector3(CAMP.x + (0.0 if tab == "people" else 0.9), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
 
 
 func _show() -> void:
@@ -200,8 +200,8 @@ func _wrap(t: String, c := Ui.INK) -> Label:
 
 
 func _summon(all: Control) -> void:
-	var v := Ui.column(12)
-	v.add_child(Ui.label("Призыв", 30, true))
+	var v := Ui.column(9)
+	v.add_child(Ui.label("Призыв", 28, true))
 	v.add_child(_wrap("Маяк возвращает по одному человеку за раз. Чаще приходят крестьяне, рыбаки и воры, редко рыцари и маги."))
 	var odds := {1: 0, 2: 0, 3: 0, 4: 0}
 	var sum := 0
@@ -210,9 +210,9 @@ func _summon(all: Control) -> void:
 		sum += int(HeroMaker.TRADES[t].weight)
 	var s := ""
 	for k: int in odds:
-		s += "%s  %.0f%%%s" % ["★".repeat(k), 100.0 * odds[k] / sum, "" if k == 4 else "\n"]
+		s += "%s  %.0f%%%s" % ["★".repeat(k), 100.0 * odds[k] / sum, "" if k == 4 else "\n" if k == 2 else "      "]
 	v.add_child(_wrap(s, Color("b07d24")))
-	v.add_child(_wrap("Следующий будет не ниже ★★" if store.dry >= HeroStore.PITY or store.lost >= 3 else "Не ниже ★★ через %d" % (HeroStore.PITY - store.dry) + " или после трёх неудачных вылазок", Ui.SOFT))
+	v.add_child(_wrap("Следующий придёт не ниже ★★" if store.dry >= HeroStore.PITY or store.lost >= 3 else "Не ниже ★★ через %d" % (HeroStore.PITY - store.dry) + " или после трёх неудачных вылазок", Ui.SOFT))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(gap)
@@ -222,7 +222,7 @@ func _summon(all: Control) -> void:
 	fr.name = "free"
 	fr.visible = store.free_in() == 0
 	v.add_child(fr)
-	for n: int in [1, 5]:
+	for n: int in [5] if fr.visible else [1, 5]:
 		var b := Ui.button("%s за %d" % ["Призвать одного" if n == 1 else "Призвать пятерых", n * HeroStore.PRICE], _call_up.bind(n, false), Ui.TEAL if fr.visible or n == 1 else Ui.CORAL, 380.0)
 		b.disabled = store.crystals < n * HeroStore.PRICE
 		v.add_child(b)
@@ -328,7 +328,7 @@ func _process(dt: float) -> void:
 		_newcomer.settle(dt)
 	if _light.visible:
 		_light_k = _light_k + dt
-		(_light.mesh as CylinderMesh).material.set_shader_parameter("power", smoothstep(0.0, 0.5, _light_k) * (1.0 - 0.75 * smoothstep(1.0, 2.2, _light_k)))
+		(_light.mesh as CylinderMesh).material.set_shader_parameter("power", smoothstep(0.0, 0.5, _light_k) * (1.0 - 0.92 * smoothstep(1.0, 2.0, _light_k)))
 	if _free_l and is_instance_valid(_free_l):
 		var t := store.free_in()
 		_free_l.text = "" if t == 0 else "Бесплатный призыв через %d:%02d:%02d" % [t / 3600, t / 60 % 60, t % 60]

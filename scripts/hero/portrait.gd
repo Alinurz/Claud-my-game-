@@ -42,7 +42,7 @@ func _shoot(h: Dictionary, key: String) -> void:
 	cam.fov = 22
 	v.add_child(cam)
 	add_child(v)
-	cam.look_at_from_position(Vector3(0.0, 0.6, 1.42), Vector3(0, 0.52, 0))
+	cam.look_at_from_position(Vector3(0.0, 0.62, 1.12), Vector3(0, 0.535, 0))
 	for i in 3:
 		await get_tree().process_frame
 		if not is_inside_tree():

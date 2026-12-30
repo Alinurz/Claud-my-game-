@@ -8,6 +8,7 @@ func _snap(n: String, f := 4) -> void:
 	root.get_texture().get_image().save_png("%s/%s.png" % [dir, n])
 
 func _init() -> void:
+	await process_frame
 	var a := OS.get_cmdline_user_args()
 	dir = a[0]
 	root.add_child(Sfx.new())
@@ -57,6 +58,37 @@ func _init() -> void:
 	root.add_child(b)
 	b.setup(w, store.crew(), 3)
 	b.set_process(false)
+	if a.size() > 2 and a[2] == "watch":
+		# ищет нужные мгновения: раненый, перевязка, вынос, лодка, кадры схватки подряд
+		var want := {"down": func(q: Body) -> bool: return q.down and q.carrier == null and q.bleed < 32.0, "mend": func(q: Body) -> bool: return q.act == "mend" and q.act_t > 0.8,
+			"carry": func(q: Body) -> bool: return q.carried != null, "roll": func(q: Body) -> bool: return q.act == "roll" and q.act_t > 0.2, "pier": func(q: Body) -> bool: return q.board > 0.6 and q.board < 0.9, "sail": func(_q: Body) -> bool: return b.so.result > 0}
+		b._root.visible = false
+		var seq := 0
+		while not want.is_empty() and b.so.time < 330.0:
+			RenderingServer.render_loop_enabled = false
+			b._process(1.0 / 60.0)
+			w.camera._process(1.0 / 60.0)
+			var fight: Body = null
+			for q in b.so.heroes:
+				if q.up() and q.foe and q.act != "" and q.foe.pos.distance_to(q.pos) < 1.2 and b.so.foes.size() > 3:
+					fight = q
+			if fight and seq < 6 and b.so.time > 25.0 and int(b.so.time * 60.0) % 9 == 0:
+				w.camera.view(0.5, 0.42, 3.4, w.camera._limit(fight.v3()))
+				await _snap("seq_%s_%d" % [a[1], seq], 2)
+				seq += 1
+			for k: String in want.keys():
+				for q in b.so.heroes:
+					if want.has(k) and want[k].call(q):
+						want.erase(k)
+						if k == "sail":
+							for z in 60: b.view.present(1.0 / 60.0)
+						w.camera.view(0.4, 0.42, 3.4 if k != "sail" else 7.0, q.v3())
+						await _snap("st_%s_%s" % [a[1], k], 2)
+						print(k, " ", b.so.time)
+			if b.so.result != 0 and not want.has("sail"): break
+			if b.so.result < 0: break
+		quit()
+		return
 	for i in a.size() - 2:
 		var to := float(a[i + 2])
 		while b.so.time < to - 1.2 and b.so.result == 0:

@@ -34,8 +34,8 @@ const SHORE_01 := [
 ]
 const BOAT_AT := 210.0
 const BOAT_WAIT := 95.0
-static var FOE_HP := 8.5           ## во столько раз враг живучее, чем в больших битвах
-static var FOE_DMG := 6.0
+static var FOE_HP := 10.0           ## во столько раз враг живучее, чем в больших битвах
+static var FOE_DMG := 8.0
 
 var data: IslandData
 var rng := RandomNumberGenerator.new()
@@ -58,6 +58,7 @@ var ease_ := 1.0              ## множитель силы врага
 var kills := 0
 var _id := 0
 var _calm := 0.0
+var _spoke := -3.0
 var _notes: Dictionary = {}
 
 
@@ -417,8 +418,13 @@ func _mind(b: Body) -> void:
 		return
 	# бой
 	var mate := _middle(b)
-	var leash := 11.0 if b.temper in ["brave", "hot", "loner"] else 8.0
-	b.foe = _pick(b, b.pos, leash)
+	# держатся друг друга: гонятся недалеко, смелые дальше остальных
+	var leash := 7.5 if b.temper in ["brave", "hot", "loner"] else 5.5
+	if b.style == "bow" or b.trade in ["mage", "healer"]:
+		leash += 1.5
+	b.foe = _pick(b, (b.pos + mate) * 0.5, leash)
+	if b.foe == null and near and near.pos.distance_to(b.pos) < 2.6:
+		b.foe = near
 	if b.foe:
 		b.plan = "fight"
 		return
@@ -427,12 +433,14 @@ func _mind(b: Body) -> void:
 		b.plan = "idle"
 	if b.last_act < time:
 		b.last_act = time + rng.randf_range(4.0, 9.0)
-		var spots: Array[Vector2] = [camp, camp + Vector2(2.6, 1.5), camp + Vector2(-3.0, 0.8), pier + Vector2(0.8, -1.2), camp + Vector2(0.5, -2.2)]
+		var spots: Array[Vector2] = [camp, camp + Vector2(1.5, 1.6), camp + Vector2(2.6, 1.5), camp + Vector2(-3.0, 0.8), pier + Vector2(0.8, -1.2), camp + Vector2(0.5, -2.2)]
 		var s: Vector2 = spots[rng.randi() % spots.size()]
-		if b.temper != "loner" and b.pos.distance_to(mate) > 6.0:
+		if not foes.is_empty():   # враг на берегу: собираются вместе
+			s = _middle(null).lerp(camp, 0.4)
+		elif b.temper != "loner" and b.pos.distance_to(mate) > 6.0:
 			s = mate
 		b.order_at = data.nearest_stand(s + Vector2.from_angle(rng.randf() * TAU) * 1.1, data.height_at(s) + 0.1)
-		if rng.randf() < 0.2:
+		if foes.is_empty() and time - _spoke > 7.0 and rng.randf() < 0.5:
 			_chat(b)
 	b.goal = b.order_at
 
@@ -448,6 +456,7 @@ func _chat(b: Body) -> void:
 	var t: Array = [["talk", "%s о чём-то расспрашивает: %s"], ["laugh", "%s смешит. Слушает %s"], ["sad", "%s вспоминает дом. Рядом %s"], ["angry", "%s спорит. Напротив %s"]][rng.randi() % 3 if b.temper != "hot" else 3]
 	if b.temper == "joker":
 		t = ["laugh", "%s шутит. Слушает %s"]
+	_spoke = time
 	b.hero.bonds[str(o.hero.id)] = clampi(bond + (1 if t[0] != "angry" else -1), -5, 10)
 	_say(b, t[0], t[1] % [b.hero.name, o.hero.name])
 
@@ -500,7 +509,7 @@ func _middle(b: Body) -> Vector2:
 		if o != b and o.up():
 			s += o.pos
 			n += 1
-	return s / n if n > 0 else b.pos
+	return s / n if n > 0 else b.pos if b else camp
 
 
 ## Куда отойти: к целителю, к своим за спину, подальше от врагов.
@@ -557,7 +566,7 @@ func _do(b: Body, dt: float) -> void:
 		_duel(b, dt)
 		return
 	if b.goal != Vector2.INF and b.pos.distance_to(b.goal) > 0.35:
-		_walk(b, b.goal, dt, {"idle": 0.45, "rest": 1.1, "flee": 1.3, "go": 1.2}.get(b.plan, 1.0))
+		_walk(b, b.goal, dt, {"idle": 0.45 if foes.is_empty() else 0.9, "rest": 1.1, "flee": 1.3, "go": 1.2}.get(b.plan, 1.0))
 		return
 	if b.plan == "rest" and b.hp < b.max_hp * 0.5:
 		b.hp += dt * 1.6

@@ -3,6 +3,7 @@
 | Ресурс | Источник | Лицензия |
 |---|---|---|
 | Все модели, рельеф, карты-текстуры | Созданы в проекте, tools/art | наши |
+| Герои и «Пустой берег» (heroes.glb, руины, shore_01) | Созданы в проекте, tools/art/heroes.py, ruins.py, shores.py | наши |
 | Шум assets/maps/noise.png | Создан в проекте, tools/art/extras.py | наш |
 | Звук моря и чаек assets/audio/sea.ogg | Синтезирован в проекте, tools/art/extras.py | наш |
 | Звуки боя assets/audio/*.wav | Синтезированы в проекте, tools/art/sounds.py | наши |
