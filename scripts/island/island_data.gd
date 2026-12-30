@@ -44,11 +44,12 @@ var lanes: Dictionary = {}  ## узкие проходы мимо домов и 
 var _cut: Dictionary = {}  ## соседние клетки, между которыми не протиснуться
 
 const SOLID := {"pine_a": 0.12, "pine_b": 0.12, "pine_c": 0.14, "tree_a": 0.12, "tree_b": 0.12, "tree_gold": 0.12, "tree_pink": 0.12, "birch": 0.1,
-	"pine_snow": 0.12, "tree_bare": 0.1, "tree_red": 0.12, "rock_a": 0.5, "rock_b": 0.28, "rock_c": 0.95, "tower": 1.0, "windmill": 0.95, "well": 0.34, "hay": 0.38, "barrels": 0.36}
+	"pine_snow": 0.12, "tree_bare": 0.1, "tree_red": 0.12, "rock_a": 0.5, "rock_b": 0.28, "rock_c": 0.95, "tower": 1.0, "windmill": 0.95, "well": 0.34, "hay": 0.38, "barrels": 0.36, "broken_tower": 1.12, "campfire": 0.42, "crates": 0.5}
 ## Длинные предметы: [радиус, смещения кругов вдоль X...]
 const LONG := {"chapel": [0.8, -0.8, 0.0, 0.8], "house_a": [0.7, -0.4, 0.4], "house_b": [0.7, -0.4, 0.4], "house_c": [0.72, -0.4, 0.4], "house_d": [0.68, -0.38, 0.38],
-	"stall": [0.36, -0.3, 0.3], "stall_b": [0.36, -0.3, 0.3], "log": [0.2, -0.38, 0.0, 0.38], "cart": [0.42, 0.0]}
-const BUILDINGS := ["chapel", "house_a", "house_b", "house_c", "house_d", "tower", "windmill"]
+	"stall": [0.36, -0.3, 0.3], "stall_b": [0.36, -0.3, 0.3], "log": [0.2, -0.38, 0.0, 0.38], "cart": [0.42, 0.0],
+	"ruin_a": [0.85, -0.4, 0.4], "ruin_b": [0.78, -0.35, 0.35], "wreck": [0.8, -1.7, -0.6, 0.5, 1.5], "tent_a": [0.5, -0.35, 0.35], "tent_b": [0.5, -0.35, 0.35], "tent_c": [0.5, -0.35, 0.35], "overturned": [0.45, -0.6, 0.0, 0.6], "ruin_wall": [0.25, -0.8, -0.35, 0.1, 0.5]}
+const BUILDINGS := ["chapel", "house_a", "house_b", "house_c", "house_d", "tower", "windmill", "ruin_a", "ruin_b", "broken_tower"]
 
 
 static func load_file(path: String) -> IslandData:

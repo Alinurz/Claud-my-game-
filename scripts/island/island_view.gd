@@ -7,6 +7,7 @@ const NO_SHADOW := ["grass", "grass_tall", "flowers", "reeds", "pebbles", "grass
 const GROUND := {
 	"meadow": {}, "autumn": {"path_color": "cdb48e", "path_edge": "a8905c", "sand_color": "e6d2ac"},
 	"snow": {"path_color": "b9aea6", "path_edge": "d3d5d8", "sand_color": "cfc9bf", "wet_sand": "9fa09f"},
+	"shore": {"path_color": "b8ab96", "path_edge": "8f8a72", "sand_color": "d9cdb4", "wet_sand": "9a9488"},
 	"heath": {"path_color": "cbb9a4", "path_edge": "97887f", "sand_color": "e3d4bd"},
 }
 const CHIMNEYS := {

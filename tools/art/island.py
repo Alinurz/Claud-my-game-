@@ -75,6 +75,8 @@ BIOMES = {
     'heath': dict(grass=['#b9b58a', '#b39fae', '#a78fa8', '#b8a6a8'], sand='#e3d4bd', rock=['#aba3a6', '#8c8591', '#6c667c'],
                   forest=['pine_c', 'tree_bare', 'pine_a'], trees=['tree_bare', 'birch', 'pine_b'], bush=['bush_heath', 'bush_heath', 'bush_a'], tuft='grass_heath', tall='tall_dry', flowers=120),
 }
+BIOMES['shore'] = dict(grass=['#b3b78c', '#a5ad82', '#98a47c', '#b4c48a'], sand='#d9cdb4', rock=['#a9a3a6', '#8a8590', '#65637a'],
+                      forest=['pine_c', 'tree_bare', 'pine_a'], trees=['tree_bare', 'tree_bare', 'pine_c'], bush=['bush_b', 'bush_heath'], tuft='grass_dry', tall='tall_dry', flowers=60)
 BIO = BIOMES[CFG['biome']]
 
 region = {}
@@ -429,6 +431,8 @@ def building(name, c, r, ry=0., s=1., rad=1.15, bx=(.85, .65)):
 
 
 SPEC = {'chapel': (1.75, (1.5, .75)), 'house_a': (1.15, (.85, .65)), 'house_b': (1.15, (.85, .65)), 'house_c': (1.3, (.85, .65)), 'house_d': (1.15, (.85, .65)), 'tower': (1.35, (.9, .9)),
+        'ruin_a': (1.3, (1.05, .85)), 'ruin_b': (1.25, (.95, .75)), 'broken_tower': (1.4, (.95, .95)), 'wreck': (2.0, (2.2, .8)), 'campfire': (.6, (.2, .2)), 'tent_a': (.9, (.7, .5)), 'tent_b': (.9, (.7, .5)), 'tent_c': (.9, (.7, .5)),
+        'crates': (.7, (.4, .3)), 'overturned': (1.0, (1.0, .4)), 'ruin_wall': (.8, (.9, .2)),
         'windmill': (1.2, (.85, .85)), 'well': (.5, (.3, .3)), 'stall': (.75, (.5, .4)), 'stall_b': (.75, (.5, .4)), 'crops': (1.5, (0, 0)), 'fence': (.4, (.4, .05)),
         'hay': (.6, (.2, .2)), 'cart': (.6, (.3, .5)), 'barrels': (.5, (.2, .2)), 'log': (.5, (.4, .1)), 'banner': (.3, (.05, .05))}
 for n, c, r, ry, k in CFG['buildings']:
@@ -536,7 +540,7 @@ def infor(x, z):
 K = float((grid > 0).sum()) / 280                    # густота зависит от площади острова
 scatter(BIO['forest'], len(FOREST) * 5, lambda x, z, L: infor(x, z), .52, .8, 1.15, .35, .6, .45, .75, .16)
 scatter(['rock_a', 'rock_c', 'rock_b'], len(FOREST) // 2, lambda x, z, L: deep(x, z), .5, .6, .85, .25, .75, .15, .5)
-scatter(BIO['trees'], int(52 * K), lambda x, z, L: not infor(x, z) and not issand(x, z) and tight(x, z, .42) and math.hypot(x - VIL[0], z - VIL[1]) > 2.4, .9, .75, 1.1, .4, .6, .5, .8, .25)
+scatter(BIO['trees'], int(CFG.get('trees', 52) * K), lambda x, z, L: not infor(x, z) and not issand(x, z) and tight(x, z, .42) and math.hypot(x - VIL[0], z - VIL[1]) > 2.4, .9, .75, 1.1, .4, .6, .5, .8, .25)
 scatter(BIO['bush'], int(70 * K), lambda x, z, L: not issand(x, z) and corner(x, z, .8) and off_links(x, z, 1.2), .4, .7, 1.25, .1, .5, .3, .42)
 scatter(['rock_a', 'rock_b', 'rock_b'], int(34 * K), lambda x, z, L: tight(x, z), .5, .45, .72, .25, .75, .15, .5)
 scatter(['pebbles'], int(60 * K), lambda x, z, L: issand(x, z), .5, .6, 1.3, .1, .3, .3)
