@@ -18,6 +18,7 @@ var data: IslandData
 var rng := RandomNumberGenerator.new()
 var squads: Array[Squad] = []
 var corpses: Array[Soldier] = []
+var gore := {}                   ## засохшая кровь: клетка сетки -> [место, сколько натекло]. На бой не влияет
 var arrows: Array[Dictionary] = []
 var stuck: Array[Dictionary] = []
 var ships: Array[Ship] = []

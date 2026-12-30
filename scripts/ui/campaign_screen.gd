@@ -74,7 +74,7 @@ func setup(c: Campaign) -> void:
 	var open := camp.open_nodes()
 	if not open.is_empty():
 		_chosen = open[0]
-	_team = camp.heroes.map(func(h: Dictionary) -> int: return h.id).slice(0, camp.limit(_chosen))
+	_team = camp.lineup(_chosen)
 	_show()
 	await get_tree().process_frame
 	scroll.scroll_horizontal = int(maxf(0.0, (camp.col - 0.3) * STEP))
@@ -83,11 +83,7 @@ func setup(c: Campaign) -> void:
 func choose(n: Dictionary) -> void:
 	_chosen = n
 	_camp_mode = false
-	# на каждый остров свой размер войска: лишних оставляем дома, свободные места занимают следующие
-	_team = _team.slice(0, camp.limit(n))
-	for h: Dictionary in camp.heroes:
-		if _team.size() < camp.limit(n) and not h.id in _team:
-			_team.append(h.id)
+	_team = camp.lineup(n)  # на каждый остров свой размер войска
 	Sfx.play("tap", -5.0)
 	_show()
 
@@ -178,6 +174,15 @@ func _show_island() -> void:
 		body.add_child(Ui.label(why, 21, true, Ui.SOFT))
 		return
 	body.add_child(Ui.label("Идут в бой: %d из %d" % [_team.size(), mini(camp.limit(_chosen), camp.heroes.size())], 20, true))
+	var tabs := Ui.row(8)
+	for i in camp.bands.size():
+		var tab := Ui.button("Рота %d" % (i + 1), func() -> void:
+			camp.band = i
+			_team = camp.lineup(_chosen)
+			camp.save()
+			_show(), Ui.TEAL if i == camp.band else Color("9fb0b5"), 124.0)
+		tabs.add_child(tab)
+	body.add_child(tabs)
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 8)
@@ -188,12 +193,18 @@ func _show_island() -> void:
 			if h.id in _team:
 				if _team.size() > 1:
 					_team.erase(h.id)
+					camp.remember(_team, h.id)
 			elif _team.size() < camp.limit(_chosen):
 				_team.append(h.id)
+				camp.remember(_team)
+			camp.save()
 			_show())
 		grid.add_child(t)
 	body.add_child(grid)
-	_side.add_child(Ui.button("В бой", func() -> void: battle_chosen.emit(_chosen, _team.duplicate()), Ui.CORAL, 390.0))
+	_side.add_child(Ui.button("В бой", func() -> void:
+		camp.remember(_team)
+		camp.save()
+		battle_chosen.emit(_chosen, _team.duplicate()), Ui.CORAL, 390.0))
 
 
 func _show_camp() -> void:

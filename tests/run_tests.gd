@@ -20,6 +20,7 @@ func _run() -> void:
 	_made()
 	await _gestures()
 	_campaign()
+	_bands()
 	print("Провалено: %d" % failed)
 	quit(1 if failed else 0)
 
@@ -239,4 +240,31 @@ func _campaign() -> void:
 	f.store_string("{обрыв")
 	f.close()
 	check(Campaign.load_saved() == null, "испорченное сохранение не роняет игру")
+	Campaign.erase()
+
+
+## Роты: выбранный состав переживает малый остров, гибель командира, другую роту и перезапуск.
+func _bands() -> void:
+	Campaign.erase()
+	var c := Campaign.start(5)
+	var small: Dictionary = c.nodes[0]
+	var large: Dictionary = c.nodes.filter(func(n: Dictionary) -> bool: return n.has("big"))[0]
+	c.remember([5, 3, 1, 4, 2])
+	c.remember(c.lineup(small))
+	check(c.lineup(small) == [5, 3, 1] and c.lineup(large) == [5, 3, 1, 4, 2], "рота помнит состав после острова поменьше")
+	c.remember([5, 1], 3)
+	check(c.bands[0] == [5, 1, 4, 2], "убранный игроком отряд уходит из роты")
+	c.band = 1
+	check(c.lineup(small)[0] in [0, 3], "новая рота начинает с тех, кто не занят в первой")
+	c.remember([2, 0, 3])
+	c.heroes[0].weapon = 2
+	c.save()
+	c = Campaign.load_saved()
+	check(c.band == 1 and c.lineup(small) == [2, 0, 3], "роты сохраняются вместе с походом")
+	c.heroes = c.heroes.filter(func(h: Dictionary) -> bool: return h.id != 2)
+	c.remember(c.lineup(small))
+	check(c.lineup(small).size() == 3 and not 2 in c.bands[1], "место погибшего занимает другой")
+	c.band = 2
+	c.bands = [[], [], []]
+	check(c.lineup(small)[0] == 0, "без роты первыми идут самые сильные")
 	Campaign.erase()

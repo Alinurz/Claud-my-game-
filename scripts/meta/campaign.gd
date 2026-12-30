@@ -23,6 +23,8 @@ var finished := 0            ## 1 - поход завершён победой, 
 var battles := 0
 var built: Dictionary = {}   ## постройки поселения: ключ -> ступень
 var shop: Array = []         ## артефакты в лавке
+var bands: Array = [[], [], []]  ## роты: сохранённые составы, номера командиров по порядку важности
+var band := 0                ## какая рота выбрана
 ## Столбцы карты, где один из островов создаётся прямо на телефоне.
 const BIG := [6, 11]
 ## Столбцы, где нужно продержаться до рассвета.
@@ -153,6 +155,35 @@ func team(ids: Array) -> Array:
 		if h.id in ids:
 			out.append({"cls": h.cls, "level": h.level, "title": h.name, "hero": h})
 	return out
+
+
+## Кто из выбранной роты идёт на остров. Свободные места занимают самые сильные, сначала те, кто не записан в другие роты.
+func lineup(node := {}) -> Array:
+	var out: Array = []
+	for id: int in bands[band]:
+		if heroes.any(func(h: Dictionary) -> bool: return h.id == id):
+			out.append(id)
+	var spare := heroes.filter(func(h: Dictionary) -> bool: return not h.id in out)
+	var rank := func(h: Dictionary) -> int:
+		var n := 0
+		for t: String in Roster.TRACKS:
+			n += Roster.step(h, t)
+		for i in bands.size():
+			if i != band and h.id in bands[i]:
+				n -= 100
+		return n * 1000 - heroes.find(h)  # при равной силе порядок прежний
+	spare.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return rank.call(a) > rank.call(b))
+	out.append_array(spare.map(func(h: Dictionary) -> int: return h.id))
+	return out.slice(0, limit(node))
+
+
+## Запомнить состав. Кто не поместился на малый остров, остаётся в роте; кого игрок убрал сам (away), уходит из неё.
+func remember(ids: Array, away := -1) -> void:
+	var out := ids.duplicate()
+	for id: int in bands[band]:
+		if not id in out and id != away and heroes.any(func(h: Dictionary) -> bool: return h.id == id):
+			out.append(id)
+	bands[band] = out
 
 
 ## Итог боя. Возвращает описание добычи для экрана результатов.
@@ -307,7 +338,7 @@ func give_relic(h: Dictionary, relic: String) -> void:
 func save() -> void:
 	Settlement.store(built)
 	var f := FileAccess.open(PATH + ".tmp", FileAccess.WRITE)
-	f.store_string(JSON.stringify({"v": 1, "seed": seed_value, "hard": hard, "nodes": nodes, "heroes": heroes, "fallen": fallen, "relics": relics, "coins": coins, "col": col, "next_id": next_id, "finished": finished, "battles": battles, "built": built, "shop": shop}))
+	f.store_string(JSON.stringify({"v": 1, "seed": seed_value, "hard": hard, "nodes": nodes, "heroes": heroes, "fallen": fallen, "relics": relics, "coins": coins, "col": col, "next_id": next_id, "finished": finished, "battles": battles, "built": built, "shop": shop, "bands": bands, "band": band}))
 	f.close()
 	# сначала пишем рядом, потом подменяем: обрыв питания не испортит поход
 	DirAccess.rename_absolute(PATH + ".tmp", PATH)
@@ -343,6 +374,10 @@ static func load_saved() -> Campaign:
 	for k: String in j.get("built", {}):  # походы 0.4.0 хранили поселение у себя
 		c.built[k] = maxi(c.level_of(k), int(j.built[k]))
 	c.shop = j.get("shop", [])
+	var kept: Array = j.get("bands", [])
+	for i in mini(kept.size(), c.bands.size()):
+		c.bands[i] = kept[i].map(func(x: float) -> int: return int(x))
+	c.band = clampi(int(j.get("band", 0)), 0, c.bands.size() - 1)
 	return c
 
 

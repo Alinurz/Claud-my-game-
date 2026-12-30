@@ -3,6 +3,7 @@ extends Node3D
 ## Рисует бой: воинов, флаги, стрелы, корабли, пожары, метки приказов. Решений не принимает.
 
 const CAPACITY := 160
+const DRY := 420                 ## пятен засохшей крови не больше: дальше растут старые
 const STYLE := {"cavalry": 0.27}
 
 class Pack:
@@ -36,6 +37,7 @@ var _burst := 0                 ## облачков пыли и брызг за 
 var _blow_mark: Array = []
 var fort := ""                  ## какое укрепление ставит игрок до боя
 var free_place := false         ## расстановка до боя
+var _dry: MultiMesh
 var _stains: MultiMesh
 var _stain: Array = []         ## капли на земле: [место, размер, время]
 var _tiles: MultiMesh
@@ -85,6 +87,14 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 	_graves = _multi(IslandView.mesh_of("grave"), island.surface, 12)
 	_torches = _multi(IslandView.mesh_of("torch"), island.surface, 120, false, false, false)
 	_glows = _marks(0.0, 0.9, 120, 0.3)
+	var flat := PlaneMesh.new()
+	flat.size = Vector2.ONE
+	var dried := ShaderMaterial.new()
+	dried.shader = preload("res://shaders/blood.gdshader")
+	dried.render_priority = -1  # под метками и свежей кровью
+	_dry = _multi(flat, dried, DRY, true, false, false)
+	for g: Array in battle.gore.values():  # продолжение сохранённого боя
+		_show_dry(g)
 	_stains = _marks(0.0, 0.9, 150, 0.12)
 	_tiles = _marks(1.0, 0.4, 320, 0.45)
 	_dots = _marks(0.0, 0.9, 400, 0.7)
@@ -337,8 +347,35 @@ func _bleed(m: Soldier, heavy: bool) -> void:
 	for i in 5 if heavy else 2:  # капли ложатся в сторону удара
 		var o := (to * randf_range(0.1, 0.65)).rotated(randf_range(-0.6, 0.6)) + Vector2.from_angle(randf() * TAU) * 0.12
 		_stain.append([Vector3(p.x + o.x, p.y + 0.03, p.z + o.y), randf_range(0.1, 0.19) * (1.7 if heavy else 1.0), battle.time])
+		_soak(_stain[-1][0], 0.16 if heavy else 0.07)
 	while _stain.size() > 150:
 		_stain.pop_front()
+
+
+## Кровь засыхает и остаётся до конца боя. Близкие капли сливаются: где много погибло, там лужа.
+func _soak(p: Vector3, amount: float) -> void:
+	var k := Vector2i(floori(p.x / 0.45), floori(p.z / 0.45))
+	var g: Array = battle.gore.get(k, [])
+	if g.is_empty():
+		var at := Vector2(p.x, p.z)
+		var y := battle.data.floor_at(at, p.y + 0.3)
+		if y < 0.06 or battle.gore.size() >= DRY:
+			return
+		# у обрыва и на лестнице лужа не висит в воздухе: наибольший размер считается один раз
+		var most := 1.35
+		for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			while most > 0.3 and absf(battle.data.floor_at(at + d * most * 0.45, p.y + 0.3) - y) > 0.07:
+				most -= 0.15
+		g = [Vector3(p.x, y + 0.02, p.z), 0.0, most, battle.gore.size()]
+		battle.gore[k] = g
+	if float(g[1]) < 5.0:
+		g[1] = float(g[1]) + amount
+		_show_dry(g)
+
+
+func _show_dry(g: Array) -> void:
+	_mark(_dry, g[3], g[0], minf(g[2], 0.2 + 0.52 * sqrt(float(g[1]))), Color(0.33, 0.055, 0.055, minf(0.85, 0.5 + float(g[1]) * 0.15)))
+	_dry.visible_instance_count = maxi(_dry.visible_instance_count, int(g[3]) + 1)
 
 
 func _draw_stains() -> void:

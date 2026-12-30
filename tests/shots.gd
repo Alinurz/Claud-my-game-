@@ -706,6 +706,30 @@ func _blows() -> void:
 		await _snap("/tmp/shots/break_%d.png" % i)
 
 
+## Засохшая кровь после долгой драки.
+func _gore() -> void:
+	var b := await _battle_at("island_01", "clear", 6.0, 2, 9.0)
+	b.set_process(false)
+	b.hud.set_clean(true)
+	b.battle.waves.clear()
+	b.battle.squads.clear()
+	b.battle.add_squad(0, "sword", 16, Vector2i(9, 12))
+	b.battle.add_squad(0, "heavy", 12, Vector2i(10, 12))
+	for w in 4:
+		b.battle.add_squad(1, "e_grunt", 14, Vector2i(9, 13))
+		b.battle.add_squad(1, "e_runner", 10, Vector2i(11, 12))
+		for i in 260:
+			b.battle.tick()
+			b.view.sync(1.0)
+	print("пятен ", b.battle.gore.size())
+	var p := b.battle.data.cell_center(Vector2i(9, 12))
+	main.world.camera.view(2.3, deg_to_rad(42), 9.0, Vector3(p.x, 0, p.y + 1.0))
+	await _frames(10)
+	await _snap("/tmp/shots/gore_far.png")
+	main.world.camera.view(2.3, deg_to_rad(38), 4.6, Vector3(p.x, 0, p.y - 0.8))
+	await _frames(10)
+
+
 func _melee() -> void:
 	var b := await _battle_at("island_01", "clear", 6.0, 20, 9.0)
 	var e := b.battle.add_squad(1, "e_grunt", 12, Vector2i(9, 11))
