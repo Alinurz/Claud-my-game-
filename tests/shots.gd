@@ -672,6 +672,40 @@ func _flow() -> void:
 
 
 ## Вблизи: рукопашная, стрелы и горящий дом.
+## Удары по кадрам: 8 снимков через 0,1 с. Копейщики держат налётчиков, потом в строй врезаются всадники.
+func _blows() -> void:
+	var b := await _battle_at("island_01", "clear", 6.0, 2, 9.0)
+	b.clock.set_process(false)
+	b.set_process(false)
+	b.battle.squads.clear()
+	b.battle.waves.clear()
+	var s := b.battle.add_squad(0, "spear", 16, Vector2i(9, 12))
+	s.color = Color("3d74e0")
+	s.dye = 1
+	var e := b.battle.add_squad(1, "e_grunt", 14, Vector2i(9, 13))
+	var p := b.battle.data.cell_center(Vector2i(9, 12)) + Vector2(0, 0.7)
+	b.hud.set_clean(true)
+	main.world.camera.view(2.3, deg_to_rad(38), 4.6, Vector3(p.x, 0, p.y))
+	for i in 30:
+		b.battle.tick()
+	for i in 8:
+		for k in 2:
+			b.battle.tick()
+		b.view.sync(1.0)
+		await _frames(6)
+		await _snap("/tmp/shots/blow_%d.png" % i)
+	# прорыв: стена копий ломается
+	s.brace = 0.0
+	b.battle.squads.erase(e)
+	b.battle.add_squad(1, "e_brute", 2, Vector2i(9, 13))
+	for i in 8:
+		for k in 2 if i > 0 else 1:
+			b.battle.tick()
+		b.view.sync(1.0)
+		await _frames(6)
+		await _snap("/tmp/shots/break_%d.png" % i)
+
+
 func _melee() -> void:
 	var b := await _battle_at("island_01", "clear", 6.0, 20, 9.0)
 	var e := b.battle.add_squad(1, "e_grunt", 12, Vector2i(9, 11))

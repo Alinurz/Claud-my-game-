@@ -220,5 +220,31 @@ func _initialize() -> void:
 	b.tick()
 	check(pair.all(func(q: Squad) -> bool: return not q.wait_signal and q.mode == Squad.Mode.MARCH), "по сигналу оба пошли разом")
 
+	# вожак жжёт дом рядом с лучниками: стоят, где приказано, и стреляют
+	for told in [true, false]:
+		b = fresh(5)
+		b.waves = []
+		var h := b.houses[0]
+		var boss := b.add_squad(1, "b_iron", 1, h.doors[0])
+		boss.goal = h
+		h.hp = 1e6
+		var stand := Vector2i(-1, -1)
+		for c: Vector2i in b.data.reachable_from(h.doors[0]):
+			var far := b.data.cell_center(c).distance_to(boss.center)
+			if far > 4.0 and far < 6.0 and b.data.is_free(c):
+				stand = c
+		var near_bows := b.add_squad(0, "archer", 14, stand)
+		if told:
+			b.order(near_bows, stand)
+			near_bows.firm = true
+		var hp0 := boss.men[0].hp
+		var gone_from := [false]
+		run(b, 6.0, func() -> bool:
+			boss.goal = h
+			boss.think = 1e9
+			gone_from[0] = gone_from[0] or near_bows.cell != stand
+			return false)
+		var lost := hp0 - (boss.men[0].hp if boss.alive() else 0.0)
+		check(not gone_from[0] and lost > 50.0, "лучники %s стоят у вожака, занятого домом, снято %.0f" % ["по приказу" if told else "сами", lost])
 	print("Провалено: %d" % bad)
 	quit(bad)

@@ -38,9 +38,10 @@ func run() -> void:
 		world.camera.view(world.camera.yaw, deg_to_rad(37), 24.0)
 		await get_tree().create_timer(0.8).timeout
 		var times: Array[float] = []
+		var parts: Array[Array] = []  # на каждый кадр: длительность, ожидание боя, картинка боя, отрисовка, видеоядро
+		var before := Vector2.ZERO
 		var gpu := 0.0
 		var cpu := 0.0
-		var game := 0.0
 		var sim := 0.0
 		var peak := 0.0
 		var t0 := Time.get_ticks_usec()
@@ -51,19 +52,28 @@ func run() -> void:
 			var dt := (now - last) / 1e6
 			last = now
 			times.append(dt * 1000.0)
+			parts.append([dt * 1000.0, before.x, before.y, RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu(), RenderingServer.viewport_get_measured_render_time_gpu(vp)])
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
 			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
-			game += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 			if battle:
 				clock.frame(minf(dt, 0.1))
 				var took := (Time.get_ticks_usec() - now) / 1000.0
 				sim += took
 				peak = maxf(peak, took)
+				before = Vector2(clock.waited / 1000.0, took - clock.waited / 1000.0)
 			world.camera.view(world.camera.yaw + dt * 0.4, world.camera.pitch, 24.0)
 		var late := clock.late if clock else 0
 		var k := times.size()
 		times.sort()
-		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f, отрисовка %.1f, игра %.1f, бой %.1f (пик %.0f, опозданий %d) мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, cpu / k, game / k, sim / k, peak, late])
+		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f, отрисовка %.1f, бой %.1f (пик %.0f, опозданий %d) мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, cpu / k, sim / k, peak, late])
+		if n >= 100:  # из чего состоят худшие кадры
+			parts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+			var w := maxi(1, k / 100)
+			var m := [0.0, 0.0, 0.0, 0.0, 0.0]
+			for i in w:
+				for j in 5:
+					m[j] += parts[i][j] / w
+			lines.append("    худшие кадры %.0f: ждали бой %.0f, картинка боя %.0f, отрисовка %.0f, видеоядро %.0f" % m)
 		if view:
 			view.queue_free()
 	lines.append("%s, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name()])

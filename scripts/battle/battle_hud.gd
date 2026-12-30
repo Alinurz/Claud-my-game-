@@ -448,7 +448,7 @@ class Voices extends Control:
 		for q: Array in said:
 			var s: Squad = q[0]
 			var age: float = b.time - float(q[2])
-			var at := Vector3(s.center.x, s.men[0].y + 1.25 * float(UnitTypes.T[s.cls].size), s.center.y)
+			var at := Vector3(s.center.x, s.men[0].y + 1.25 * UnitTypes.body(s.cls), s.center.y)
 			if cam.is_position_behind(at):
 				continue
 			var p := cam.unproject_position(at)

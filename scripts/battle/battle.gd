@@ -268,6 +268,8 @@ func order(s: Squad, cell: Vector2i, charge := false) -> bool:
 		s.toll_t = 6.0
 	if other and other != s:
 		go(other, from)
+	s.firm_t = 0.0
+	s.firm = squads.any(func(e: Squad) -> bool: return e.team != s.team and e.alive() and e.ship == null and e.shaken <= 0.0 and minf(e.center.distance_to(data.cell_center(cell)), e.center.distance_to(s.center)) < 9.0)
 	return true
 
 
@@ -844,6 +846,7 @@ func _end() -> void:
 	_arrows()
 	_houses()
 	for m in corpses:
+		m.jolt_t += TICK
 		if m.air:  # убитый натиском долетает и только потом исчезает
 			_tumble(m)
 			m.dead = minf(m.dead + TICK, 0.5)
@@ -888,8 +891,12 @@ func _squad(s: Squad) -> void:
 	s.skirt_cd = maxf(0.0, s.skirt_cd - TICK)
 	s.recent = maxf(0.0, s.recent - TICK * s.full * 0.03)
 	s.lost_t = maxf(0.0, s.lost_t - TICK)
+	s.turn_t = maxf(0.0, s.turn_t - TICK)
 	if s.team == 0:
 		s.back_t = maxf(0.0, s.back_t - TICK)
+		s.firm_t += TICK
+		if s.firm and s.near.is_empty() and s.firm_t > 6.0:
+			s.firm = false
 		if step_no % 10 == s.id % 10:
 			_own_wits(s)
 	_spirit(s)
@@ -936,13 +943,20 @@ func _squad(s: Squad) -> void:
 		# строй поворачивается к ближайшей угрозе
 		var best := 7.0
 		var to := Vector2.ZERO
+		var ahead := INF  # ближайший враг, к которому строй уже стоит лицом
 		for e in s.near:
+			if e.shaken > 0.0 or e.ship != null:
+				continue
 			var d := e.center.distance_to(s.anchor)
+			if absf(angle_difference(s.face, atan2(e.center.x - s.anchor.x, e.center.y - s.anchor.y))) <= 0.6:
+				ahead = minf(ahead, d)
 			if d < best:
 				best = d
 				to = e.center - s.anchor
-		if to != Vector2.ZERO and absf(angle_difference(s.face, atan2(to.x, to.y))) > 0.6:
+		# лицом к одному врагу: ради другого, не намного ближе, не вертимся
+		if to != Vector2.ZERO and (best < 2.4 or s.turn_t <= 0.0) and ahead > best + 1.2 and absf(angle_difference(s.face, atan2(to.x, to.y))) > 0.6:
 			s.face = atan2(to.x, to.y)
+			s.turn_t = 3.0
 			s.reform()
 	if s.mode == Squad.Mode.HOLD and step_no % 10 == s.id % 10 and not s.fighting and s.shelter == null:
 		_trade(s)
@@ -1219,7 +1233,9 @@ func _own_wits(s: Squad) -> void:
 	if not wits or s.mode != Squad.Mode.HOLD or s.shaken > 0.0 or s.shelter != null or s.volley != Vector2.INF or s.wall_t > 0.0:
 		return
 	if s.shot <= 0.0:
-		_guard(s)
+		s.mop = _few(s)
+		if not s.firm:
+			_guard(s)
 		return
 	var lead := by_id(s.escort_id)
 	if lead == null:
@@ -1233,13 +1249,37 @@ func _own_wits(s: Squad) -> void:
 var wits := true             ## самостоятельность отрядов игрока (выключается в проверках)
 
 
-## Кто из вражеских ближников может дойти до отряда за несколько шагов.
+## Рядом только горстка врагов, и отряд втрое сильнее: можно выйти из строя и добить.
+func _few(s: Squad) -> bool:
+	var foes := 0.0
+	for e in s.near:
+		if e.alive() and e.ship == null and e.center.distance_to(s.center) < 6.5:
+			foes += e.men.size() * e.power * (12.0 if e.boss != "" else 6.0 if e.big() else 1.0)
+	return foes > 0.0 and foes * 3.0 <= s.men.size() * s.power
+
+
+## Идёт ли враг именно на этот отряд. Кто жжёт дом, дерётся с другими или идёт мимо, тот не в счёт.
+func _after(e: Squad, s: Squad) -> bool:
+	var other := false
+	for m in e.men:
+		if m.target:
+			if m.target.squad == s:
+				return true
+			other = true
+	if other or e.stage == "bait":
+		return false
+	if e.mode == Squad.Mode.MARCH and e.path.size() > 1:
+		return e.path[-1].distance_to(s.center) < 2.6
+	return e.goal == null and e.center.distance_to(s.center) < 2.4
+
+
+## Кто из вражеских ближников идёт на отряд и может дойти за несколько шагов.
 func _threat(s: Squad, r: float) -> Squad:
 	var best: Squad = null
 	for e in s.near:
 		var d := e.center.distance_to(s.center)
-		if e.alive() and e.shot <= 0.0 and e.shaken <= 0.0 and e.daze <= 0.0 and e.ship == null and d < r:
-			if d > 2.2 and not data._steps(data.cell_at(e.center) if data.is_free(data.cell_at(e.center)) else e.cell, 6.5).has(s.cell):
+		if e.alive() and e.shot <= 0.0 and e.shaken <= 0.0 and e.daze <= 0.0 and e.ship == null and d < r and _after(e, s):
+			if d > 2.2 and not data._steps(data.cell_at(e.center) if data.is_free(data.cell_at(e.center)) else e.cell, 5.2).has(s.cell):
 				continue  # до уступа ему ещё идти вокруг
 			r = d
 			best = e
@@ -1260,7 +1300,9 @@ func _screened(p: Vector2, foe: Squad) -> bool:
 func _shy(s: Squad) -> void:
 	if s.back_t > 0.0:
 		return
-	var foe := _threat(s, 6.2)
+	var foe := _threat(s, 3.9)
+	if s.firm and foe and (s.firm_t < 8.0 or foe.center.distance_to(s.center) > 2.4):
+		return  # приказ игрока важнее: пока враг не вплотную, стоят и стреляют
 	if foe == null:
 		if s.cover_post.x >= 0 and s.near.all(func(e: Squad) -> bool: return e.shot > 0.0 or e.shaken > 0.0 or e.center.distance_to(data.cell_center(s.cover_post)) > 7.5):
 			if occupant(s.cover_post, 0) == null:
@@ -1276,9 +1318,11 @@ func _shy(s: Squad) -> void:
 	var here := gap + (3.0 if _screened(s.center, foe) else 0.0) + 1.2
 	var best := Vector2i(-1, -1)
 	for c: Vector2i in steps:
-		if c == s.cell or occupant(c, 0) != null or Vector2(c - post).length() > 5.0:
+		if c == s.cell or occupant(c, 0) != null or Vector2(c - post).length() > 3.0:
 			continue
 		var p := data.cell_center(c)
+		if p.distance_to(foe.center) > s.shot:
+			continue  # туда не достать стрелой
 		if (p - s.center).normalized().dot(to) > 0.35:
 			continue
 		var w := 9.0
@@ -1457,6 +1501,7 @@ func _held_off(m: Soldier, v: Vector2) -> Vector2:
 			v += n * (far - l) * 3.0
 		if pushed:
 			v *= 0.45  # не скользит вдоль остриёв, а давит
+			v += f * maxf(0.0, sin(time * 3.1 + m.id * 2.3)) * 0.55  # то отшатнётся от острия, то снова лезет
 			e.held += 1
 			var weight := 11.0 if m.squad.boss != "" else 7.0 if m.squad.mass > 5.0 else 1.4 if m.squad.cls == "e_shield" else 1.0
 			e.brace -= TICK * PIKE_WEAR * (0.75 if e.cls == "pike" else 1.25) * weight * (0.6 if e.form == 3 else 1.0) * 14.0 / maxf(e.men.size(), 4.0)
@@ -1468,6 +1513,15 @@ func _brace(s: Squad) -> void:
 	if s.brace <= 0.0 and not s.broken:
 		s.broken = true
 		_say("pierced", Vector3(s.center.x, s.men[0].y, s.center.y), s)
+		# пролом там, где враг ближе всего: строй разлетается от этого места
+		var at := s.center
+		var low := INF
+		for e in s.near:
+			for o in e.men:
+				if o.pos.distance_squared_to(s.center) < low:
+					low = o.pos.distance_squared_to(s.center)
+					at = o.pos
+		_scatter(at, s.men[0].y, 2.4, 3.2, s.team, (s.center - at).normalized())
 	elif s.held == 0 or s.broken:
 		s.brace = minf(1.0, s.brace + TICK * 0.14)
 		if s.broken and s.brace >= 0.7:
@@ -1519,7 +1573,7 @@ func _separation(m: Soldier) -> Vector2:
 	var big := 0.32 if m.squad.mounted or m.squad.mass > 5.0 else 0.0
 	if big > 0.0 and data.nav(m.pos) >= 10:
 		big = 0.08  # на лестнице кони идут гуськом и не выталкивают друг друга в стену
-	var need := 0.27 + big
+	var need := (0.29 if m.target else 0.27) + big
 	for x in range(kx, kx + 2):
 		for z in range(kz, kz + 2):
 			var a: Variant = _grid.get(Vector2i(x, z))
@@ -1549,6 +1603,8 @@ func _man(m: Soldier) -> void:
 	m.prev_yaw = m.yaw
 	m.prev_walk = m.walk
 	m.flash = maxf(0.0, m.flash - TICK * 5.0)
+	m.jolt_t += TICK
+	m.loose = maxf(0.0, m.loose - TICK)
 	m.cool -= TICK
 	m.charged -= TICK
 	m.chill -= TICK
@@ -1631,6 +1687,7 @@ func _man(m: Soldier) -> void:
 				# сбивает только разогнавшийся; плотный строй щитов гасит удар конницы
 				var firm := t.squad.cls == "e_shield" and t.squad.men.size() >= 4 and t.squad.shaken <= 0.0 and t.squad.daze <= 0.0 and u.dot(Vector2(sin(t.yaw), cos(t.yaw))) < 0.0
 				if s.gone > 1.2:
+					_scatter(t.pos, t.y, 0.8, 1.6 * (0.45 if firm else 1.0), t.team, u)
 					_launch(t, (u + d / maxf(dist, 0.1) * 0.5).normalized(), (3.6 if s.mounted else 3.0) * (0.45 if firm else 1.0))
 				_hurt(t, s.dmg * 1.5 * _might(s) * (0.45 if firm and s.mounted else 1.0) * (0.4 if t.squad.spears() and t.squad.mode == Squad.Mode.HOLD and s.mounted else 1.0), u * 3.0, m)
 		else:
@@ -1718,16 +1775,18 @@ func _man(m: Soldier) -> void:
 	var l := step.length()
 	var v := Vector2.ZERO
 	if l > stop and s.wall_t <= 0.0 or l > 0.5:
-		v = step / l * minf(speed, l / TICK * 0.5)
+		v = step / l * minf(speed, l / TICK * 0.5) * (0.25 if m.loose > 0.0 else 1.0)
 	if m.swing >= 0.0 and not s.charge:
 		v *= 0.25
+	var apart := Vector2.ZERO
 	# стоящий в строю на своём месте соседей не расталкивает: места и так не пересекаются
 	if step_no % 2 == 0 and (marching or late or m.target or l > 0.3):
-		v += _separation(m) * 7.0
+		apart = _separation(m) * (12.0 if m.target else 7.0)
 	v += m.push
 	m.push *= 0.78
 	if m.team == 1:
 		v = _held_off(m, v)
+	v += apart  # после копий: иначе упёршиеся враги слипаются в одну кучу
 	m.climb = move_toward(m.climb, 0.0, TICK * 5.0)
 	if not barriers.is_empty() and not _walled(m):  # через свою рогатку перелезают: медленнее и чуть выше земли
 		for r in barriers:
@@ -1811,6 +1870,7 @@ func _tumble(m: Soldier) -> void:
 	m.pos = data.nearest_stand(_clear(m.pos, floor_y), floor_y)
 	m.y = data.floor_at(m.pos, floor_y + 0.3)
 	m.down = rng.randf_range(1.2, 1.7)
+	_jolt(m, Vector2(m.vel.x, m.vel.z).limit_length(1.0) * 0.3)
 	if m.hop - m.y > 1.5:  # с обрыва не встают
 		_hurt(m, 1e5, Vector2.ZERO, null)
 
@@ -1859,6 +1919,7 @@ func _fly(m: Soldier) -> void:
 		m.leap_cool = rng.randf_range(7.0, 10.0) if m.squad.boss == "" else 4.0
 		m.push = Vector2.ZERO
 		_say("leap", m.leap_to, m)
+		_scatter(m.pos, m.y, 0.9 if m.squad.boss == "" else 1.4, 1.8, 1 - m.team)
 		var hits := 0
 		for e in _enemies_near(m.pos, 0.75, m.team):
 			if hits < 3 and absf(e.y - m.y) < 0.6:
@@ -2079,7 +2140,7 @@ func _pick(m: Soldier, marching: bool) -> Soldier:
 	var melee := AGGRO if s.shot > 0.0 else SIGHT
 	if s.team == 0 and marching and not s.assault:
 		melee = s.reach + 0.2
-	elif s.wall_t > 0.0 or s.pikes():  # стена и копья бьют с места, вперёд только по приказу
+	elif s.wall_t > 0.0 or s.pikes() and not s.mop:  # стена и копья бьют с места, вперёд только по приказу
 		melee = s.reach + 0.25
 	elif s.team == 1:
 		melee = 0.6 if s.evade else 2.6
@@ -2099,9 +2160,18 @@ func _pick(m: Soldier, marching: bool) -> Soldier:
 					continue
 				best = o
 				best_d = d
-	if best and best_d > 0.6 and best != m.target and not data.clear_line(m.pos, m.y, best.pos):
-		best = null  # между ними стена или дом: не бьёмся лбом
+	if best and best_d > 0.6 and best != m.target and not data.clear_line(m.pos, m.y, best.pos) and not _over(m, best, best_d):
+		best = null  # между ними стена или дом: не бьёмся лбом, берём следующего
 		best_d = INF
+		if s.shot <= 0.0:
+			for e in s.near:
+				if e.hid or m.pos.distance_squared_to(e.center) > wide:
+					continue
+				for o in e.men:
+					var d := m.pos.distance_squared_to(o.pos)
+					if d < best_d and d < melee * melee and o.hp > 0.0 and not o.hidden and not o.aboard and absf(o.y - m.y) < 0.75 and (s.team == 1 or marching or o.pos.distance_squared_to(s.anchor) < LEASH * LEASH) and data.clear_line(m.pos, m.y, o.pos):
+						best = o
+						best_d = d
 	if s.shot > 0.0 and best_d > 0.8 and not marching and s.volley == Vector2.INF:
 		best = null
 		var r2 := INF
@@ -2123,6 +2193,14 @@ func _pick(m: Soldier, marching: bool) -> Soldier:
 					r2 = d
 					best = o
 	return best
+
+
+## Копьём достают и через телегу или бочки, но не через дом.
+func _over(m: Soldier, o: Soldier, d2: float) -> bool:
+	if m.squad.reach < 0.8 or d2 > m.squad.reach * m.squad.reach or absf(m.y - o.y) > 0.4:
+		return false
+	var mid := (m.pos + o.pos) * 0.5
+	return not houses.any(func(h: House) -> bool: return h.pos.distance_squared_to(mid) < 1.5)
 
 
 func _enemies_near(p: Vector2, r: float, team: int) -> Array[Soldier]:
@@ -2176,11 +2254,40 @@ func _strike(a: Soldier, t: Soldier, k: float, knock: float) -> void:
 			return
 	if front and rng.randf() < chance:
 		t.push += d * knock * 0.5 / t.squad.mass
+		_jolt(t, d * 0.22)
 		_say("block", Vector3(t.pos.x, t.y + 0.35, t.pos.y), null)
 		return
 	_hurt(t, dmg, d * knock * 1.5, a)
+	if s.big() and s.boss == "":
+		_scatter(t.pos, t.y, 0.95, 1.7, t.team, d)
 	if s.relic == "hammer" and rng.randf() < 0.15:
 		_launch(t, d, 3.0)
+
+
+## Качнуть бойца, как упругую куклу. Картинку считает BattleView.
+func _jolt(m: Soldier, by: Vector2) -> void:
+	m.jolt = by / (1.0 if m.squad.mass < 4.0 else 3.0)
+	m.jolt_t = 0.0
+
+
+## Строй разлетается: всех вокруг отбрасывает от места p и в сторону to, на место они возвращаются не сразу.
+func _scatter(p: Vector2, y: float, r: float, power: float, team: int, to := Vector2.ZERO) -> void:
+	for s in squads:
+		if s.team != team or s.mass > 4.0 or s.relic == "anchor" or s.center.distance_to(p) > r + 3.0:
+			continue
+		for m in s.men:
+			var d := m.pos - p
+			var l := d.length()
+			if l > r or absf(m.y - y) > 0.6 or m.air or m.aboard or m.down > 0.0 or m.leap >= 0.0:
+				continue
+			var way := (d / maxf(l, 0.05) + to * 0.7).normalized().rotated(rng.randf_range(-0.8, 0.8))
+			var k := power * rng.randf_range(0.6, 1.4) * (1.0 - 0.5 * l / r) * (0.55 if s.form == 3 or s.wall_t > 0.0 else 1.0) / sqrt(maxf(s.mass, 0.8))
+			m.push += way * k
+			m.loose = maxf(m.loose, 0.4 * k)
+			if k > 2.4 and l < r * 0.6 and rng.randf() < 0.5:
+				_launch(m, way, k)  # ближайших к пролому сбивает с ног
+				continue
+			_jolt(m, way * 0.2 * k)
 
 
 ## Упавшего прикрывает щитом сосед.
@@ -2210,6 +2317,8 @@ func _hurt(t: Soldier, dmg: float, push: Vector2, by: Soldier) -> void:
 	t.flash = 1.0
 	if t.squad.relic != "anchor":
 		t.push += push / t.squad.mass
+	if push.length_squared() > 0.0001:
+		_jolt(t, push.normalized() * clampf(0.2 + dmg * 0.035, 0.26, 0.6))
 	if by and t.target == null and t.squad.skirt <= 0.0 and by.squad.shot <= 0.0 and not t.aboard and absf(by.y - t.y) < 0.75:
 		t.target = by
 	_say("hit", Vector3(t.pos.x, t.y + 0.35, t.pos.y), t)
@@ -2217,6 +2326,12 @@ func _hurt(t: Soldier, dmg: float, push: Vector2, by: Soldier) -> void:
 		t.dead = 0.0
 		t.target = null
 		t.way = rng.randi() % 5
+		if by and not t.air and t.leap < 0.0 and not t.aboard and t.squad.mass < 4.0 and push.length_squared() > 0.01 and rng.randf() < (0.75 if by.squad.mass > 2.0 else 0.3):
+			var k := rng.randf_range(1.1, 1.7) * (1.35 if by.squad.mass > 2.0 else 1.0)  # удар отбрасывает тело
+			var u := push.normalized()
+			t.air = true
+			t.hop = t.y
+			t.vel = Vector3(u.x * k, 1.3 + k * 0.45, u.y * k)
 		var sq := t.squad
 		if sq.team == 0:
 			sq.recent += 1.0

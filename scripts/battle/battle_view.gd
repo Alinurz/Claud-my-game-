@@ -68,7 +68,7 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 		var pack := Pack.new()
 		pack.mm = mm
 		pack.buf.resize(CAPACITY * 20)
-		pack.size = t.size
+		pack.size = UnitTypes.body(cls)
 		pack.ranged = t.range > 0.0
 		_men[cls] = pack
 	_poles = _multi(IslandView.mesh_of("squad_flag", "pole"), island.surface, 40)
@@ -85,7 +85,7 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 	_graves = _multi(IslandView.mesh_of("grave"), island.surface, 12)
 	_torches = _multi(IslandView.mesh_of("torch"), island.surface, 120, false, false, false)
 	_glows = _marks(0.0, 0.9, 120, 0.3)
-	_stains = _marks(0.0, 0.9, 90, 0.12)
+	_stains = _marks(0.0, 0.9, 150, 0.12)
 	_tiles = _marks(1.0, 0.4, 320, 0.45)
 	_dots = _marks(0.0, 0.9, 400, 0.7)
 	_rings = _marks(1.0, 0.5, 40, 0.35)
@@ -221,7 +221,26 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	var c := cos(a) * k
 	var n := sin(a) * k
 	pack.buf[o] = c
-	pack.buf[o + 1] = 0.0
+	# упругость: удар сжимает и отклоняет тело, оно качается обратно; перед своим ударом боец приседает и выпрямляется в выпаде
+	var bend := Vector2.ZERO
+	var tall := 1.0
+	var jt := m.v_jolt_t + alpha * Battle.TICK
+	if jt < 0.9 and m.v_jolt != Vector2.ZERO:
+		bend = m.v_jolt * sin(jt * 15.0) * exp(-jt * 5.0) * 1.35
+		tall -= m.v_jolt.length() * sin(jt * 22.0) * exp(-jt * 6.0) * 0.8
+	if m.v_swing >= 0.0 and not pack.ranged and m.v_dead < 0.0:
+		var q := (m.v_swing + alpha * Battle.TICK) / 0.72
+		var wind := smoothstep(0.0, 0.26, q) * (1.0 - smoothstep(0.28, 0.42, q))
+		var hit := smoothstep(0.3, 0.45, q) * (1.0 - smoothstep(0.55, 1.0, q))
+		tall += hit * 0.07 - wind * 0.13
+		bend += Vector2(sin(a), cos(a)) * (hit * 0.3 - wind * 0.12)
+	tall += absf(sin(lerpf(m.v_walk0, m.v_walk1, alpha))) * m.v_amp * 0.05
+	var wide := 1.0 / sqrt(maxf(tall, 0.4))
+	c *= wide
+	n *= wide
+	pack.buf[o] = c
+	pack.buf[o + 2] = n
+	pack.buf[o + 1] = bend.x * k
 	pack.buf[o + 2] = n
 	pack.buf[o + 3] = lerpf(m.v_from.x, m.v_to.x, alpha)
 	pack.buf[o + 4] = 0.0
@@ -230,11 +249,11 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 		var deck: Transform3D = _rides[s]
 		var up := deck.basis.y
 		high += deck.origin.y - 0.02 - (up.x * (pack.buf[o + 3] - deck.origin.x) + up.z * (lerpf(m.v_from.y, m.v_to.y, alpha) - deck.origin.z)) / up.y
-	pack.buf[o + 5] = k
+	pack.buf[o + 5] = k * tall
 	pack.buf[o + 6] = 0.0
 	pack.buf[o + 7] = high
 	pack.buf[o + 8] = -n
-	pack.buf[o + 9] = 0.0
+	pack.buf[o + 9] = bend.y * k
 	pack.buf[o + 10] = c
 	pack.buf[o + 11] = lerpf(m.v_from.y, m.v_to.y, alpha)
 	var f := 1.0 + m.v_flash * 0.9
@@ -248,7 +267,7 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	pack.buf[o + 16] = lerpf(m.v_walk0, m.v_walk1, alpha)
 	pack.buf[o + 17] = m.v_amp + (2.0 if m.v_stance else 0.0) + 4.0 * s.dye
 	pack.buf[o + 18] = 0.0 if m.v_swing < 0.0 else clampf((m.v_swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 1.0)
-	pack.buf[o + 19] = m.way + clampf((m.v_dead + alpha * Battle.TICK) / 2.8, 0.002, 0.995) if m.v_dead >= 0.0 else m.id % 5 + m.v_low if m.v_low > 0.0 else 0.0
+	pack.buf[o + 19] = m.way + clampf((m.v_dead - 0.14 + alpha * Battle.TICK) / 2.66, 0.002, 0.995) if m.v_dead >= 0.0 else m.id % 5 + m.v_low if m.v_low > 0.0 else 0.0
 
 
 func _draw_arrows(alpha: float) -> void:
@@ -313,11 +332,12 @@ func _draw_ships(alpha: float) -> void:
 ## Кровь: брызги в сторону удара и пятна, которые за несколько секунд впитываются.
 func _bleed(m: Soldier, heavy: bool) -> void:
 	var p := Vector3(m.pos.x, m.y, m.pos.y)
-	puff(p + Vector3(0, 0.34, 0), Color("b3222b"), 1.25 if heavy else 0.85, 2.0 if heavy else 1.45)
-	for i in 3 if heavy else 1:
-		var o := Vector2.from_angle(randf() * TAU) * randf_range(0.05, 0.38)
-		_stain.append([Vector3(p.x + o.x, p.y + 0.03, p.z + o.y), randf_range(0.1, 0.17) * (1.7 if heavy else 1.0), battle.time])
-	while _stain.size() > 90:
+	var to := m.jolt.normalized()
+	puff(p + Vector3(0, 0.34, 0), Color("b3222b"), 1.6 if heavy else 1.1, 2.1 if heavy else 1.6, Vector3(to.x, 0.55, to.y))
+	for i in 5 if heavy else 2:  # капли ложатся в сторону удара
+		var o := (to * randf_range(0.1, 0.65)).rotated(randf_range(-0.6, 0.6)) + Vector2.from_angle(randf() * TAU) * 0.12
+		_stain.append([Vector3(p.x + o.x, p.y + 0.03, p.z + o.y), randf_range(0.1, 0.19) * (1.7 if heavy else 1.0), battle.time])
+	while _stain.size() > 150:
 		_stain.pop_front()
 
 
@@ -342,7 +362,7 @@ func _draw_torches(alpha: float) -> void:
 			var m := s.men[i]
 			var p := m.v_from.lerp(m.v_to, alpha)
 			var y := lerpf(m.v_y0, m.v_y1, alpha)
-			var k: float = UnitTypes.T[s.cls].size
+			var k := UnitTypes.body(s.cls)
 			_torches.set_instance_transform(n, Transform3D(Basis(Vector3.UP, m.yaw).scaled(Vector3.ONE * 1.15), Vector3(p.x + cos(m.yaw) * 0.16 * k, y + 0.3 * k, p.y - sin(m.yaw) * 0.16 * k)))
 			_mark(_glows, n, Vector3(p.x, y + 0.04, p.y), 2.3 + 0.2 * sin(battle.time * 9.0 + i * 3.0), Color(1.0, 0.62, 0.25, 0.3))
 			n += 1
@@ -533,7 +553,7 @@ func _make_puff() -> CPUParticles3D:
 	return p
 
 
-func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0) -> void:
+func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0, dir := Vector3.UP) -> void:
 	_burst += 1
 	if _burst > 5 and size < 2.0:  # в большой свалке десятки брызг за кадр дают рывок, а глазу хватает нескольких
 		return
@@ -541,6 +561,8 @@ func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0) -> void:
 	_puff = (_puff + 1) % _puffs.size()
 	p.position = at
 	p.color = color
+	p.direction = dir
+	p.spread = 75.0 if dir == Vector3.UP else 38.0
 	p.scale_amount_min = 0.7 * size
 	p.initial_velocity_min = 0.7 * speed
 	p.initial_velocity_max = 1.5 * speed
@@ -601,13 +623,14 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 	match kind:
 		"hit":
 			_bleed(extra, false)
-			Sfx.at(["hit", "clash", "clash"].pick_random(), pos, -7.0, 0.2)
+			Sfx.at(["thump", "thump", "stab", "hit", "clash"].pick_random(), pos, -5.0, 0.14)
 		"block":
 			puff(pos, Color("ffe9a8"), 0.6)
 			Sfx.at("block", pos, -8.0, 0.26)
 		"death":
 			_bleed(extra, true)
-			Sfx.at("fall", pos, -8.0, 0.3)
+			Sfx.at("thump", pos, -3.0, 0.12)
+			Sfx.at(["cry", "fall"].pick_random(), pos, -9.0, 0.45)
 		"shot":
 			Sfx.at("arrow", pos, -12.0, 0.12)
 		"leap":
@@ -624,7 +647,13 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 			Sfx.play("charge" if kind_of == "charge" else "build" if kind_of == "barricade" else "shout", -5.0)
 		"launch":
 			puff(pos, Color("d8c7a2"), 1.1, 1.3)
-			Sfx.at("hit", pos, -3.0, 0.08)
+			Sfx.at("crash", pos, -4.0, 0.25)
+		"pierced":
+			for i in 7:
+				var d := Vector2.from_angle(i * TAU / 7) * 0.8
+				puff(pos + Vector3(d.x, 0.1, d.y), Color("cdbb9a"), 2.0, 1.3)
+			Sfx.at("crash", pos, 1.0, 0.3)
+			Sfx.at("shout", pos, -7.0, 0.5)
 		"sink":
 			puff(pos, Color("e8f6f6"), 1.8, 2.0)
 			Sfx.at("splash", pos, -6.0, 0.15)

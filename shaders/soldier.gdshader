@@ -63,7 +63,7 @@ void vertex() {
 			v.z += hit * 0.12;
 		} else if (style == 1) {
 			rx(v, n, sh_r, sw * 0.12 + st * 1.38);
-			v.z += -wind * 0.16 + hit * 0.34;
+			v.z += -wind * 0.2 + hit * 0.46;
 			v.y += st * 0.06;
 		} else if (style == 2) {
 			rx(v, n, sh_r, sw * 0.5 - st * 1.45);

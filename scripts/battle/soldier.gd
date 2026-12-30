@@ -49,6 +49,9 @@ var torch := false
 var trail: Array[Vector2] = []  ## свой обход, когда до места в строю не дойти по прямой
 var climb := 0.0            ## перелезает через свою рогатку: 0..1
 var trail_t := 0.0          ## когда можно искать обход снова
+var jolt := Vector2.ZERO     ## последний удар: куда и насколько сильно качнуло
+var jolt_t := 9.0           ## сколько секунд назад
+var loose := 0.0            ## выбит из строя: ещё столько не спешит на место
 var narrow := false          ## идёт по узкому подъёму
 
 ## Снимок для картинки: пока следующий шаг считается, на экране остаётся прошлый.
@@ -66,6 +69,8 @@ var v_swing := -1.0
 var v_flash := 0.0
 var v_dead := -1.0
 var v_low := 0.0             ## лежит или летит: насколько завалился
+var v_jolt := Vector2.ZERO
+var v_jolt_t := 9.0
 var v_stance := false
 var v_deck := false
 var v_hidden := false
@@ -84,6 +89,8 @@ func show() -> void:
 	v_amp = clampf(amp, 0.0, 1.0)
 	v_swing = swing
 	v_flash = flash
+	v_jolt = jolt
+	v_jolt_t = jolt_t
 	v_dead = dead
 	v_low = 0.16 if air else minf(0.3, down * 0.5) if down > 0.0 else 0.0
 	v_stance = target != null or torch or swing >= 0.0 or squad.wall_t > 0.0 or squad.charge

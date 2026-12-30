@@ -3,6 +3,11 @@ extends RefCounted
 ## Таблица баланса. Расстояния в игровых единицах (клетка = 2), время в секундах.
 ## block - шанс отбить удар спереди, block_arrow - стрелу; mass - стойкость к отбрасыванию.
 
+## Во сколько раз нарисованный воин крупнее модели. Великаны и так велики, их растим меньше.
+static func body(cls: String) -> float:
+	return T[cls].size * (1.15 if T[cls].size < 1.25 else 1.07)
+
+
 const T := {
 	"sword": {title = "Мечники", hp = 12.0, speed = 1.55, dmg = 3.0, reach = 0.5, cd = 1.1, block = 0.4, block_arrow = 0.75, mass = 1.2, range = 0.0, style = 0, size = 1.0,
 		ability = "wall", cooldown = 34.0, note = "Держат стрелы и проход. Уступают копьям."},

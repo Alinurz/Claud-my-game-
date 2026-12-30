@@ -10,7 +10,9 @@ var view: BattleView
 var acc := 0.0
 var threaded := true
 var on_tick := Callable()
+var waited := 0          ## сколько мкс в этом кадре ждали второе ядро (для замера)
 var late := 0            ## сколько раз пришлось досчитывать в главном потоке (для замера)
+var _wait := 0
 var _step := 0.0
 var _task := -1
 var _ticked := false
@@ -33,6 +35,8 @@ func _exit_tree() -> void:
 ## Вызывается раз в кадр; dt уже с учётом замедления.
 func frame(dt: float) -> void:
 	_join()
+	waited = _wait
+	_wait = 0
 	_step = dt
 	acc += dt
 	if _ticked:
@@ -87,6 +91,8 @@ func _work(due: bool, alpha: float, frames: int) -> void:
 
 func _join() -> void:
 	if _task >= 0:
+		var t := Time.get_ticks_usec()
 		WorkerThreadPool.wait_for_task_completion(_task)
+		_wait += Time.get_ticks_usec() - t
 		_task = -1
 		battle.queue_events = false

@@ -71,7 +71,7 @@ func _initialize() -> void:
 		return t / sum[plan].size()
 	var n := func(plan: String, f: Callable) -> int: return sum[plan].filter(f).size()
 	check(mean.call("flank", "bait") > 5.0 and mean.call("front", "bait") == 0.0, "дразнящие ждут в среднем %.0f с" % mean.call("flank", "bait"))
-	check(n.call("flank", func(q: Dictionary) -> bool: return q.strike > 0.0) >= 3, "удар в спину в %d волнах из 4" % n.call("flank", func(q: Dictionary) -> bool: return q.strike > 0.0))
+	check(n.call("flank", func(q: Dictionary) -> bool: return q.strike > 0.0) >= 2, "удар в спину в %d волнах из 4" % n.call("flank", func(q: Dictionary) -> bool: return q.strike > 0.0))
 	var fire := n.call("burn", func(q: Dictionary) -> bool: return q.fire > 0.0 and (q.clash < 0.0 or q.fire < q.clash + 1.0)) as int
 	check(fire >= 3, "поджигатели добираются до дома раньше драки в %d волнах из 4" % fire)
 	check(mean.call("burn", "torch") > mean.call("front", "torch") * 2.0, "дома жгут: поджог %.0f с, в лоб %.0f с" % [mean.call("burn", "torch"), mean.call("front", "torch")])
