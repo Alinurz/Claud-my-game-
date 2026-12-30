@@ -11,7 +11,7 @@ uniform vec2 map_size;
 uniform vec3 foam_color : source_color = vec3(0.97, 0.98, 0.95);
 varying vec3 wpos;
 varying float cloud;
-varying float dist_v;
+varying float haze;
 
 float shore(vec2 p) {
 	return (texture(shore_map, (p - map_origin) / map_size).r * 255.0 - 32.0) / 255.0 * 14.0;
@@ -27,6 +27,7 @@ void vertex() {
 	VERTEX.y += h * calm * (0.7 + 0.5 * tide_wind) + sin(t * 0.7) * 0.03;
 	wpos = VERTEX;
 	cloud = cloud_shade(p);
+	haze = haze_amount(wpos);  // море мелко разбито на треугольники, по вершинам разницы не видно, а видеоядру легче
 }
 
 void fragment() {
@@ -58,7 +59,7 @@ void fragment() {
 	ALBEDO = c;
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(vec3(0.0, 1.0, 0.0), fn, 0.5), 0.0)).xyz);
 	EMISSION = c * vec3(0.34, 0.37, 0.42);
-	FOG = vec4(tide_haze.rgb, haze_amount(wpos));
+	FOG = vec4(tide_haze.rgb, haze);
 }
 
 void light() {

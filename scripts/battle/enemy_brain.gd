@@ -113,6 +113,14 @@ func think(dt: float) -> void:
 func _decide(s: Squad, danger: Dictionary) -> void:
 	if s.shot > 0.0 and s.storm <= 0.0 and _shooter(s):
 		return
+	if b.arena:  # здесь дерутся войска, а не жгут дома
+		_hunt(s)
+		return
+	if s.big() and s.storm <= 0.0 and not (s.goal and s.mode == Squad.Mode.HOLD and s.cell in s.goal.doors):  # великан не проходит мимо строя, который стоит рядом
+		var o := _foe(s, 5.5)
+		if o and (o.shot <= 0.0 or s.boss == "") and absf(b.data.height_at(o.center) - s.men[0].y) < 0.6 and _at(s, o):
+			s.goal = null
+			return
 	if s.goal and s.goal.burnt:
 		s.goal = null
 	var lead := b.by_id(s.guard_id)
@@ -494,6 +502,22 @@ func _hunt(s: Squad) -> void:
 	var list := b.squads.filter(func(o: Squad) -> bool: return o.team == 0 and not o.inside() and not o.hid)
 	list.sort_custom(func(x: Squad, y: Squad) -> bool: return x.center.distance_squared_to(s.center) < y.center.distance_squared_to(s.center))
 	for o: Squad in list:
+		# к этому отряду уже идут другие: не стоят в очереди за спинами, а заходят с другого бока
+		var c := b.data.cell_at(o.center)
+		if s.shot <= 0.0 and s.center.distance_to(o.center) > 3.4 and b.squads.any(func(q: Squad) -> bool: return q != s and q.team == 1 and q.shot <= 0.0 and q.ship == null and q.shaken <= 0.0 and (q.cell == c or q.fighting and q.center.distance_to(o.center) < 1.5)):
+			var best := Vector2i(-1, -1)
+			var low := INF
+			for n: Vector2i in b.data.neighbours(c):
+				if b.occupant(n, 1) in [null, s] and b.data.level(n) == b.data.level(c):
+					var w := b.data.cell_center(n).distance_to(s.center) + (0.0 if n != s.cell else -1.0)
+					for q in b.squads:
+						if q != s and q.team == 1 and q.ship == null and q.center.distance_to(b.data.cell_center(n)) < 1.5:
+							w += 2.0
+					if w < low:
+						low = w
+						best = n
+			if best.x >= 0 and (s.cell == best or b.go(s, best, danger_map(s, o))):
+				return
 		if _at(s, o):
 			return
 

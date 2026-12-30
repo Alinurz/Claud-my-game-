@@ -3,19 +3,22 @@ extends RefCounted
 ## Бои для просмотра: два войска на одном острове, без кораблей и волн. Отряды решают сами.
 
 const ISLAND := "isle_26"
-## название, свои [класс, число], враги, опыт своих (0-3), узкий проход
+## название, свои [класс, число], враги, опыт своих (0-3), узкий проход, сила врагов (подобрана так, чтобы исход был не решён)
 const LIST := [
-	["10 на 10", [["sword", 10]], [["e_grunt", 10]], 0, false],
-	["20 на 20", [["sword", 12], ["archer", 8]], [["e_grunt", 13], ["e_bow", 7]], 1, false],
-	["50 на 50", [["sword", 14], ["spear", 12], ["heavy", 12], ["archer", 12]], [["e_grunt", 13], ["e_grunt", 13], ["e_shield", 12], ["e_bow", 12]], 1, false],
-	["100 на 100", [["sword", 16], ["sword", 16], ["spear", 16], ["heavy", 16], ["archer", 16], ["archer", 14], ["crossbow", 6]], [["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_shield", 14], ["e_shield", 14], ["e_runner", 12], ["e_bow", 12]], 1, false],
-	["15 ветеранов против 60", [["heavy", 15]], [["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15]], 3, false],
-	["50 против 150", [["sword", 14], ["heavy", 14], ["spear", 12], ["archer", 10]], [["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_shield", 14], ["e_shield", 14], ["e_runner", 14], ["e_bow", 14], ["e_bow", 14]], 2, false],
-	["Пехота против копий", [["spear", 14], ["pike", 14]], [["e_grunt", 16], ["e_grunt", 16], ["e_shield", 14]], 1, false],
-	["Всадники против щитов", [["cavalry", 10], ["cavalry", 10]], [["e_shield", 14], ["e_shield", 14]], 1, false],
-	["Великаны против строя", [["spear", 14], ["heavy", 14], ["archer", 14]], [["e_brute", 1], ["e_brute", 1], ["e_brute", 1], ["e_giant", 1]], 1, false],
-	["Узкий проход: 14 против 60", [["spear", 14], ["archer", 12]], [["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15]], 2, true],
+	["10 на 10", [["sword", 10]], [["e_grunt", 10]], 0, false, 1.53],
+	["20 на 20", [["sword", 12], ["archer", 8]], [["e_grunt", 13], ["e_bow", 7]], 1, false, 1.68],
+	["50 на 50", [["sword", 14], ["spear", 12], ["heavy", 12], ["archer", 12]], [["e_grunt", 13], ["e_grunt", 13], ["e_shield", 12], ["e_bow", 12]], 1, false, 2.03],
+	["100 на 100", [["sword", 16], ["sword", 16], ["spear", 16], ["heavy", 16], ["archer", 16], ["archer", 14], ["crossbow", 6]], [["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_shield", 14], ["e_shield", 14], ["e_runner", 12], ["e_bow", 12]], 1, false, 1.7],
+	["15 ветеранов против 60", [["veteran", 15]], [["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15]], 3, false, 1.56],
+	["50 против 150", [["sword", 14], ["heavy", 14], ["spear", 12], ["archer", 10]], [["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_grunt", 16], ["e_shield", 14], ["e_shield", 14], ["e_runner", 14], ["e_bow", 14], ["e_bow", 14]], 2, false, 1.07],
+	["Пехота против копий", [["spear", 14], ["pike", 14]], [["e_grunt", 16], ["e_grunt", 16], ["e_shield", 14]], 1, false, 1.23],
+	["Всадники против щитов", [["cavalry", 10], ["cavalry", 10]], [["e_shield", 14], ["e_shield", 14]], 1, false, 1.16],
+	["Великаны против строя", [["spear", 14], ["heavy", 14], ["archer", 14]], [["e_brute", 1], ["e_brute", 1], ["e_brute", 1], ["e_giant", 1]], 1, false, 1.72],
+	["Узкий проход: 14 против 60", [["spear", 14], ["archer", 12]], [["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15], ["e_grunt", 15]], 2, true, 1.02],
 ]
+
+
+static var tune := 0.0  ## сила врагов для подбора равных боёв (tests/arena_tune.gd)
 
 
 ## Самая большая ровная площадка острова.
@@ -77,7 +80,8 @@ static func fill(b: Battle, n: int) -> void:
 		var free := cells.filter(func(c: Vector2i) -> bool: return not kind[4] or team == 1 or b.data.level(c) == b.data.level(a))
 		free.sort_custom(func(x: Vector2i, y: Vector2i) -> bool: return b.data.cell_center(x).distance_to(at) < b.data.cell_center(y).distance_to(at))
 		for q: Array in kind[1 + team]:
-			var s := b.add_squad(team, q[0], q[1], free.pop_front(), UnitTypes.LEVEL_POWER[kind[3]] if team == 0 else 1.0)
+			var s := b.add_squad(team, q[0], q[1], free.pop_front(), UnitTypes.LEVEL_POWER[kind[3]] if team == 0 else (tune if tune > 0.0 else float(kind[5])))
+			s.steady = 0.45  # бьются до последнего, а не бегут после первых потерь
 			s.face = atan2(foe.x - s.anchor.x, foe.y - s.anchor.y)
 			for m in s.men:
 				m.yaw = s.face

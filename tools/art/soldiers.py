@@ -165,6 +165,9 @@ def soldier(kind):
         body(m, r, '#7fa06c', cream); arm(m, 1, '#7fa06c', 4); arm(m, -1, '#7fa06c', 3); head(m, r, '#6b8c5e'); bow(m, arm(Mesh(), 1, coral, 4)); quiver(m, r)
     elif kind == 'heavy':
         body(m, r, dark, GOLD, bulk=1.22, armor=STEEL, cape=dark); arm(m, 1, STEEL_D, 4, b=1.2, pad=STEEL, glove=STEEL_D); h = arm(m, -1, STEEL_D, 3, b=1.2, pad=STEEL, glove=STEEL_D); head(m, r, 'great', plume=coral); axe(m, h, .42, big=True, col=STEEL)
+    elif kind == 'veteran':                          # закрытый золотой шлем с высоким гребнем, плащ, меч и большой щит
+        body(m, r, dark, GOLD, bulk=1.14, armor='#8b95a6', cape=dark); arm(m, 1, STEEL_D, 4, b=1.12, pad=GOLD, glove=STEEL_D); h = arm(m, -1, STEEL_D, 3, b=1.12, pad=GOLD, glove=STEEL_D); iron(m, r, STEEL, GOLD, R=.106, top=.6); crest(m, cream, .2, z1=-.17, w=.045)
+        sword(m, h, .34, w=.036); round_shield(m, arm(Mesh(), 1, coral, 4, b=1.12), .155, dark, GOLD)
     elif kind == 'crossbow':
         body(m, r, '#7e95ad', cream, armor='#8a6450'); arm(m, 1, '#7e95ad', 4); h = arm(m, -1, '#7e95ad', 3); head(m, r, 'cap'); quiver(m, r)
         V, F = beam(h + [.04, 0, -.05], h + [.04, .0, .24], .034); m.add(V, F, WOOD, P(3))
@@ -387,7 +390,7 @@ def torch():
     V, F = lathe([(.27, .03), (.33, .055), (.4, .035), (.48, .002)], 6); m.add(V, F, '#ffb347', glow=True); V, F = lathe([(.29, .02), (.34, .034), (.41, .002)], 5, pos=(0, .0, .025)); m.add(V, F, '#fff0a8', glow=True); return m
 
 
-KINDS = ['sword', 'spear', 'archer', 'heavy', 'crossbow', 'berserk', 'cavalry', 'e_grunt', 'e_shield', 'e_bow', 'e_runner', 'e_brute', 'e_jarl', 'e_hurler', 'e_giant', 'e_leaper', 'engineer', 'pike']
+KINDS = ['sword', 'spear', 'archer', 'heavy', 'crossbow', 'berserk', 'cavalry', 'e_grunt', 'e_shield', 'e_bow', 'e_runner', 'e_brute', 'e_jarl', 'e_hurler', 'e_giant', 'e_leaper', 'engineer', 'pike', 'veteran']
 ITEMS = {f's_{k}': (lambda k=k: cloth(soldier(k), k)) for k in KINDS} | {f's_{k}': (lambda k=k: boss(k)) for k in ('b_iron', 'b_frost', 'b_sigga')} | {
     'grave': grave, 'fort_tower': fort_tower, 'spikes': spikes, 'torch': torch,
     'ship_s': lambda: longship(1, 3.0, .95, 3), 'ship_m': lambda: longship(2, 4.2, 1.2, 4), 'ship_l': lambda: longship(3, 5.6, 1.5, 6),

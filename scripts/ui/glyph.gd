@@ -70,7 +70,7 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 			ln.call(Vector2(-1.2, -11.4), Vector2(-1.2, 11.4), 0.5)
 			ln.call(Vector2(-10, 0), Vector2(9, 0), 0.8)
 			pl.call([Vector2(13, 0), Vector2(7, -4), Vector2(7, 4)])
-		"heavy":
+		"heavy", "veteran":
 			ln.call(Vector2(0, -8), Vector2(0, 12))
 			pl.call([Vector2(1, -9), Vector2(11, -12), Vector2(12, 3), Vector2(1, -2)])
 			pl.call([Vector2(-1, -9), Vector2(-11, -12), Vector2(-12, 3), Vector2(-1, -2)])

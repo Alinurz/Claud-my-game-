@@ -231,7 +231,7 @@ func _initialize() -> void:
 		var stand := Vector2i(-1, -1)
 		for c: Vector2i in b.data.reachable_from(h.doors[0]):
 			var far := b.data.cell_center(c).distance_to(boss.center)
-			if far > 4.0 and far < 6.0 and b.data.is_free(c):
+			if far > 4.0 and far < 6.0 and b.data.is_free(c) and not b.wall_between(b.data.cell_center(c), b.data.height_at(b.data.cell_center(c)), boss.center, boss.men[0].y, false):
 				stand = c
 		var near_bows := b.add_squad(0, "archer", 14, stand)
 		if told:

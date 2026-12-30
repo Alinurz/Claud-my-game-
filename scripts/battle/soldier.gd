@@ -29,6 +29,8 @@ var rest := 0.0              ## ранен, уступил место в пер�
 var cool := 0.0
 var swing := -1.0            ## время с начала удара, -1 - не бьёт
 var fired := false
+var move := 0                ## вид удара: 0 обычный, 1 сбоку, 2 щитом, 4 сверху двумя руками, 5 пинок
+var guard := 0.0             ## закрылся щитом или скрестил клинок: сколько ещё держит
 var walk := 0.0
 var prev_walk := 0.0
 var amp := 0.0
@@ -76,6 +78,8 @@ var v_walk1 := 0.0
 var v_amp := 0.0
 var v_swing := -1.0
 var v_flash := 0.0
+var v_move := 0
+var v_guard := 0.0
 var v_dead := -1.0
 var v_low := 0.0             ## лежит или летит: насколько завалился
 var v_jolt := Vector2.ZERO
@@ -117,10 +121,13 @@ func show() -> void:
 	v_amp = clampf(amp, 0.0, 1.0)
 	v_swing = swing
 	v_flash = flash
+	v_move = move
+	v_guard = guard
 	v_jolt = jolt
 	v_jolt_t = jolt_t
 	v_dead = dead
 	v_low = 0.16 if air else minf(0.3, down * 0.5) if down > 0.0 else 0.0
-	v_stance = target != null or torch or swing >= 0.0 or squad.wall_t > 0.0 or squad.charge
+	if dead < 0.0:  # погибший падает из той позы, в которой стоял
+		v_stance = target != null or torch or swing >= 0.0 or squad.wall_t > 0.0 or squad.charge
 	v_deck = aboard
 	v_hidden = hidden

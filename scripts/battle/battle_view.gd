@@ -286,8 +286,12 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	pack.buf[o + 15] = 1.0
 	pack.buf[o + 16] = lerpf(m.v_walk0, m.v_walk1, alpha)
 	pack.buf[o + 17] = m.v_amp + (2.0 if m.v_stance else 0.0) + 4.0 * s.dye
-	pack.buf[o + 18] = 0.0 if m.v_swing < 0.0 else clampf((m.v_swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 1.0)
-	pack.buf[o + 19] = m.way + clampf((m.v_dead - 0.14 + alpha * Battle.TICK) / 2.66, 0.002, 0.995) if m.v_dead >= 0.0 else m.id % 5 + m.v_low if m.v_low > 0.0 else 0.0
+	pack.buf[o + 18] = 0.0
+	if m.v_guard > 0.0 and not pack.ranged and m.v_dead < 0.0:
+		pack.buf[o + 18] = 3.0 + clampf(1.0 - (m.v_guard - alpha * Battle.TICK) / 0.5, 0.0, 0.99)
+	elif m.v_swing >= 0.0:
+		pack.buf[o + 18] = (0 if pack.ranged else m.v_move) + clampf((m.v_swing + alpha * Battle.TICK) / (0.95 if pack.ranged else 0.72), 0.0, 0.99)
+	pack.buf[o + 19] = m.way + clampf((m.v_dead - 0.05 + alpha * Battle.TICK) / (Battle.LIE - 0.05), 0.002, 0.995) if m.v_dead >= 0.0 else m.id % 5 + m.v_low if m.v_low > 0.0 else 0.0
 
 
 func _draw_arrows(alpha: float) -> void:
@@ -712,6 +716,19 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 		"block":
 			puff(pos, Color("ffe9a8"), 0.6)
 			Sfx.at("block", pos, -8.0, 0.26)
+		"parry":  # клинок о клинок: искры и глухой стук
+			for i in 2:
+				puff(pos + Vector3(0, 0.05, 0), Color("fff0b0"), 0.7, 2.2)
+			if _slash.size() < 48:
+				_slash.append([pos, Vector2.from_angle(randf() * TAU), 0.6, Color(1.0, 0.95, 0.7), battle.time])
+			Sfx.at("block", pos, -6.0, 0.3)
+		"stomp":
+			for i in 5:
+				var d := Vector2.from_angle(i * TAU / 5) * 0.7
+				puff(pos + Vector3(d.x, 0.1, d.y), Color("cdbb9a"), 1.9, 1.2)
+			Sfx.at("slam", pos, -6.0, 0.3)
+			if shaken.is_valid():
+				shaken.call(0.45)
 		"death":
 			_bleed(extra, true)
 			Sfx.at("thump", pos, -3.0, 0.12)

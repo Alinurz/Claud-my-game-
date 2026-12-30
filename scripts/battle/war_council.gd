@@ -4,11 +4,13 @@ extends RefCounted
 ## Командует только теми, кому игрок ничего не приказывал (Squad.own). Приказ игрока всегда важнее.
 
 const PERIOD := 1.0
+const SHORE := 3.1            ## ближе этого к месту причаливания не стоят
+static var CLEAR := 6.5            ## стрелки без прикрытия держатся от врага не ближе
 const BUNCH := 5.0            ## корабли и отряды ближе этого считаются одной угрозой
 ## Насколько далеко видно корабль. Ночью его выдают факелы.
 const SEE := {"clear": 40.0, "night": 30.0, "rain": 26.0, "fog": 17.0}
 
-static var K := {"back": 1.0, "need": 1.25, "all": 0.0, "near": 0.5, "top": 2.0, "lazy": 0.15, "bowlazy": 0.15, "strike": 1.0, "cover": 1.0, "save": 1.0}
+static var K := {"back": 2.0, "need": 1.25, "all": 0.0, "near": 0.5, "top": 2.0, "lazy": 0.15, "bowlazy": 0.15, "strike": 1.0, "cover": 1.0, "save": 1.0}
 
 var b: Battle
 var _wait := 0.4
@@ -72,6 +74,8 @@ func think(dt: float) -> void:
 		free.append(s)
 	_might = maxf(sum, 0.1)
 	_halt()
+	_dodge()
+	_escape()
 	if free.is_empty():
 		return
 	var all := threats()
@@ -101,9 +105,48 @@ func _next() -> void:
 		return
 	# кому не хватило дела - запас: держится у домов, поближе к самому трудному месту
 	for s in free:
+		if s.shot > 0.0 and not s.near.is_empty():
+			_step_back(s)
 		if s.role != "reserve":
 			s.role = "reserve"
 			s.duty = 0
+
+
+## Стрелков уже рубят, а враг медленнее: вырываются и бегут за свою пехоту, а не гибнут на месте.
+func _escape() -> void:
+	for s in b.squads:
+		if s.team != 0 or not s.own or s.shot <= 0.0 or not s.fighting or s.back_t > 0.0 or s.mode != Squad.Mode.HOLD or s.shaken > 0.0 or s.ship or s.shelter:
+			continue
+		var foe: Squad = null
+		var d := 2.0
+		for e in s.near:
+			if e.shot <= 0.0 and e.shaken <= 0.0 and e.ship == null and e.center.distance_to(s.center) < d:
+				d = e.center.distance_to(s.center)
+				foe = e
+		if foe == null or foe.speed > s.speed - 0.1 or b.odds(s, foe) > 1.6:
+			continue
+		var was := s.cell
+		_step_back(s)
+		if s.cell != was:
+			s.back_t = 5.0
+			b.shout(s, "Прикройте нас!")
+
+
+## Стрелки без дела не ждут, пока до них дойдут.
+func _step_back(s: Squad) -> void:
+	var foe: Squad = null
+	var d := CLEAR
+	for e in s.near:
+		if e.shot <= 0.0 and e.shaken <= 0.0 and e.ship == null and e.center.distance_to(s.center) < d:
+			d = e.center.distance_to(s.center)
+			foe = e
+	if foe == null:
+		return
+	var t := {"id": foe.id, "at": foe.center, "eta": 0.0, "sea": false, "foes": [foe]}
+	var none: Array[Vector2i] = []
+	var c := _nest(s, s.cell, t, none, false)
+	if c != s.cell and b.go(s, c):
+		s.cover_post = Vector2i(-1, -1)
 
 
 ## Свои, кто уже занят этой угрозой.
@@ -130,7 +173,7 @@ func _defend(t: Dictionary, free: Array[Squad]) -> void:
 		var top := -INF
 		var to := line
 		for s: Squad in melee:
-			var w := 2.0 if s.duty == t.id else 0.0
+			var w := 2.0 if _on(s, t) else 0.0
 			var c := line
 			if front == null:
 				var r := _line(t, way, s)
@@ -158,7 +201,7 @@ func _defend(t: Dictionary, free: Array[Squad]) -> void:
 			break
 		free.erase(s)
 		need -= worth(s) * 1.5
-		_send(s, t, "shoot", _nest(s, line, t, way), "Стрелки, на высоту!" if not t.sea else "Вижу лодки!")
+		_send(s, t, "shoot", _nest(s, line, t, way, front != null), "Встаём за пехотой!" if front != null else "Стрелки, на высоту!")
 
 
 ## Сколько клеток идти отряду до любого места острова.
@@ -201,8 +244,8 @@ func _line(t: Dictionary, way: Array[Vector2i], s: Squad) -> Array:
 		if not steps.has(c) or b.occupant(c, 0) and not b.occupant(c, 0).own:
 			continue
 		var w: float = -absf(i - want) * K.near * (1.0 - wary)
-		if i == 0 and t.sea and way.size() > 1:
-			w -= 2.0  # нос корабля сбивает стоящих у воды
+		if way.size() > 1 and _wash(b.data.cell_center(c)):
+			w -= 5.0  # нос корабля сбивает стоящих у воды
 		if i > 0 and b.data.level(way[i - 1]) < b.data.level(c):
 			w += K.top * (1.0 + wary)
 		w += (8 - b.data.neighbours(c).size()) * 0.12
@@ -224,40 +267,101 @@ func _side(line: Vector2i, way: Array[Vector2i], s: Squad) -> Vector2i:
 			var c := line + Vector2i(x, z)
 			if c == line or not b.data.is_free(c) or b.occupant(c, 0) not in [null, s] or b.data.level(c) != b.data.level(line):
 				continue
-			var w := absf(Vector2(x, z).length() - 1.0) + (0.8 if c in way else 0.0) + 0.04 * s.center.distance_to(b.data.cell_center(c))
+			var w := absf(Vector2(x, z).length() - 1.0) + (0.8 if c in way else 0.0) + (4.0 if _wash(b.data.cell_center(c)) else 0.0) + 0.04 * s.center.distance_to(b.data.cell_center(c))
 			if w < low:
 				low = w
 				best = c
 	return best
 
 
-## Гнездо стрелков: достаёт до места боя, повыше, за спиной у своих.
-func _nest(s: Squad, line: Vector2i, t: Dictionary, way: Array[Vector2i]) -> Vector2i:
+## Ближайшее место причаливания, куда вот-вот придёт корабль. Стоять ближе SHORE нельзя: нос сбивает с ног.
+func _wash(p: Vector2) -> bool:
+	for sh in b.ships:
+		if sh.state == Ship.State.SAIL and sh.land.distance_to(p) < SHORE:
+			return true
+	return false
+
+
+## Закрывает ли своя пехота место p от врага, стоящего в foe. line - где встанет строй, который ещё идёт.
+func _covered(p: Vector2, foe: Vector2, line: Vector2) -> bool:
+	var far := foe.distance_to(p)
+	if line != Vector2.INF and _between(line, p, foe, far):
+		return true
+	for g in b.squads:
+		if g.team == 0 and g.shot <= 0.0 and g.shaken <= 0.0 and g.shelter == null and g.ship == null and g.alive() and _between(g.center, p, foe, far):
+			return true
+	return false
+
+
+func _between(g: Vector2, p: Vector2, foe: Vector2, far: float) -> bool:
+	return g.distance_to(p) > 1.0 and foe.distance_to(g) < far and Geometry2D.get_closest_point_to_segment(g, p, foe).distance_to(g) < 1.7
+
+
+## Насколько стрелкам опасно в месте p: до врага без своих впереди должно быть не меньше CLEAR.
+func _peril(p: Vector2, t: Dictionary, line: Vector2) -> float:
+	var out := 0.0
+	var y := b.data.height_at(p)
+	var spots: Array[Vector2] = []
+	if t.sea:
+		spots.append(t.at)
+	for e in b.squads:
+		if e.team == 1 and e.ship == null and e.shaken <= 0.0 and e.shot <= 0.0 and e.alive():
+			spots.append(e.center)
+	for q in spots:
+		var d := q.distance_to(p)
+		if d >= CLEAR:
+			continue
+		var gap := (CLEAR - d) * (0.45 if absf(y - b.data.height_at(q)) > 0.7 else 1.0)
+		out = maxf(out, gap * (0.25 if _covered(p, q, line) else 1.0) + (2.0 if d < 1.8 else 0.0))
+	return out
+
+
+## Гнездо стрелков: достаёт до места боя, за спиной у своих или на высоте. К врагу без прикрытия не подходят и мимо него не бегут.
+func _nest(s: Squad, line: Vector2i, t: Dictionary, way: Array[Vector2i], front: bool) -> Vector2i:
 	var at := b.data.cell_center(line)
 	var foe: Vector2 = t.at
+	var guard := at if front else Vector2.INF
 	var out := (at - foe).normalized() if at.distance_to(foe) > 0.5 else -at.normalized()
 	var best := s.cell
 	var top := -INF
 	var h0 := b.data.height_at(at)
 	var steps := _reach(s)
-	for x in range(-3, 4):
-		for z in range(-3, 4):
-			var c := line + Vector2i(x, z)
-			if c == line or not b.data.is_free(c) or b.occupant(c, 0) not in [null, s] or b.data.woods.has(c) or not steps.has(c):
-				continue
-			var p := b.data.cell_center(c)
-			var d := p.distance_to(foe)
-			var up := b.data.height_at(p) - h0
-			if d > s.shot + clampf(up * 0.7, -1.5, 2.8) - 0.6:
-				continue
-			var w := up * 1.6 + (p - at).normalized().dot(out) * 1.5 + minf(d, 5.0) * 0.5
-			w -= (1.5 if c in way else 0.0)
-			var mine := float(steps[c]) * b.data.cell / s.speed
-			w -= mine * K.bowlazy + (2.0 if mine > t.eta + 3.0 else 0.0)
-			if w > top:
-				top = w
-				best = c
+	var list := {s.cell: true}
+	for x in range(-4, 5):
+		for z in range(-4, 5):
+			list[line + Vector2i(x, z)] = true
+	for c: Vector2i in list:
+		if front and c == line or not b.data.is_free(c) or b.occupant(c, 0) not in [null, s] or b.data.woods.has(c) or not steps.has(c):
+			continue
+		var p := b.data.cell_center(c)
+		var d := p.distance_to(foe)
+		var up := b.data.height_at(p) - h0
+		var reach := s.shot + clampf(up * 0.7, -1.5, 2.8) - 0.6
+		var w := up * 1.4 + (p - at).normalized().dot(out) * 1.2 - (maxf(0.0, d - reach) * 1.5 + 2.0 if d > reach else 0.0)
+		if d < reach and b.wall_between(p, b.data.height_at(p), foe, b.data.height_at(foe), s.pierce):
+			w -= 2.5  # дом загораживает
+		if front:
+			w -= absf(p.distance_to(at) - 2.4) * 0.5  # сразу за строем: и достают, и под защитой
+		w -= _peril(p, t, guard) * 2.2 + (1.2 if c in way else 0.0) + (5.0 if _wash(p) else 0.0)
+		var mine := float(steps[c]) * b.data.cell / s.speed
+		w -= mine * float(K.bowlazy) + (2.0 if mine > t.eta + 3.0 else 0.0)
+		if c == s.cell:
+			w += 1.3  # без заметной выгоды не бегают
+		if w > top and (c == s.cell or _safe_way(s, p, t, guard)):
+			top = w
+			best = c
 	return best
+
+
+## Прямая к новому месту не ведёт под мечи.
+func _safe_way(s: Squad, p: Vector2, t: Dictionary, line: Vector2) -> bool:
+	var now := _peril(s.center, t, line)
+	return maxf(_peril(s.center.lerp(p, 0.35), t, line), _peril(s.center.lerp(p, 0.7), t, line)) < maxf(now, 1.2) + 0.3
+
+
+## Отряд уже занят этой угрозой: первый из врагов мог погибнуть, но угроза та же.
+func _on(s: Squad, t: Dictionary) -> bool:
+	return s.duty == t.id or s.duty > 0 and t.foes.any(func(e: Squad) -> bool: return e.id == s.duty)
 
 
 func _hurt(s: Squad) -> bool:
@@ -265,8 +369,15 @@ func _hurt(s: Squad) -> bool:
 
 
 func _send(s: Squad, t: Dictionary, role: String, c: Vector2i, text: String) -> void:
-	var fresh: bool = s.duty != t.id or s.role != role
-	if not fresh and (s.near.any(func(e: Squad) -> bool: return e.center.distance_to(s.center) < 5.5) or s.cell_far(c) < 2):
+	var fresh: bool = not _on(s, t) or s.role != role
+	s.duty = t.id if _on(s, t) else s.duty
+	var wet: bool = t.sea and _wash(b.data.cell_center(s.cell))
+	if role == "shoot":
+		if c == s.cell or not fresh and s.mode == Squad.Mode.MARCH and _peril(b.data.cell_center(s.cell), t, Vector2.INF) < 1.0:
+			s.role = role
+			s.duty = t.id
+			return
+	elif not fresh and not wet and (s.near.any(func(e: Squad) -> bool: return e.ship == null and e.center.distance_to(s.center) < 5.5) or s.cell_far(c) < 2):
 		return  # уже на месте или рядом враг: дальше решают сами бойцы
 	if c != s.cell:
 		if b.occupant(c, 0) not in [null, s]:
@@ -278,6 +389,27 @@ func _send(s: Squad, t: Dictionary, role: String, c: Vector2i, text: String) -> 
 			b.shout(s, text)
 	s.role = role
 	s.duty = t.id
+
+
+## Корабль сейчас причалит прямо в строй: отступают на шаг.
+func _dodge() -> void:
+	for sh in b.ships:
+		if sh.state != Ship.State.SAIL or sh.dist > 14.0:
+			continue
+		for s in b.squads:
+			if s.team != 0 or not s.own or s.fighting or s.ship or s.shelter or s.shaken > 0.0 or s.mode != Squad.Mode.HOLD or s.center.distance_to(sh.land) > SHORE - 0.2:
+				continue
+			var best := Vector2i(-1, -1)
+			var low := INF
+			var steps := b.data._steps(s.cell, 3.5)
+			for c: Vector2i in steps:
+				var p := b.data.cell_center(c)
+				if b.occupant(c, 0) == null and not _wash(p) and steps[c] + absf(p.distance_to(sh.land) - SHORE) * 0.3 < low:
+					low = steps[c] + absf(p.distance_to(sh.land) - SHORE) * 0.3
+					best = c
+			if best.x >= 0 and b.go(s, best):
+				s.cover_post = Vector2i(-1, -1)
+				b.shout(s, "От воды! Сейчас причалят!")
 
 
 ## Враг уже близко и идёт на отряд: на ходу его не встречают, останавливаются и смыкают строй. Копьям это важнее всего.

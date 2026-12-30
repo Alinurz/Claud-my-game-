@@ -27,6 +27,8 @@ const T := {
 		ability = "charge", cooldown = 36.0, note = "Быстрый резерв. Боятся копий."},
 	"engineer": {title = "Инженеры", hp = 9.0, speed = 1.55, dmg = 2.4, reach = 0.46, cd = 1.2, block = 0.1, block_arrow = 0.15, mass = 1.0, range = 0.0, style = 0, size = 1.0,
 		ability = "barricade", cooldown = 30.0, note = "Ставят рогатки и чинят дома. В бою слабы."},
+	"veteran": {title = "Ветераны", hp = 25.0, speed = 1.55, dmg = 4.8, reach = 0.58, cd = 0.95, block = 0.5, block_arrow = 0.85, mass = 2.0, range = 0.0, style = 0, size = 1.1, sweep = 2, elite = true,
+		ability = "wall", cooldown = 34.0, note = "Прошли всё. Не дрогнут, отбивают удар и сразу отвечают."},
 	"e_grunt": {title = "Налётчики", hp = 8.0, speed = 1.35, dmg = 2.5, reach = 0.48, cd = 1.25, block = 0.18, block_arrow = 0.4, mass = 1.0, range = 0.0, style = 0, size = 1.0, cost = 1.0},
 	"e_shield": {title = "Щитоносцы", hp = 12.0, speed = 1.15, dmg = 2.4, reach = 0.46, cd = 1.35, block = 0.45, block_arrow = 0.88, mass = 1.6, range = 0.0, style = 0, size = 1.03, cost = 1.6},
 	"e_bow": {title = "Стрелки", hp = 6.0, speed = 1.4, dmg = 2.5, reach = 0.4, cd = 2.9, block = 0.0, block_arrow = 0.0, mass = 0.8, range = 6.3, style = 2, size = 1.0, cost = 1.5},

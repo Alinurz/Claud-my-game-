@@ -417,7 +417,7 @@ func _arena() -> void:
 				p += s.center
 				n += 1
 		p /= maxi(n, 1)
-		main.world.camera.view(0.4, deg_to_rad(38), 11.0, Vector3(p.x, 0, p.y))
+		main.world.camera.view(0.4, deg_to_rad(38), 5.5 if OS.has_environment("NEAR") else 11.0, Vector3(p.x, 0, p.y))
 		for i in 12:
 			b.battle.tick()
 			b.view.sync(1.0)

@@ -115,11 +115,15 @@ static func from_dict(j: Dictionary) -> IslandData:
 			if SOLID[kind] <= 0.14 and (d.woods.has(d.cell_at(Vector2(p[0], p[2]))) or d._by_cliff(Vector2(p[0], p[2]))):
 				continue  # сквозь лес продираются;  тонкий ствол вплотную к скале: в щели между ними застревали
 			d._add_solid(Vector3(p[0], p[2], SOLID[kind] * p[4]))
+			if kind in BUILDINGS or kind == "rock_c":
+				d._add_wall(Vector4(p[0], p[2], SOLID[kind] * p[4] * 0.85, (2.6 if kind != "rock_c" else 1.0) * p[4]))
 	for kind: String in LONG:
 		for p: Array in d.props.get(kind, []):
 			for i in range(1, LONG[kind].size()):
 				var o := Vector2(LONG[kind][i], 0.0) * float(p[4])
 				d._add_solid(Vector3(p[0] + o.x * cos(p[3]), p[2] - o.x * sin(p[3]), LONG[kind][0] * p[4]))
+				if kind in BUILDINGS:
+					d._add_wall(Vector4(p[0] + o.x * cos(p[3]), p[2] - o.x * sin(p[3]), LONG[kind][0] * p[4] * 0.8, 1.35 * p[4]))
 	for k: Vector3 in d.solids:
 		var c := d.cell_at(Vector2(k.x, k.y))
 		if d.cell_center(c).distance_to(Vector2(k.x, k.y)) < k.z + 0.25:
@@ -552,6 +556,30 @@ func clear_line(a: Vector2, ya: float, b: Vector2) -> bool:
 
 static func _v(a: Array) -> Vector2:
 	return Vector2(a[0], a[1])
+
+
+var _walls := {}               ## стены домов и большие скалы: о них ломаются стрелы
+
+
+func _add_wall(w: Vector4) -> void:
+	for x in range(floori(w.x - w.z), floori(w.x + w.z) + 1):
+		for z in range(floori(w.y - w.z), floori(w.y + w.z) + 1):
+			var k := Vector2i(x, z)
+			if not _walls.has(k):
+				_walls[k] = []
+			_walls[k].append(w)
+
+
+func near_wall(p: Vector2) -> bool:
+	return _walls.has(Vector2i(floori(p.x), floori(p.y)))
+
+
+## Упрётся ли в стену то, что летит над землёй на высоте up.
+func walled(p: Vector2, up: float) -> bool:
+	for w: Vector4 in _walls.get(Vector2i(floori(p.x), floori(p.y)), []):
+		if up < w.w and p.distance_squared_to(Vector2(w.x, w.y)) < w.z * w.z:
+			return true
+	return false
 
 
 func _add_solid(s: Vector3) -> void:

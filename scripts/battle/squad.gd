@@ -113,6 +113,10 @@ var spots: Array[Vector2] = []  ## места в строю с учётом ст
 var spots_key: Array = []
 var brace := 1.0             ## запас копейной стены: 1 держит, 0 прорвана
 var broken := false          ## стена прорвана и ещё не собралась
+var wide := 0                ## раскрылся перед схваткой в линию: сколько бойцов в ряду, 0 - обычный строй
+var shift := 0.0             ## сдвиг линии вбок, где с одной стороны тесно
+var wide_t := 0.0            ## сколько ещё держать линию, когда враг пропал
+var elite := false           ## ветераны: не пятятся, бьют чаще, отвечают на удары
 var own := true               ## игрок ему ничего не приказывал: место и роль выбирает сам
 var role := ""               ## front встречает, flank сбоку, shoot стрелки, reserve запас
 var fire_t := 0.0            ## под стрелами: сколько ещё считать, что обстреливают
@@ -147,6 +151,7 @@ func setup(kind: String, level_power := 1.0) -> void:
 	mounted = t.get("mounted", false)
 	ability = t.get("ability", "")
 	boss = t.get("boss", "")
+	elite = t.get("elite", false)
 
 
 func spacing() -> float:
@@ -206,6 +211,8 @@ func sample(s: float) -> Vector2:
 
 
 func columns() -> int:
+	if wide > 0 and wall_t <= 0.0 and form == 0:
+		return clampi(wide, 1, maxi(1, men.size()))
 	if form == 1 and wall_t <= 0.0:
 		return clampi(ceili(men.size() / 2.0), 1, 5 if mounted else 7)
 	return maxi(1, ceili(sqrt(men.size() * (1.35 if wall_t > 0.0 or form == 3 else 1.0))))
@@ -220,12 +227,14 @@ func hold_slot(i: int) -> Vector2:
 	var row := i / cols
 	var in_row := mini(cols, n - row * cols)
 	var o := Vector2(((i % cols) - (in_row - 1) * 0.5) * sp, ((rows - 1) * 0.5 - row) * sp)
+	if wide > 0:
+		o.x += shift
 	return anchor + Vector2(o.x * cos(face) + o.y * sin(face), -o.x * sin(face) + o.y * cos(face))
 
 
 ## Точка колонны, к которой сейчас идёт боец. Он следует по пути, а не срезает угол через обрыв.
 func march_point(m: Soldier) -> Vector2:
-	var cols := (3 if mounted else 4) if charge else (2 if mounted else 3)
+	var cols := (3 if mounted else 4) if charge else (2 if mounted else maxi(3, mini(wide, 9)))
 	var sp := spacing()
 	# отряд уже встал: отставшие идут до самого конца, а не ждут в хвосте колонны, которой больше нет
 	var goal := total_len() if mode == Mode.HOLD else minf(gone - (m.slot / cols) * sp * 1.05, total_len())

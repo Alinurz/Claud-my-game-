@@ -1,5 +1,5 @@
 // Воины: походка, удар, стойка, падение считаются здесь, процессор передаёт четыре числа на бойца.
-// INSTANCE_CUSTOM: x фаза шага, y размах шага (+2 = боевая стойка, +4 за номер цвета отряда), z удар 0..1, w гибель 0..1.
+// INSTANCE_CUSTOM: x фаза шага, y размах шага (+2 = боевая стойка, +4 за номер цвета отряда), z вид удара (целая часть) и его ход 0..1, w гибель 0..1.
 // Целая часть w - вид падения (0-4).
 // Цвет экземпляра больше 1 - вспышка от попадания.
 shader_type spatial;
@@ -23,6 +23,14 @@ void rx(inout vec3 v, inout vec3 n, vec3 p, float a) {
 	n = vec3(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
 }
 
+void ry(inout vec3 v, inout vec3 n, vec3 p, float a) {
+	float c = cos(a);
+	float s = sin(a);
+	v -= p;
+	v = vec3(v.x * c + v.z * s, v.y, -v.x * s + v.z * c) + p;
+	n = vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
+}
+
 void rz(inout vec3 v, inout vec3 n, vec3 p, float a) {
 	float c = cos(a);
 	float s = sin(a);
@@ -39,7 +47,8 @@ void vertex() {
 	cloth = COLOR.a < 0.5 ? team[clamp(squad, 0, 8)] : vec3(1.0);
 	float st = step(1.5, gait);
 	float amp = gait - 2.0 * st;
-	float at = INSTANCE_CUSTOM.z;
+	int kind = int(floor(INSTANCE_CUSTOM.z));  // 0 обычный, 1 сбоку, 2 щитом, 3 закрылся, 4 сверху двумя руками, 5 пинок
+	float at = INSTANCE_CUSTOM.z - float(kind);
 	int way = int(floor(INSTANCE_CUSTOM.w));
 	float dead = INSTANCE_CUSTOM.w - float(way);
 	vec3 v = VERTEX;
@@ -47,20 +56,41 @@ void vertex() {
 	float sw = sin(ph) * amp;
 	float hit = smoothstep(0.28, 0.46, at) * (1.0 - smoothstep(0.6, 1.0, at));
 	float wind = smoothstep(0.0, 0.26, at) * (1.0 - smoothstep(0.28, 0.44, at));
+	float guard = 0.0;
+	float bash = 0.0;
+	float kick = 0.0;
+	float side = 0.0;
+	if (kind == 3) {
+		guard = smoothstep(0.0, 0.18, at) * (1.0 - smoothstep(0.65, 1.0, at));
+	} else if (kind == 2) {
+		bash = hit;
+	} else if (kind == 5) {
+		kick = smoothstep(0.1, 0.46, at) * (1.0 - smoothstep(0.6, 1.0, at));
+	} else if (kind == 1) {
+		side = 1.0;
+	}
+	if (kind == 2 || kind == 3 || kind == 5) {
+		hit = 0.0;
+		wind = 0.0;
+	}
 	vec3 sh_r = vec3(-0.12, 0.355 + lift, 0.0);
 	vec3 sh_l = vec3(0.12, 0.355 + lift, 0.0);
 	if (part == 1) {
 		rx(v, n, vec3(0.0, 0.17, 0.0), sw * 0.85 - st * 0.22);
 	} else if (part == 2) {
-		rx(v, n, vec3(0.0, 0.17, 0.0), -sw * 0.85 + st * 0.28);
+		rx(v, n, vec3(0.0, 0.17, 0.0), -sw * 0.85 + st * 0.28 - kick * 1.7);
+		v.z += kick * 0.08;
 	} else if (part == 6) {
 		rx(v, n, vec3(0.0, 0.28, 0.17), (sin(ph + v.x * 9.0)) * amp * 0.75);
 	} else if (part == 7) {
 		rx(v, n, vec3(0.0, 0.28, -0.19), (sin(ph + 2.4 + v.x * 9.0)) * amp * 0.75);
 	} else if (part == 3) {
 		if (style == 0 || style == 3 || style == 5) {
-			rx(v, n, sh_r, sw * 0.5 - st * 0.5 - wind * 2.1 - hit * 0.35);
-			v.z += hit * 0.12;
+			// удар сбоку: оружие отводится в сторону и проходит поперёк
+			rx(v, n, sh_r, sw * 0.5 - st * 0.5 - wind * mix(kind == 4 ? 2.75 : 2.1, 0.6, side) - hit * mix(0.35, 0.95, side) - guard * 1.05);
+			ry(v, n, sh_r, side * (wind * 1.5 - hit * 1.25) - guard * 0.75);
+			rz(v, n, sh_r, guard * 0.55);
+			v.z += hit * 0.12 + guard * 0.05;
 		} else if (style == 1) {
 			rx(v, n, sh_r, sw * 0.12 + st * 1.38);
 			v.z += -wind * 0.2 + hit * 0.46;
@@ -80,21 +110,25 @@ void vertex() {
 		} else if (style == 5) {
 			rx(v, n, sh_l, -sw * 0.5 - st * 0.5 - smoothstep(0.3, 0.5, at) * (1.0 - smoothstep(0.52, 0.66, at)) * 2.0);
 		} else if (style == 3) {
-			rx(v, n, sh_l, -sw * 0.5 - st * 0.7 - wind * 1.6);
+			rx(v, n, sh_l, -sw * 0.5 - st * 0.7 - wind * (kind == 4 ? 2.4 : 1.6) - guard * 0.7);
 		} else {
 			rx(v, n, sh_l, -sw * 0.35 - st * 0.75);
-			v.y += st * 0.03;
+			v.y += st * 0.03 + guard * 0.07;
+			v.z += bash * 0.26 + guard * 0.07;
 		}
 	}
 	if (part != 1 && part != 2 && part != 6 && part != 7) {
 		v.y += abs(cos(ph)) * amp * 0.028 + sin(TIME * 2.0 + INSTANCE_CUSTOM.x) * 0.003;
-		rx(v, n, vec3(0.0, 0.17 + lift, 0.0), amp * 0.1 + hit * 0.28 - wind * 0.12);
+		rx(v, n, vec3(0.0, 0.17 + lift, 0.0), amp * 0.1 + hit * (kind == 4 ? 0.5 : 0.28) - wind * (kind == 4 ? 0.3 : 0.12) + bash * 0.34 - guard * 0.14 - kick * 0.25);
+		ry(v, n, vec3(0.0), side * (wind * 0.45 - hit * 0.5) - bash * 0.55);
 	}
 	if (dead > 0.0) {
 		// сначала подгибаются колени и обмякают руки, потом тело валится с разгоном и чуть отскакивает
-		float k = smoothstep(0.0, 0.1, dead);
-		float t = clamp((dead - 0.035) / 0.2, 0.0, 1.0);
-		float f = t * t * (1.0 + 0.1 * sin(clamp((dead - 0.235) / 0.06, 0.0, 1.0) * 3.1416) * -1.0);
+		float k = smoothstep(0.0, 0.07, dead);
+		float t = clamp((dead - 0.02) / 0.19, 0.0, 1.0);
+		// падает с разгоном, у земли мягко гасит и чуть покачивается
+		float f = 1.0 - pow(1.0 - t * t, 1.6);
+		f -= 0.05 * sin(clamp((dead - 0.17) / 0.07, 0.0, 1.0) * 3.1416);
 		float fore = way == 1 || way == 4 ? 1.0 : way == 0 ? -1.0 : 0.25;
 		vec3 hip = vec3(0.0, 0.17 + lift, 0.0);
 		if (part == 1) {
@@ -122,8 +156,8 @@ void vertex() {
 		} else {
 			rx(v, n, vec3(0.0, 0.03, 0.0), (way == 0 ? -1.48 : 1.42) * f);
 		}
-		float gone = smoothstep(0.66, 1.0, dead);
-		v.y = v.y * mix(1.0, 0.25, gone) + 0.07 * f - gone * 0.16;
+		float gone = smoothstep(0.7, 1.0, dead);  // лежит, потом медленно уходит в землю
+		v.y += 0.07 * f - gone * 0.42;
 	}
 	VERTEX = v;
 	NORMAL = n;
