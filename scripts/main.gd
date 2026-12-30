@@ -6,7 +6,7 @@ const SETTINGS := "user://settings.cfg"
 var world: World
 var screen: Node
 var camp: Campaign
-var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "own": true, "fps": false, "record": 0}
+var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "own": true, "fps": false, "record": 0, "siege": {}}
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
 var _hint: Label
@@ -205,7 +205,7 @@ func _ending() -> void:
 
 
 func endless(saved := {}) -> void:
-	var info: Dictionary = saved.get("info", {"mode": "siege", "island": "new_%d" % (randi() % 1000000), "sky": ["clear", "sunset"].pick_random()})  # каждая осада на новом острове
+	var info: Dictionary = saved.get("info", {"mode": "siege", "island": "new_%d" % (randi() % 1000000), "sky": _siege_sky()})  # каждая осада на новом острове
 	await open_world(info.island, info.sky)
 	var b := BattleScreen.new()
 	b.endless = true
@@ -213,25 +213,34 @@ func endless(saved := {}) -> void:
 	b.supplies = 6
 	b.info = info
 	b.state = saved.get("state", {})
+	b.rules = Siege.clean(settings.siege)
+	b.rules_changed.connect(func() -> void:
+		settings.siege = b.rules.duplicate()
+		save_settings())
 	b.left.connect(menu)
 	_set_screen(b)
 	var team: Array = []
-	for cls: String in ["sword", "spear", "archer", "sword", "heavy", "archer"]:
+	for cls: String in Siege.TEAM.slice(0, b.rules.own):
 		team.append({"cls": cls, "level": 1, "title": UnitTypes.T[cls].title})
 	b.setup(world, team, WaveMaker.make(1.5, randi(), 3), randi())
 	_cover(0.0)
 	var r: Dictionary = await b.finished
 	BattleSave.erase()
-	var best: bool = r.wave > int(settings.record)
+	var best: bool = not r.tuned and r.wave > int(settings.record)
 	if best:
 		settings.record = r.wave
 		save_settings()
 	var res := ResultScreen.new()
 	add_child(res)
-	res.setup("Новый рекорд" if best else "Осада окончена", [["ship", Ui.INK, "Волн отбито: %d. Лучший результат: %d" % [r.wave - 1, int(settings.record)]], ["skull", Ui.INK, "Повержено налётчиков: %d" % r.kills]], "В меню")
+	res.setup("Новый рекорд" if best else "Осада окончена", [["ship", Ui.INK, "Волн отбито: %d. %s" % [r.wave - 1, "Свои правила, в рекорд не идёт" if r.tuned else "Лучший результат: %d" % int(settings.record)]], ["skull", Ui.INK, "Повержено налётчиков: %d" % r.kills]], "В меню")
 	await res.closed
 	res.queue_free()
 	menu()
+
+
+func _siege_sky() -> String:
+	var id: String = Siege.SKY[Siege.clean(settings.siege).sky]
+	return id if Weather.PRESETS.has(id) else ["clear", "sunset"].pick_random()
 
 
 func arena(n: int) -> void:

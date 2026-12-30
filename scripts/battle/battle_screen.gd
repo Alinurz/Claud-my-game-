@@ -22,6 +22,9 @@ var covering := false        ## стрелкам выбирают, кого пр
 var arena := -1              ## номер боя из Arena.LIST, -1 - обычный бой
 var _men := 0
 var endless := false
+var rules := Siege.fresh()   ## регуляторы осады
+var tuned := false           ## в этой осаде правила меняли: в рекорд не идёт
+signal rules_changed
 var tutorial := false
 var difficulty := 1.0
 var prep := true             ## расстановка: время стоит, пока игрок не нажал «К бою»
@@ -67,6 +70,8 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 		team = []
 		free_tower = false
 		endless = state.endless
+		rules = Siege.clean(state.get("rules", {}))
+		tuned = state.get("tuned", false)
 		difficulty = state.difficulty
 	var cells := battle.deploy_cells(team.size())
 	for i in team.size():
@@ -74,6 +79,12 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 		var s := battle.add_squad_hero(t, cells[i])
 		s.color = Color(COLORS[i % COLORS.size()])
 		s.dye = i % COLORS.size() + 1
+	if endless:
+		tuned = tuned or Siege.tuned(rules)
+		Siege.apply(battle, rules)
+		if state.is_empty():
+			for s in battle.player_squads():
+				battle.resize_squad(s, rules.men)
 	if arena >= 0:
 		Arena.fill(battle, arena)
 		var own := battle.player_squads()
@@ -99,6 +110,7 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.form_pressed.connect(_on_form)
 	hud.heal_pressed.connect(_on_heal)
 	hud.fort_picked.connect(_on_fort)
+	hud.rules_pressed.connect(toggle_rules)
 	hud.start_pressed.connect(start)
 	hud.clash_pressed.connect(_see_clash)
 	view.lighthouse = lighthouse
@@ -146,7 +158,9 @@ func save() -> void:
 		return
 	clock._join()
 	battle.flush_events()
-	BattleSave.store(info, {"battle": BattleSave.pack(battle), "prep": prep, "endless": endless, "difficulty": difficulty})
+	if endless:
+		info.sky = battle.weather
+	BattleSave.store(info, {"battle": BattleSave.pack(battle), "prep": prep, "endless": endless, "difficulty": difficulty, "rules": rules, "tuned": tuned})
 
 
 func _prep_hint() -> void:
@@ -247,7 +261,7 @@ func _process(dt: float) -> void:
 	if selected and not selected.alive():
 		select(null)
 	var want := 0.0 if paused else (SLOW if selected else 1.0)
-	if prep or planning:
+	if prep or planning or _panel:
 		want = 0.0
 		_speed = 0.0
 	_speed = lerpf(_speed, want, 1.0 - exp(-dt * 12.0))
@@ -289,6 +303,92 @@ func _endless_more() -> void:
 		battle.waves.append(WaveMaker.one(difficulty + battle.waves.size() * 0.55, battle.waves.size() % 4, _endless_rng, battle.waves.size() % 5 == 4))
 
 
+# ---------- регуляторы осады ----------
+var _panel: SiegePanel
+
+
+func toggle_rules() -> void:
+	if _panel:
+		hud.sheet(null)
+		_panel = null
+		rules_changed.emit()
+		return
+	if _done or planning:
+		return
+	select(null)
+	var low := {}
+	if not prep:
+		low.own = maxi(1, battle.player_squads().size())
+		low.men = clampi(battle.player_squads().map(func(s: Squad) -> int: return s.men.size()).max() if not battle.player_squads().is_empty() else 4, 4, 24)
+		rules.own = low.own
+	_panel = SiegePanel.new(rules, low)
+	_panel.changed.connect(_on_rule)
+	_panel.closed.connect(toggle_rules)
+	hud.sheet(_panel)
+
+
+func _on_rule(key: String, v: int) -> void:
+	rules[key] = v
+	tuned = tuned or Siege.tuned(rules)
+	if prep:
+		tuned = Siege.tuned(rules)
+	Siege.apply(battle, rules)
+	match key:
+		"sky":
+			_sky()
+		"own", "men":
+			_muster()
+
+
+## Погода по регулятору. «Случайная» оставляет ту, что есть, «Меняется» переключает её с каждой волной.
+func _sky(turn := false) -> void:
+	var id: String = Siege.SKY[rules.sky]
+	if id == "any":
+		return
+	if id == "turn":
+		if not turn:
+			return
+		id = Weather.ORDER.filter(func(w: String) -> bool: return w != battle.weather)[_endless_rng.randi() % (Weather.ORDER.size() - 1)]
+	if id == battle.weather:
+		return
+	world.weather.change(id, 2.0)
+	battle.weather = id
+	if prep:
+		_prep_hint()
+
+
+## Приводит своё войско к регуляторам. Посреди боя только добавляет.
+func _muster() -> void:
+	clock._join()
+	if battle.ready_units() < Battle.UNITS:
+		battle.finish()
+		battle.commit()
+	var own := battle.player_squads()
+	while prep and own.size() > int(rules.own):
+		var s: Squad = own.pop_back()
+		hud.drop_card(s)
+		battle.squads.erase(s)
+	while own.size() < int(rules.own):
+		var c := battle.muster_cell()
+		if c.x < 0:
+			hud.note("Для нового отряда нет места", 2.0)
+			break
+		var dyes := own.map(func(s: Squad) -> int: return s.dye)
+		var i := 0
+		while i + 1 in dyes and i < COLORS.size() - 1:
+			i += 1
+		var cls: String = Siege.TEAM[i]
+		var s := battle.add_squad_hero({"cls": cls, "level": 1, "title": UnitTypes.T[cls].title}, c)
+		s.color = Color(COLORS[i])
+		s.dye = i + 1
+		own.append(s)
+		hud.add_card(s)
+	for s in own:
+		if prep or s.men.size() < int(rules.men) and s.shelter == null and s.ship == null:
+			battle.resize_squad(s, rules.men)
+	view.refresh_place()
+
+
 func select(s: Squad) -> void:
 	selected = s
 	aiming = false
@@ -318,6 +418,7 @@ func toggle_plan() -> void:
 	_tapped = null
 	if planning:
 		plans.clear()
+		camera._seat(OrbitCamera.LIFT)
 		_view_was = [camera.yaw, camera.pitch, camera.size, camera.focus]
 		camera.view(camera.yaw, deg_to_rad(78), 36.0)
 		hud.hint("Коснитесь отряда, потом места, или ведите пальцем. Готово: ещё раз кнопка плана")
@@ -668,6 +769,8 @@ func _on_event(kind: String, _pos: Vector3, extra: Variant) -> void:
 	match kind:
 		"wave":
 			Sfx.play("horn", -3.0)
+			if endless:
+				_sky(true)
 			hud.note("Враг идёт!" if battle.weather in ["clear", "sunset"] else "Слышен рог: враг где-то рядом", 2.6)
 		"landed":
 			for s in (extra as Ship).squads:
@@ -705,7 +808,7 @@ func _finish(result: int) -> void:
 		return
 	_done = true
 	select(null)
-	var out := {"result": result, "houses": battle.houses_left(), "total": battle.houses.size(), "kills": battle.kills, "wave": battle.wave, "alive": battle.away.duplicate(), "men": _men, "time": battle.time}
+	var out := {"result": result, "houses": battle.houses_left(), "total": battle.houses.size(), "kills": battle.kills, "wave": battle.wave, "alive": battle.away.duplicate(), "men": _men, "tuned": tuned, "time": battle.time}
 	for s in battle.player_squads():
 		out.alive.append(s.hero.get("id", -1))
 	Sfx.play("win" if result > 0 else "lose")

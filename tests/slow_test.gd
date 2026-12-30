@@ -33,16 +33,23 @@ func _run() -> void:
 		var was := {}
 		var worst := {"боец": 0.0, "погибший": 0.0, "корабль": 0.0}
 		var t := 0.0
+		var past := [0.0, 0.0, 0.0]
 		while b.over == 0 and t < 120.0:
 			var dt := minf(rng.randf_range(0.6, 1.5) / fps * (6.0 if rng.randf() < 0.02 else 1.0), 0.1)
 			t += dt
+			past = [past[1], past[2], dt]
 			clock.frame(dt)
 			for k: Object in view.seen:
 				var p: Vector3 = view.seen[k][0]
 				if was.has(k):
 					var what: String = view.seen[k][1]
-					var d := p.distance_to(was[k]) - dt * 12.0
+					var d := p.distance_to(was[k]) - (dt + (0.05 if past[1] >= 0.1 else 0.0)) * 12.0  # после долгого кадра часы догоняют на шаг
 					worst[what] = maxf(worst[what], d)
+					if d > 0.45:
+						if k is Soldier:
+							print("  %.2f с: %s %s -> %s, три последних кадра %s, в воздухе %s прыжок %.2f сбит %.1f перенесено %d" % [b.time, k.squad.cls, was[k], p, past, k.air, k.leap, k.down, b.rescued])
+						else:
+							print("  %.2f с: корабль %s -> %s" % [b.time, was[k], p])
 			was.clear()
 			for k: Object in view.seen:
 				was[k] = view.seen[k][0]

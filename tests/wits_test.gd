@@ -5,6 +5,8 @@ extends SceneTree
 
 func _initialize() -> void:
 	var sum := {}
+	if OS.has_environment("FIRM"):
+		WarCouncil.FIRM = float(OS.get_environment("FIRM"))
 	var base := WarCouncil.K.duplicate()
 	for id: String in OS.get_cmdline_user_args():
 		for seed_value in [1, 2, 3]:

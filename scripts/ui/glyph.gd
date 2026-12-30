@@ -165,6 +165,10 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 			ln.call(Vector2(-6, 11), Vector2(-6, -11))
 			ln.call(Vector2(-6, -10), Vector2(8, -5))
 			ln.call(Vector2(8, -5), Vector2(-6, 0))
+		"sliders":
+			for q: Array in [[-7.0, 4.0], [0.0, -5.0], [7.0, 2.0]]:
+				ln.call(Vector2(-11, q[0]), Vector2(11, q[0]))
+				ci.draw_circle(c + Vector2(q[1], q[0]) * u, 3.4 * u, k, true, -1, true)
 		"plan":
 			ln.call(Vector2(-11, 10), Vector2(-4, 1))
 			ln.call(Vector2(-4, 1), Vector2(4, 4))

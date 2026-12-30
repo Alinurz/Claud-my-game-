@@ -47,6 +47,12 @@ var eased := false           ## передышка после тяжёлой в�
 var since := 0.0             ## сколько прошло после выхода последней волны
 var _shout_t := 0.0
 var weather := "clear"
+# регуляторы осады (Siege.apply), 1 - как обычно
+var swarm := 1.0             ## во сколько раз больше врагов в волне
+var might := 1.0             ## сила врагов
+var sail := 1.0              ## скорость кораблей
+var rest := 1.0              ## пауза между волнами
+var grit := GRIT
 var supplies := 0            ## запас на укрепления перед боем
 var last_action := 0.0       ## когда в последний раз кого-то ранили или жгли дом
 var queue_events := false
@@ -245,6 +251,50 @@ func add_squad_hero(t: Dictionary, cell: Vector2i) -> Squad:
 	s.hero = h
 	Roster.apply(s, h)
 	return s
+
+
+## Доводит отряд до n бойцов: новые встают рядом со своими, лишние уходят.
+func resize_squad(s: Squad, n: int) -> void:
+	n = maxi(1, int(n * 0.6) if s.mounted else n)
+	while s.men.size() > n:
+		s.men.pop_back()
+	var lead: Soldier = s.men[0]
+	while s.men.size() < n:
+		var id := 0
+		for o in s.men:
+			id = maxi(id, o.id)
+		var m := _add_man(s)
+		m.id = id + 1
+		m.temper = Soldier.nature(m.id) if not s.elite else Soldier.CALM
+		m.pos = data.nearest_stand(data.push_out(lead.pos + Vector2.from_angle(rng.randf() * TAU) * 0.35, RADIUS), lead.y)
+		m.prev = m.pos
+		m.y = data.floor_at(m.pos, lead.y + 0.3)
+		m.prev_y = m.y
+		m.home = lead.home
+		m.prog = lead.prog
+		m.best = m.prog
+	s.full = n
+	s.take_slots()
+	if s.mode == Squad.Mode.HOLD and time <= 0.0:
+		for m in s.men:
+			_place(m, spot(s, m.slot))
+
+
+## Где поставить подкрепление: у дома, подальше от врага.
+func muster_cell() -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var top := 0.0
+	for c in deploy_cells(40):
+		if occupant(c, 0) != null:
+			continue
+		var w := 12.0
+		for e in squads:
+			if e.team == 1 and e.ship == null and e.alive():
+				w = minf(w, e.center.distance_to(data.cell_center(c)))
+		if w > top + 0.01:
+			top = w
+			best = c
+	return best
 
 
 # ---------- приказы ----------
@@ -476,6 +526,8 @@ func _rest(s: Squad) -> void:
 
 
 func go(s: Squad, cell: Vector2i, extra: Dictionary = {}, charge := false, via: Array[Vector2i] = []) -> bool:
+	if s.team == 0 and s.shot > 0.0 and not charge and extra.is_empty():
+		extra = _blades(s)
 	var route := find_route(s, cell, extra, via)
 	if route.is_empty():
 		return false
@@ -506,6 +558,42 @@ func go(s: Squad, cell: Vector2i, extra: Dictionary = {}, charge := false, via: 
 	if not charge:
 		s.men.sort_custom(func(a: Soldier, z: Soldier) -> bool: return a.prog > z.prog or a.prog == z.prog and a.id < z.id)
 		s.take_slots()
+	return true
+
+
+## Клетки рядом с вражеской пехотой: стрелки обходят их стороной, даже если так дальше.
+func _blades(s: Squad) -> Dictionary:
+	var out := {}
+	for e in squads:
+		if e.team == s.team or e.shot > 0.0 or e.ship != null or e.shaken > 0.0 or not e.alive() or e.center.distance_to(s.center) > 18.0:
+			continue
+		var y := e.men[0].y
+		var at := data.cell_at(e.center)
+		for x in range(-2, 3):
+			for z in range(-2, 3):
+				var c := at + Vector2i(x, z)
+				if data.is_free(c):
+					var p := data.cell_center(c)
+					var k := (4.5 - p.distance_to(e.center)) * (0.5 if absf(data.height_at(p) - y) > 0.7 else 1.3)
+					if k > 0.0:
+						out[c] = maxf(k, float(out.get(c, 0.0)))
+	return out
+
+
+## Настоящая дорога до клетки нигде не подводит к вражеской пехоте ближе, чем отряд стоит сейчас.
+func _clean_way(s: Squad, cell: Vector2i) -> bool:
+	var foes: Array[Squad] = s.near.filter(func(e: Squad) -> bool: return e.shot <= 0.0 and e.ship == null and e.shaken <= 0.0 and e.alive() and e.center.distance_to(s.center) < 9.0)
+	if foes.is_empty():
+		return true
+	var route := find_route(s, cell, _blades(s))
+	if route.is_empty():
+		return false
+	for e in foes:
+		var low := minf(e.center.distance_to(s.center), 4.5) - 0.5
+		for i in range(1, route.size()):
+			var q := Geometry2D.get_closest_point_to_segment(e.center, route[i - 1][0], route[i][0])
+			if q.distance_to(e.center) < low and not _screened(q, e):
+				return false
 	return true
 
 
@@ -1543,6 +1631,7 @@ func _shy(s: Squad) -> void:
 	var steps := data._steps(s.cell, 4.6)
 	var here := gap + (3.0 if _screened(s.center, foe) else 0.0) + 1.2
 	var best := Vector2i(-1, -1)
+	var list: Array = []
 	for c: Vector2i in steps:
 		if c == s.cell or occupant(c, 0) != null or Vector2(c - post).length() > 3.0:
 			continue
@@ -1557,8 +1646,12 @@ func _shy(s: Squad) -> void:
 				w = minf(w, e.center.distance_to(p))
 		w += (3.0 if _screened(p, foe) else 0.0) + 1.5 * maxf(0.0, data.height_at(p) - foe.men[0].y) - float(steps[c]) * 0.7
 		if w > here:
-			here = w
-			best = c
+			list.append([w, c])
+	list.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	for q: Array in list.slice(0, 4):
+		if _clean_way(s, q[1]):
+			best = q[1]
+			break
 	if best.x >= 0 and go(s, best):
 		s.back_t = 4.5
 		if s.cover_post.x < 0:
@@ -2553,7 +2646,7 @@ func _strike(a: Soldier, t: Soldier, k: float, knock: float) -> void:
 	d = d.normalized() if d.length() > 0.01 else Vector2.RIGHT
 	var dmg := s.dmg * k * (1.3 if s.might_t > 0.0 else 1.0)
 	if s.mass < 5.0 and t.squad.mass < 5.0:
-		dmg *= GRIT
+		dmg *= grit
 	if a.y > t.y + 0.35:
 		dmg *= 1.3
 	elif a.y < t.y - 0.35:
@@ -2888,13 +2981,13 @@ func _waves() -> void:
 	var lost := float(wave_men - men) / maxf(wave_men, 1.0)
 	if wave > 0 and wave_timer <= 0.0 and not eased:
 		eased = true
-		wave_timer = clampf(lost * 50.0, 0.0, maxf(0.0, 60.0 - since))
-	if wave > 0 and wave_timer > 0.0 and since >= 30.0 and lost < 0.08 and count(1) == 0 and not at_sea():
+		wave_timer = clampf(lost * 50.0, 0.0, maxf(0.0, 60.0 - since)) * rest
+	if wave > 0 and wave_timer > 0.0 and since >= 30.0 * minf(rest, 1.0) and lost < 0.08 and count(1) == 0 and not at_sea():
 		wave_timer = 0.0
 	if wave_timer <= 0.0 and count(1) < CROWD:
 		var w: Dictionary = waves[wave]
 		wave += 1
-		wave_timer = clampf(w.get("pause", 38.0), 30.0, 60.0)
+		wave_timer = maxf(3.0, clampf(w.get("pause", 38.0), 30.0, 60.0) * rest)
 		wave_men = men
 		since = 0.0
 		eased = false
@@ -2903,9 +2996,32 @@ func _waves() -> void:
 		_say("wave", Vector3.ZERO, wave)
 
 
+## Регулятор числа врагов: отряды больше или меньше, лишние плывут на новых кораблях.
+func _swell(ships_in: Array) -> Array:
+	if is_equal_approx(swarm, 1.0):
+		return ships_in
+	var more: Array = []
+	for sh: Dictionary in ships_in:
+		for q: Array in sh.squads:
+			var n := int(q[1])
+			if String(q[0]).begins_with("b_") or q[0] == "e_jarl":
+				continue
+			n = maxi(1, roundi(n * swarm))
+			var fit := 20 if int(q[1]) > 4 else 4  # великаны и верзилы ходят по нескольку
+			q[1] = mini(n, fit)
+			n -= fit
+			while n > 0 and ships_in.size() + more.size() < 9:
+				var extra: Dictionary = sh.duplicate(true)
+				extra.squads = [[q[0], mini(n, fit)]]
+				extra.model = "ship_m" if mini(n, fit) > 10 or fit == 4 else "ship_s"
+				more.append(extra)
+				n -= fit
+	return ships_in + more
+
+
 ## Раскладывает волну по берегу согласно замыслу. Если игрок ослаб, враг бьёт с двух сторон.
 func _arrange(w: Dictionary) -> Array:
-	var out: Array = w.ships.duplicate(true)
+	var out: Array = _swell(w.ships.duplicate(true))
 	var plan: String = w.get("plan", "front")
 	var all := w.has("invasion")
 	if plan == "flank" and out.size() < 2:
@@ -2942,12 +3058,12 @@ func send_ship(info: Dictionary) -> Ship:
 	sh.cell = spot.cell
 	sh.land = spot.land
 	sh.dir = spot.dir
-	sh.dist = Ship.START + rng.randf_range(0, 6) + float(info.get("delay", 0.0)) * Ship.SPEED
+	sh.dist = Ship.START + rng.randf_range(0, 6) + float(info.get("delay", 0.0)) * Ship.SPEED * sail
 	sh.prev_dist = sh.dist
 	sh.seen_from = sh.dist  # иначе на миг рисуется не там, где плывёт: на слабом телефоне корабль прыгает
 	sh.seen = sh.dist
 	for q: Array in info.squads:
-		var s := add_squad(1, q[0], q[1], sh.cell, info.get("power", 1.0))
+		var s := add_squad(1, q[0], q[1], sh.cell, float(info.get("power", 1.0)) * might)
 		s.rank = info.get("rank", 0)
 		s.wave_no = wave
 		s.plan = "hunt" if s.boss == "sigga" else info.get("plan", "front")
@@ -2984,7 +3100,7 @@ func _ship(sh: Ship) -> void:
 	sh.queue = sh.queue.filter(func(m: Soldier) -> bool: return m.hp > 0.0)
 	match sh.state:
 		Ship.State.SAIL:
-			sh.dist = maxf(0.0, sh.dist - Ship.SPEED * clampf(sh.dist / 4.0, 0.18, 1.0) * TICK)
+			sh.dist = maxf(0.0, sh.dist - Ship.SPEED * sail * clampf(sh.dist / 4.0, 0.18, 1.0) * TICK)
 			_deck(sh)
 			if sh.dist <= 0.02:
 				sh.state = Ship.State.UNLOAD

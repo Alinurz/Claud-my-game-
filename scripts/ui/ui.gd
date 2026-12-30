@@ -76,6 +76,46 @@ static func style_button(b: Button, color: Color, width: float) -> void:
 		b.add_theme_color_override(st, Color("fffdf7"))
 
 
+## Ползунок под палец: толстая дорожка и крупная круглая ручка.
+static func slider(low: float, high: float, step: float, value: float, width := 380.0) -> HSlider:
+	var s := HSlider.new()
+	s.min_value = low
+	s.max_value = high
+	s.step = step
+	s.value = value
+	s.scrollable = false
+	s.focus_mode = Control.FOCUS_NONE
+	s.custom_minimum_size = Vector2(width, 44)
+	var line := box(Color("d9dcd6"), 5, 0)
+	line.content_margin_top = 5
+	line.content_margin_bottom = 5
+	s.add_theme_stylebox_override("slider", line)
+	for st: String in ["grabber_area", "grabber_area_highlight"]:
+		var full := box(TEAL, 5, 0)
+		full.content_margin_top = 5
+		full.content_margin_bottom = 5
+		s.add_theme_stylebox_override(st, full)
+	for st: String in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		s.add_theme_icon_override(st, _knob())
+	return s
+
+
+static var _knob_tex: ImageTexture
+
+
+static func _knob() -> ImageTexture:
+	if _knob_tex == null:
+		var im := Image.create_empty(40, 40, false, Image.FORMAT_RGBA8)
+		for y in 40:
+			for x in 40:
+				var d := Vector2(x - 19.5, y - 19.5).length()
+				var c := CORAL.lerp(Color("fffdf7"), clampf(12.5 - d, 0.0, 1.0))
+				c.a = clampf(19.0 - d, 0.0, 1.0)
+				im.set_pixel(x, y, c)
+		_knob_tex = ImageTexture.create_from_image(im)
+	return _knob_tex
+
+
 static func panel(child: Control, color := PAPER) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", box(color))

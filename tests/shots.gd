@@ -33,6 +33,8 @@ func _ready() -> void:
 		return
 	if args[0] == "flow":
 		await _flow()
+	elif args[0] == "near":
+		await _near()
 	elif args[0] == "fits":
 		await _fits()
 	elif args[0] == "thumbs":
@@ -146,6 +148,9 @@ func _fits() -> void:
 		b.select(s)
 		await _check_fit("бой, выбран %s" % s.cls)
 	await _snap("/tmp/shots/fit_battle.png")
+	b.toggle_rules()
+	await _check_fit("регуляторы осады в бою")
+	b.toggle_rules()
 
 
 ## Миниатюры для карты похода: круг острова, растворяющийся в прозрачность.
@@ -693,9 +698,19 @@ func _flow() -> void:
 	await _until(func() -> bool: return main.screen is CampaignScreen and main.fade.color.a < 0.05, "снова карта")
 	var l := Campaign.load_saved()
 	print("ok поход сохранён: столбец %d, отрядов %d, монет %d" % [l.col, l.heroes.size(), l.coins] if l and l.col == 0 else "FAIL сохранение")
+	main.settings.siege = {}
 	main.endless()
 	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "осада")
 	b = main.screen
+	await _rules(b, true)
+	b.start()
+	for i in 200:
+		b.battle.tick()
+	await _rules(b, false)
+	b.rules = Siege.fresh()
+	Siege.apply(b.battle, b.rules)
+	main.settings.siege = {}
+	main.save_settings()
 	bot = BattleBot.new(b.battle)
 	for i in 20000:
 		if b.battle.over != 0:
@@ -719,6 +734,63 @@ func _flow() -> void:
 	await _frames(4)
 	await _press("К арене")
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05 and not main.screen.find_children("*", "GridContainer", true, false).is_empty(), "снова список боёв")
+
+
+## Регуляторы осады касаниями: открыть, сдвинуть, закрыть, проверить, что бой их услышал.
+func _rules(b: BattleScreen, before: bool) -> void:
+	await _tap(b.hud._rules.get_global_rect().get_center())
+	await _until(func() -> bool: return b._panel != null, "регуляторы открыты")
+	await _frames(4)
+	var at := b.battle.time
+	var want := {"foes": 200, "sail": 200, "own": 8, "men": 20, "sky": 4} if before else {"men": 24, "sky": 3, "pause": 40}
+	for k: String in want:
+		var s: HSlider = b._panel._sliders[k]
+		var r := s.get_global_rect()
+		var part := (float(want[k]) - s.min_value) / (s.max_value - s.min_value)
+		await _tap(Vector2(r.position.x + 20.0 + (r.size.x - 40.0) * part, r.get_center().y))
+		await _frames(2)
+		print(("ok " if int(b.rules[k]) == int(want[k]) else "FAIL ") + "регулятор %s: %d, ждали %d" % [k, b.rules[k], want[k]])
+	await _snap("/tmp/shots/rules_%s.png" % ("before" if before else "fight"))
+	await _press("Готово")
+	await _until(func() -> bool: return b._panel == null, "регуляторы закрыты")
+	var own := b.battle.player_squads()
+	print(("ok " if own.size() == 8 and own.all(func(s: Squad) -> bool: return s.men.size() == int(want.men)) else "FAIL ") + "своих отрядов %d по %s" % [own.size(), own.map(func(s: Squad) -> int: return s.men.size())])
+	print(("ok " if b.battle.weather == Siege.SKY[want.sky] and b.battle.time - at < 0.6 and b.tuned else "FAIL ") + "погода %s, время стояло" % b.battle.weather)
+
+
+## Самое близкое приближение: щипком к бойцу, он должен остаться под пальцами.
+func _near() -> void:
+	var b := await _battle_at("isle_08", "clear", 6.0, 2, 14.0)
+	b.hud.set_clean(true)
+	await _frames(20)
+	var cam: OrbitCamera = main.world.camera
+	var s: Squad = b.battle.player_squads().filter(func(q: Squad) -> bool: return q.fighting)[0]
+	var m := s.men[0]
+	var at := Vector3(m.pos.x, m.y, m.pos.y)
+	var p := cam.cam.unproject_position(at)
+	for i in 60:
+		cam._zoom_at(0.95, p)
+		await _frames(1)
+		if i in [22, 34]:
+			await _snap("/tmp/shots/near_%d.png" % i)
+	await _frames(20)
+	print("размер %.1f, боец уехал из-под пальца на %.0f точек" % [cam.size, cam.cam.unproject_position(at).distance_to(p)])
+	await _snap("/tmp/shots/near_max.png")
+	cam._pan(get_viewport().get_visible_rect().size * 0.5 - cam.cam.unproject_position(at))
+	await _frames(20)
+	var mid := get_viewport().get_visible_rect().size * 0.5
+	var was := cam.cam.unproject_position(at)
+	var e := InputEventScreenTouch.new()
+	e.position = mid
+	e.pressed = true
+	cam._on_touch(e)
+	await _frames(3)
+	print("опора пересела: картинка сдвинулась на %.1f точек" % cam.cam.unproject_position(at).distance_to(was))
+	cam._yaw_t += 1.2
+	cam._pitch_t = OrbitCamera.PITCH_MIN
+	await _frames(40)
+	print("повернули и опустили: боец в %.0f точках от середины" % cam.cam.unproject_position(at).distance_to(mid))
+	await _snap("/tmp/shots/near_low.png")
 
 
 ## Вблизи: рукопашная, стрелы и горящий дом.

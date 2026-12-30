@@ -26,6 +26,7 @@ func _ready() -> void:
 		add_child(flock)
 	add_child(Gulls.new())
 	camera.sun = weather.sun
+	camera.ground = data.height_at
 	add_child(camera)
 	weather.surfaces = [island.surface, island.cloth, (island.get_node("Terrain") as MeshInstance3D).material_override as ShaderMaterial]
 	weather.set_now(weather.current)

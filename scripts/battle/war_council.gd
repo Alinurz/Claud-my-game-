@@ -6,6 +6,7 @@ extends RefCounted
 const PERIOD := 1.0
 const SHORE := 3.1            ## ближе этого к месту причаливания не стоят
 static var CLEAR := 6.5            ## стрелки без прикрытия держатся от врага не ближе
+static var FIRM := 4.0
 const BUNCH := 5.0            ## корабли и отряды ближе этого считаются одной угрозой
 ## Насколько далеко видно корабль. Ночью его выдают факелы.
 const SEE := {"clear": 40.0, "night": 30.0, "rain": 26.0, "fog": 17.0}
@@ -37,7 +38,7 @@ func threats() -> Array[Dictionary]:
 		if sh.state == Ship.State.SAIL and sh.dist <= far or sh.state == Ship.State.UNLOAD:
 			for s in sh.squads:
 				if s.alive() and s.team == 1:
-					_add(out, s, sh.land, sh.cell, sh.dist / Ship.SPEED + 1.5, true)
+					_add(out, s, sh.land, sh.cell, sh.dist / (Ship.SPEED * b.sail) + 1.5, true)
 	for s in b.squads:
 		if s.team == 1 and s.ship == null and s.shaken <= 0.0 and s.alive():
 			var c := b.data.cell_at(s.center)
@@ -69,7 +70,7 @@ func think(dt: float) -> void:
 		if s.team != 0 or not s.own or s.shaken > 0.0 or s.ship != null:
 			continue
 		sum += worth(s)
-		if s.fighting or s.chase_id > 0 or not s.todo.is_empty() or s.ambush or s.assault or s.charge or s.volley != Vector2.INF or s.wall_t > 0.0 or s.shelter and s.men.size() < s.full * 0.7:
+		if s.fighting or s.chase_id > 0 or not s.todo.is_empty() or s.ambush or s.assault or s.charge or s.volley != Vector2.INF or s.wall_t > 0.0 or s.shelter and s.men.size() < s.full * 0.7 or b.time < s.halt_t:
 			continue
 		free.append(s)
 	_might = maxf(sum, 0.1)
@@ -105,6 +106,8 @@ func _next() -> void:
 		return
 	# кому не хватило дела - запас: держится у домов, поближе к самому трудному месту
 	for s in free:
+		if _firm(s):
+			continue
 		if s.shot > 0.0 and not s.near.is_empty():
 			_step_back(s)
 		if s.role != "reserve":
@@ -166,8 +169,15 @@ func _defend(t: Dictionary, free: Array[Squad]) -> void:
 		if s.shot <= 0.0:
 			front = s
 			line = s.cell
-	var melee: Array[Squad] = free.filter(func(s: Squad) -> bool: return s.shot <= 0.0 and not _hurt(s))
-	var bows: Array[Squad] = free.filter(func(s: Squad) -> bool: return s.shot > 0.0)
+	for s: Squad in free.duplicate():
+		if s.shot <= 0.0 and _firm(s) and _on(s, t):  # уже идёт сюда: пусть дойдёт
+			need -= worth(s)
+			if front == null:
+				front = s
+				line = s.cell
+			free.erase(s)
+	var melee: Array[Squad] = free.filter(func(s: Squad) -> bool: return s.shot <= 0.0 and not _hurt(s) and not _firm(s))
+	var bows: Array[Squad] = free.filter(func(s: Squad) -> bool: return s.shot > 0.0 and (_on(s, t) or not _firm(s)))
 	while not melee.is_empty() and (need > 0.0 or front == null):
 		var best: Squad = null
 		var top := -INF
@@ -322,8 +332,7 @@ func _nest(s: Squad, line: Vector2i, t: Dictionary, way: Array[Vector2i], front:
 	var foe: Vector2 = t.at
 	var guard := at if front else Vector2.INF
 	var out := (at - foe).normalized() if at.distance_to(foe) > 0.5 else -at.normalized()
-	var best := s.cell
-	var top := -INF
+	var good: Array = []
 	var h0 := b.data.height_at(at)
 	var steps := _reach(s)
 	var list := {s.cell: true}
@@ -347,21 +356,40 @@ func _nest(s: Squad, line: Vector2i, t: Dictionary, way: Array[Vector2i], front:
 		w -= mine * float(K.bowlazy) + (2.0 if mine > t.eta + 3.0 else 0.0)
 		if c == s.cell:
 			w += 1.3  # без заметной выгоды не бегают
-		if w > top and (c == s.cell or _safe_way(s, p, t, guard)):
-			top = w
-			best = c
-	return best
+		good.append([w, c])
+	good.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	for q: Array in good.slice(0, 5):
+		if q[1] == s.cell or _safe_way(s, q[1], t, guard):
+			return q[1]
+	return s.cell
 
 
-## Прямая к новому месту не ведёт под мечи.
-func _safe_way(s: Squad, p: Vector2, t: Dictionary, line: Vector2) -> bool:
-	var now := _peril(s.center, t, line)
-	return maxf(_peril(s.center.lerp(p, 0.35), t, line), _peril(s.center.lerp(p, 0.7), t, line)) < maxf(now, 1.2) + 0.3
+## Настоящая дорога к новому месту, со всеми обходами скал, не ведёт под мечи.
+func _safe_way(s: Squad, c: Vector2i, t: Dictionary, line: Vector2) -> bool:
+	if not b._clean_way(s, c):
+		return false
+	var route := b.find_route(s, c, b._blades(s))
+	if route.is_empty():
+		return false
+	var limit := maxf(_peril(s.center, t, line), 1.2) + 0.3
+	for i in range(1, route.size()):
+		var a: Vector2 = route[i - 1][0]
+		var z: Vector2 = route[i][0]
+		var n := maxi(1, ceili(a.distance_to(z) / 2.0))
+		for k in range(1, n + 1):
+			if _peril(a.lerp(z, float(k) / n), t, line) > limit:
+				return false
+	return true
 
 
 ## Отряд уже занят этой угрозой: первый из врагов мог погибнуть, но угроза та же.
 func _on(s: Squad, t: Dictionary) -> bool:
 	return s.duty == t.id or s.duty > 0 and t.foes.any(func(e: Squad) -> bool: return e.id == s.duty)
+
+
+## Только что вышел выполнять решение: несколько секунд его не меняют, если впереди не причаливает корабль.
+func _firm(s: Squad) -> bool:
+	return s.mode == Squad.Mode.MARCH and b.time - s.sent_t < FIRM and not _wash(b.data.cell_center(s.cell))
 
 
 func _hurt(s: Squad) -> bool:
@@ -384,6 +412,7 @@ func _send(s: Squad, t: Dictionary, role: String, c: Vector2i, text: String) -> 
 			c = b._beside(s, c)
 		if c.x < 0 or c != s.cell and not b.go(s, c):
 			return
+		s.sent_t = b.time
 		s.cover_post = Vector2i(-1, -1)
 		if fresh and s.cell_far(b.data.cell_at(s.center)) > 1:
 			b.shout(s, text)
@@ -420,6 +449,8 @@ func _halt() -> void:
 		for e in s.near:
 			if e.ship or e.shaken > 0.0 or e.shot > 0.0 or e.center.distance_to(s.center) > (5.5 if s.spears() else 3.6):
 				continue
+			if e.mode != Squad.Mode.MARCH or e.sample(e.gone + 1.0).distance_to(s.center) > e.sample(e.gone).distance_to(s.center) - 0.4:
+				continue  # сам не подходит: ждать нечего, иначе отряд то идёт, то останавливается
 			var c := b._nearest_free(s.center, s.men[0].y)
 			if c.x < 0 or c == s.cell or b.occupant(c, 0) not in [null, s]:
 				break
@@ -437,6 +468,7 @@ func _halt() -> void:
 			s.face = atan2(e.center.x - s.anchor.x, e.center.y - s.anchor.y)
 			s.reform()
 			s.duty = -1
+			s.halt_t = b.time + 3.0
 			break
 
 

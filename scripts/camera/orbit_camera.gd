@@ -6,7 +6,7 @@ extends Node3D
 
 signal tapped(screen_pos: Vector2)
 
-const SIZE_MIN := 9.0
+const SIZE_MIN := 3.2
 const SIZE_MAX := 40.0
 const PITCH_MIN := deg_to_rad(10)
 const PITCH_MAX := deg_to_rad(58)
@@ -14,17 +14,21 @@ const DISTANCE := 70.0
 const TAP_TIME := 0.28
 const DOUBLE_TAP_TIME := 0.32
 const HOME_SIZE := 33.0
+const LIFT := 2.2
+const CLOSE := 14.0             ## ближе этого камера крутится вокруг того, что в середине экрана
 
 var yaw := 0.62
 var pitch := deg_to_rad(37)
 var size := HOME_SIZE
 var focus := Vector3.ZERO
+var lift := LIFT                ## высота точки, вокруг которой крутится камера
 
 var cam := Camera3D.new()
 var sun: DirectionalLight3D
 var input_enabled := true
 var instant_taps := false       ## в бою касание срабатывает сразу, без ожидания двойного
 
+var ground := Callable()        ## высота земли в точке: вблизи палец должен держать именно то, что под ним
 var grab := Callable()          ## кто первым смотрит на касания: рисование плана боя
 
 var _yaw_t := yaw
@@ -94,6 +98,8 @@ func _on_touch(e: InputEventScreenTouch) -> void:
 			_multi = false
 			_spin = 0.0
 			_yaw_t = yaw
+			if size < CLOSE:
+				_seat(touched(get_viewport().get_visible_rect().size * 0.5).y + 0.3)
 		elif _touch.size() >= 2:
 			return  # третий палец и ладонь игнорируются
 		_touch[e.index] = e.position
@@ -152,13 +158,23 @@ func _on_tap(p: Vector2) -> void:
 	_pending = p
 
 
+## Сдвигает опорную точку вдоль взгляда на высоту y. Картинка при этом не меняется, меняется только ось поворота.
+func _seat(y: float) -> void:
+	var by := Vector3(sin(yaw), 0, cos(yaw)) * ((y - lift) / tan(pitch))
+	focus += by
+	_focus_t += by
+	lift = y
+
+
 func reset_view() -> void:
+	_seat(LIFT)
 	_size_t = HOME_SIZE
 	_focus_t = Vector3.ZERO
 	_pitch_t = deg_to_rad(37)
 
 
 func look_to(p: Vector3, s := 0.0) -> void:
+	_seat(LIFT)
 	if s > 0.0:
 		_size_t = s
 	_focus_t = _limit(p)
@@ -166,6 +182,7 @@ func look_to(p: Vector3, s := 0.0) -> void:
 
 ## Плавно встаёт так, чтобы точка at оказалась в середине экрана.
 func fly_to(at: Vector3, y: float, p: float, s: float) -> void:
+	_seat(LIFT)
 	_spin = 0.0
 	_yaw_t = yaw + angle_difference(yaw, y)
 	_pitch_t = clampf(p, PITCH_MIN, PITCH_MAX)
@@ -179,6 +196,7 @@ func view(y: float, p: float, s: float, f := Vector3.ZERO) -> void:
 	pitch = p; _pitch_t = p
 	size = s; _size_t = s
 	focus = f; _focus_t = f
+	lift = LIFT
 	_spin = 0.0
 	_apply()
 
@@ -190,10 +208,28 @@ func ground_point(p: Vector2) -> Vector3:
 	return o + d * ((o.y - 1.5) / -d.y) if d.y < -0.01 else focus
 
 
+## Что на самом деле под пальцем: первая встреча луча с землёй.
+func touched(p: Vector2) -> Vector3:
+	var o := cam.project_ray_origin(p)
+	var d := cam.project_ray_normal(p)
+	if d.y > -0.01 or not ground.is_valid():
+		return ground_point(p)
+	var at := o + d * ((o.y - 7.0) / -d.y)
+	for i in 120:
+		if at.y <= maxf(0.0, ground.call(Vector2(at.x, at.z))):
+			break
+		at += d * 0.25
+	return at
+
+
 func _zoom_at(k: float, p: Vector2) -> void:
 	var s := clampf(_size_t * k, SIZE_MIN, SIZE_MAX)
-	var shift := (ground_point(p) - focus) * (1.0 - s / _size_t)
+	var at := touched(p)
+	var axis := Vector3(sin(yaw), 0, cos(yaw)) * ((at.y - lift) / tan(pitch))  # где ось камеры проходит на этой высоте
+	var shift := (at - focus - axis) * (1.0 - s / _size_t)
 	_size_t = s
+	if s >= CLOSE and lift != LIFT:
+		_seat(LIFT)
 	_focus_t = _limit(_focus_t + Vector3(shift.x, 0, shift.z))
 
 
@@ -206,7 +242,7 @@ func _pan(d: Vector2) -> void:
 
 ## Чем дальше камера, тем ближе к центру держится остров - потерять его нельзя.
 func _limit(f: Vector3) -> Vector3:
-	var r := lerpf(20.0, 5.0, inverse_lerp(SIZE_MIN, SIZE_MAX, _size_t))
+	var r := lerpf(20.0, 5.0, clampf(inverse_lerp(9.0, SIZE_MAX, _size_t), 0.0, 1.0))
 	return Vector3(f.x, 0, f.z).limit_length(r)
 
 
@@ -237,7 +273,7 @@ func _apply() -> void:
 	# чем ниже камера, тем дальше уходит земля под нижним краем экрана: отодвигаемся, чтобы её не срезало
 	var reach := maxf(45.0, size * 0.5 / sin(pitch) + 20.0)
 	var far := maxf(DISTANCE, reach + 4.0)
-	cam.look_at_from_position(focus + Vector3(0, 2.2, 0) + dir * far, focus + Vector3(0, 2.2, 0))
+	cam.look_at_from_position(focus + Vector3(0, lift, 0) + dir * far, focus + Vector3(0, lift, 0))
 	cam.size = size
 	if _shake > 0.0:  # картинка вздрагивает на пару точек, место под пальцем не уезжает
 		cam.v_offset = sin(_now * 70.0) * _shake * _shake * size * 0.006

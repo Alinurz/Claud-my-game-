@@ -16,6 +16,7 @@ signal signal_pressed
 signal plan_picked(kind: String)   ## hold, attack или clear
 signal fort_picked(kind: String)
 signal start_pressed
+signal rules_pressed
 signal clash_pressed(s: Squad)
 
 var battle: Battle
@@ -52,6 +53,7 @@ var _eye := RoundButton.new("eye", 52.0)
 var _plan := RoundButton.new("plan", 52.0)
 var _signal: Button         ## общий сигнал для тех, кто его ждёт
 var _choice: Control        ## что делать в конце нарисованного пути
+var _rules := RoundButton.new("sliders", 52.0)  ## регуляторы осады
 var _menu_button := RoundButton.new("menu", 52.0)
 var _hideable: Array[CanvasItem] = []
 
@@ -128,6 +130,9 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	corner.size_flags_horizontal = Control.SIZE_SHRINK_END
 	corner.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	corner.add_child(_rules)
+	_rules.visible = endless
+	_rules.pressed.connect(rules_pressed.emit)
 	corner.add_child(_plan)
 	corner.add_child(_eye)
 	corner.add_child(_menu_button)
@@ -144,9 +149,38 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	_ability.pressed.connect(ability_pressed.emit)
 	_ability.visible = false
 	for s in battle.player_squads():
-		var c := SquadCard.new(s, battle)
-		c.pressed.connect(func() -> void: squad_pressed.emit(s))
-		_cards.add_child(c)
+		add_card(s)
+
+
+func add_card(s: Squad) -> void:
+	for c: SquadCard in _cards.get_children():
+		if _cards.get_child_count() >= 8 and not c.squad.alive():
+			_cards.remove_child(c)
+			c.queue_free()
+	var card := SquadCard.new(s, battle)
+	card.pressed.connect(func() -> void: squad_pressed.emit(s))
+	_cards.add_child(card)
+
+
+func drop_card(s: Squad) -> void:
+	for c: SquadCard in _cards.get_children():
+		if c.squad == s:
+			_cards.remove_child(c)
+			c.queue_free()
+
+
+## Панель посреди экрана (регуляторы). null - убрать.
+var _sheet: Control
+func sheet(p: Control) -> void:
+	if _sheet:
+		_sheet.queue_free()
+	_sheet = p
+	_rules.active = p != null
+	_rules.queue_redraw()
+	for n: CanvasItem in [_hint, _note, _cards]:
+		n.visible = p == null
+	if p:
+		_root.add_child(p)
 
 
 ## Спрятать или вернуть всё, что закрывает картинку. Глаз и пауза остаются.
