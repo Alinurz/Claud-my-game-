@@ -10,6 +10,7 @@ signal exit_pressed
 signal form_pressed
 signal heal_pressed
 signal cover_pressed
+signal own_pressed
 signal plan_pressed
 signal signal_pressed
 signal plan_picked(kind: String)   ## hold, attack или clear
@@ -34,6 +35,7 @@ var _form := RoundButton.new("form_square", 62.0)
 var _heal := RoundButton.new("house", 62.0)
 var voices := Voices.new()
 var _cover := RoundButton.new("wall", 62.0)
+var _own := RoundButton.new("own", 62.0)  ## «Сами»: отряд решает без приказов
 var _clashes := Control.new()
 var _taken: Array[Rect2] = []      ## места плашек в этом кадре
 var _hot: Dictionary = {}         ## отряд -> когда последний раз дрался вплотную
@@ -100,7 +102,8 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	_ability_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_ability.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_pause.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_form.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_own.visible = false
+	_own.pressed.connect(own_pressed.emit)
 	_form.visible = false
 	_form.pressed.connect(form_pressed.emit)
 	_heal.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -111,7 +114,12 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	_cover.pressed.connect(cover_pressed.emit)
 	right.add_child(_cover)
 	right.add_child(_heal)
-	right.add_child(_form)
+	var pair := Ui.row(10)
+	pair.size_flags_horizontal = Control.SIZE_SHRINK_END
+	pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pair.add_child(_own)
+	pair.add_child(_form)
+	right.add_child(pair)
 	right.add_child(_ability_name)
 	right.add_child(_ability)
 	right.add_child(_pause)
@@ -298,10 +306,13 @@ func show_ability(s: Squad, aiming: bool) -> void:
 	_ability.visible = s != null
 	_ability_name.visible = s != null
 	_form.visible = s != null
+	_own.visible = s != null and battle.self_rule and _pause.visible
 	_cover.visible = s != null and s.shot > 0.0 and _pause.visible
 	_heal.visible = s != null and _pause.visible and (s.shelter != null or s.wounded())
 	if s:
 		_cover.active = s.escort_id > 0
+		_own.active = s.own
+		_own.queue_redraw()
 		_cover.queue_redraw()
 		_heal.active = s.shelter != null
 		_heal.queue_redraw()
@@ -409,6 +420,8 @@ class SquadCard extends Control:
 			if squad.morale < 0.6:  # дух: точки над полосой численности гаснут, когда отряд готов дрогнуть
 				for i in 3:
 					draw_circle(Vector2(16 + i * 9, y - 7), 2.8, Ui.CORAL if squad.morale > 0.22 + i * 0.13 else Color(0.29, 0.33, 0.38, 0.25), true, -1, true)
+			if battle.self_rule and not squad.own:  # держит приказ игрока
+				Glyph.draw(self, "flag", Vector2(size.x - 15, y - 9), 0.42, Ui.INK)
 			if squad.relic != "":
 				Glyph.draw(self, "relic", Vector2(15, r.position.y + 24), 0.42, Color("d8a03c"))
 			draw_rect(Rect2(10, r.end.y - 9, w * cd, 3), Color("e0b75c") if cd >= 1.0 else Color(0.6, 0.63, 0.66))

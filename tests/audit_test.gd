@@ -6,6 +6,8 @@ func _initialize() -> void:
 		var d := IslandData.open(id)
 		var b := Battle.new(d, 7)
 		b.wits = true
+		var own := OS.has_environment("OWN")  # OWN=1: без бота, отряды решают сами
+		b.self_rule = own
 		b.waves = WaveMaker.make(6.0, 7, 5, "", 0.6)
 		b.wave_timer = 2.0
 		var cells := b.deploy_cells(4)
@@ -21,7 +23,8 @@ func _initialize() -> void:
 		var men_t := 0
 		for n in 20 * 330:
 			if b.over != 0: break
-			bot.think(0.05)
+			if not own:
+				bot.think(0.05)
 			b.tick()
 			for s in b.squads:
 				for m in s.men:

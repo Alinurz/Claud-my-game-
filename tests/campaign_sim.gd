@@ -62,9 +62,12 @@ func _initialize() -> void:
 			var t: Dictionary = team[i]
 			b.add_squad_hero(t, cells[i])
 		var bot := BattleBot.new(b)
+		var own := OS.has_environment("OWN")  # OWN=1: приказов нет, отряды решают сами
+		b.self_rule = own
 		while b.over == 0 and b.time < 900:
 			b.tick()
-			bot.think(Battle.TICK)
+			if not own:
+				bot.think(Battle.TICK)
 		if b.over == 0:
 			print("ЗАСТРЯЛ бой на %s, волна %d/%d" % [node.island, b.wave, b.waves.size()])
 			for q: Squad in b.squads:

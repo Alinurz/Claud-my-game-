@@ -86,7 +86,7 @@ func _build_panel() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	_panel.add_child(v)
-	for s: Array in [["sound", "Звук моря"], ["fps60", "60 кадров в секунду"], ["shadows", "Тени"], ["buzz", "Вибрация в бою"], ["fps", "Показывать кадры"]]:
+	for s: Array in [["sound", "Звук моря"], ["fps60", "60 кадров в секунду"], ["shadows", "Тени"], ["buzz", "Вибрация в бою"], ["own", "Отряды решают сами"], ["fps", "Показывать кадры"]]:
 		var c := CheckButton.new()
 		c.text = s[1]
 		c.custom_minimum_size = Vector2(300, 52)

@@ -5,10 +5,12 @@ extends SceneTree
 
 func _initialize() -> void:
 	var sum := {}
+	var base := WarCouncil.K.duplicate()
 	for id: String in OS.get_cmdline_user_args():
 		for seed_value in [1, 2, 3]:
-			for hand: String in ["сами", "бот"]:
-				for w: String in ["без неё", "с ней"]:
+			for hand: String in ["сами"]:
+				for w: String in OS.get_environment("VARS").split(";") if OS.has_environment("VARS") else ["с ней", "совет"]:
+					WarCouncil.K = base.duplicate()
 					var r := _fight(id, seed_value, hand == "бот", w)
 					var k := hand + " " + w
 					if not sum.has(k):
@@ -22,7 +24,12 @@ func _initialize() -> void:
 
 func _fight(id: String, seed_value: int, hand: bool, w: String) -> Array:
 	var b := Battle.new(IslandData.open(id), seed_value)
-	b.wits = w == "с ней"
+	b.wits = w != "без неё"
+	b.self_rule = w.begins_with("совет")
+	b.moods = not "вялые" in w
+	for q in w.split(" ").slice(1):
+		if "=" in q:
+			WarCouncil.K[q.get_slice("=", 0)] = float(q.get_slice("=", 1))
 	b.waves = WaveMaker.make(3.4, seed_value)
 	b.wave_timer = 5.0
 	var team: Array = [["spear", "archer", "sword"], ["heavy", "archer", "archer"], ["pike", "crossbow", "sword"]][seed_value % 3]

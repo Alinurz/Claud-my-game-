@@ -2,6 +2,8 @@ class_name Soldier
 extends RefCounted
 ## Один воин. Все решения принимает Battle, здесь только состояние.
 
+enum { CALM, PLAIN, HOT, SHY }
+
 var id := 0
 var squad: Squad
 var team := 0
@@ -20,6 +22,10 @@ var idle := 0.0             ## сколько секунд не продвига
 var best := 0.0             ## докуда дошёл
 var stuck := 0.0            ## сколько секунд топчется на месте в походе
 var target: Soldier
+var temper := 1              ## характер: CALM, PLAIN, HOT, SHY
+var fear := 0.0              ## пятится, жмётся к своим
+var anger := 0.0             ## рвётся вперёд
+var rest := 0.0              ## ранен, уступил место в первом ряду
 var cool := 0.0
 var swing := -1.0            ## время с начала удара, -1 - не бьёт
 var fired := false
@@ -77,6 +83,25 @@ var v_jolt_t := 9.0
 var v_stance := false
 var v_deck := false
 var v_hidden := false
+
+
+## Характер по номеру бойца: пятая часть спокойных, пятая горячих, каждый седьмой трусоват.
+static func nature(n: int) -> int:
+	var k := (n * 7919 + n / 100 * 104729) % 100
+	return CALM if k < 20 else HOT if k < 40 else SHY if k < 54 else PLAIN
+
+
+## Увиденное: k > 0 страшно, горячих вместо этого злит.
+func dread(k: float) -> void:
+	if temper == HOT:
+		anger = minf(1.5, anger + k * 1.2)
+	else:
+		fear = minf(1.5, fear + k * [0.25, 0.8, 0.0, 1.7][temper])
+
+
+func cheer(k: float) -> void:
+	fear = maxf(0.0, fear - k)
+	anger = minf(1.5, anger + k * [0.3, 0.5, 1.2, 0.2][temper])
 
 
 func show() -> void:

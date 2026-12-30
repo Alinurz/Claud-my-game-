@@ -109,6 +109,10 @@ func _fits() -> void:
 					await _check_fit("лавка, товар %d из %d" % [i + 1, main.camp.shop.size()])
 				if lv == 3:
 					await _snap("/tmp/shots/fit_market.png")
+	await main.menu()
+	main.screen.arena()
+	await _check_fit("список арены")
+	await _snap("/tmp/shots/fit_arena.png")
 	await _map()
 	while main.camp.heroes.size() < 12:
 		main.camp.heroes.append(main.camp.heroes[main.camp.heroes.size() % 3].duplicate())
@@ -395,6 +399,33 @@ func _war() -> void:
 	await _battle_at("isle_03", "clear", 6.0, 90, 24.0)
 
 
+## Арена: снимки посреди боя. Номер боя в переменной ARENA.
+func _arena() -> void:
+	await _world(Arena.ISLAND, "clear")
+	var b := BattleScreen.new()
+	b.arena = int(OS.get_environment("ARENA"))
+	main._set_screen(b)
+	b.setup(main.world, [], [], 3)
+	b.toggle_pause()
+	while not _clash(b.battle) and b.battle.time < 40.0:
+		b.battle.tick()
+	for k in 4:
+		var p := Vector2.ZERO
+		var n := 0
+		for s in b.battle.squads:
+			if s.fighting:
+				p += s.center
+				n += 1
+		p /= maxi(n, 1)
+		main.world.camera.view(0.4, deg_to_rad(38), 11.0, Vector3(p.x, 0, p.y))
+		for i in 12:
+			b.battle.tick()
+			b.view.sync(1.0)
+		await _snap("/tmp/shots/arena_%d.png" % k)
+		for i in 36:
+			b.battle.tick()
+
+
 func _orders() -> void:
 	var b := await _battle_at("island_01", "clear", 3.0, 24, 24.0)
 	var s := b.battle.player_squads()[2]
@@ -561,6 +592,12 @@ func _flow() -> void:
 		var q := cam.unproject_position(Vector3(p.x, d.height_at(p), p.y))
 		if q.x > 500 and q.x < 1000 and q.y > 200 and q.y < 420 and b.cell_under(q) == c and b.squad_at(q) == null and c != chosen.cell:
 			await _tap(q)
+			print("ok после приказа отряд держит место, остальные решают сами" if not chosen.own and b.battle.player_squads().any(func(o: Squad) -> bool: return o.own) else "FAIL кто решает сам")
+			b.select(chosen)
+			await _frames(3)
+			await _tap(b.hud._own.get_global_rect().get_center())
+			print("ok «Сами» отпускает отряд" if chosen.own else "FAIL кнопка «Сами»")
+			b.select(null)
 			print("ok приказ принят" if chosen.cell == c and b.selected == null else "FAIL приказ не принят")
 			break
 	await _tap(b.hud._cards.get_child(1).get_global_rect().get_center())
@@ -670,6 +707,18 @@ func _flow() -> void:
 	print("осада: волна %d, время %.0f" % [b.battle.wave, b.battle.time])
 	main.walk()
 	await _until(func() -> bool: return main.screen is WalkScreen and main.fade.color.a < 0.05, "прогулка")
+	main.menu()
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню перед ареной")
+	await _press("Арена")
+	await _frames(3)
+	await _press("20 на 20")
+	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "арена открылась")
+	await _until(func() -> bool: return main.screen.battle.squads.any(func(q: Squad) -> bool: return q.fighting), "на арене дерутся")
+	main.screen._finish(1)
+	await _until(func() -> bool: return main.get_children().any(func(q: Node) -> bool: return q is ResultScreen), "итог арены")
+	await _frames(4)
+	await _press("К арене")
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05 and not main.screen.find_children("*", "GridContainer", true, false).is_empty(), "снова список боёв")
 
 
 ## Вблизи: рукопашная, стрелы и горящий дом.

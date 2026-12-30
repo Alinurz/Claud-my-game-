@@ -156,6 +156,15 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 			for x in g[0]:
 				for y in g[1]:
 					ci.draw_circle(c + Vector2((x - (g[0] - 1) * 0.5) * g[2], (y - (g[1] - 1) * 0.5) * g[3]) * u, (2.9 if kind == "form_wall" else 2.4) * u, k, true, -1, true)
+		"own":  # сам решает: голова и лучи мысли
+			ci.draw_circle(c + Vector2(0, 5) * u, 5.6 * u, k, true, -1, true)
+			ln.call(Vector2(0, -5), Vector2(0, -12))
+			ln.call(Vector2(-6, -2), Vector2(-11, -8))
+			ln.call(Vector2(6, -2), Vector2(11, -8))
+		"flag":
+			ln.call(Vector2(-6, 11), Vector2(-6, -11))
+			ln.call(Vector2(-6, -10), Vector2(8, -5))
+			ln.call(Vector2(8, -5), Vector2(-6, 0))
 		"plan":
 			ln.call(Vector2(-11, 10), Vector2(-4, 1))
 			ln.call(Vector2(-4, 1), Vector2(4, 4))

@@ -6,7 +6,7 @@ const SETTINGS := "user://settings.cfg"
 var world: World
 var screen: Node
 var camp: Campaign
-var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "fps": false, "record": 0}
+var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "own": true, "fps": false, "record": 0}
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
 var _hint: Label
@@ -110,6 +110,11 @@ func _on_menu(what: String) -> void:
 			endless(BattleSave.load_saved("siege"))
 		"walk":
 			walk()
+		"menu":
+			menu()
+		_:
+			if what.begins_with("arena"):
+				arena(int(what.trim_prefix("arena")))
 
 
 func map() -> void:
@@ -229,6 +234,24 @@ func endless(saved := {}) -> void:
 	menu()
 
 
+func arena(n: int) -> void:
+	await open_world(Arena.ISLAND, "clear")
+	var b := BattleScreen.new()
+	b.arena = n
+	b.left.connect(menu)
+	_set_screen(b)
+	b.setup(world, [], [], randi())
+	_cover(0.0)
+	var r: Dictionary = await b.finished
+	var res := ResultScreen.new()
+	add_child(res)
+	res.setup("Победа" if r.result > 0 else "Поражение", [["recruit", Color("5fae69"), "Своих уцелело: %d из %d" % [b.battle.count(0), r.men]], ["skull", Ui.INK, "Врагов повержено: %d" % r.kills], ["sword", Ui.INK, "Бой длился %d с" % r.time]], "К арене")
+	await res.closed
+	res.queue_free()
+	await menu()
+	(screen as MenuScreen).arena()
+
+
 func walk() -> void:
 	await open_world("island_01", "clear")
 	var w := WalkScreen.new()
@@ -255,6 +278,7 @@ func apply_settings() -> void:
 	Engine.max_fps = 60 if settings.fps60 else 30
 	Sfx.enabled = settings.sound
 	BattleScreen.haptics = settings.buzz
+	BattleScreen.self_rule = settings.own
 	if world:
 		world.weather.sun.shadow_enabled = settings.shadows
 	if settings.sound and not sound.playing:

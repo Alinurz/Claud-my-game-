@@ -19,6 +19,8 @@ var paused := false
 var selected: Squad
 var aiming := false
 var covering := false        ## стрелкам выбирают, кого прикрывать
+var arena := -1              ## номер боя из Arena.LIST, -1 - обычный бой
+var _men := 0
 var endless := false
 var tutorial := false
 var difficulty := 1.0
@@ -35,6 +37,7 @@ var _speed := 1.0
 var clock := BattleClock.new()
 var _done := false
 static var haptics := true
+static var self_rule := true     ## настройка «Отряды решают сами»
 var _buzz_at := 0
 var _boats_told := false       ## подсказка о лодках показывается раз за бой
 var planning := false        ## рисуем план боя: время стоит, вид сверху
@@ -57,6 +60,7 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	battle.wave_timer = 7.0
 	battle.hold = hold
 	battle.weather = w.weather.current
+	battle.self_rule = self_rule
 	battle.supplies = supplies
 	if not state.is_empty():
 		BattleSave.unpack(battle, state.battle)
@@ -70,6 +74,13 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 		var s := battle.add_squad_hero(t, cells[i])
 		s.color = Color(COLORS[i % COLORS.size()])
 		s.dye = i % COLORS.size() + 1
+	if arena >= 0:
+		Arena.fill(battle, arena)
+		var own := battle.player_squads()
+		for i in own.size():
+			own[i].color = Color(COLORS[i % COLORS.size()])
+			own[i].dye = i % COLORS.size() + 1
+		_men = battle.count(0)
 	if free_tower:
 		_gift_tower()
 	add_child(view)
@@ -92,6 +103,7 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.clash_pressed.connect(_see_clash)
 	view.lighthouse = lighthouse
 	hud.cover_pressed.connect(_on_cover)
+	hud.own_pressed.connect(_on_own)
 	hud.plan_pressed.connect(toggle_plan)
 	hud.plan_picked.connect(_on_plan_pick)
 	hud.signal_pressed.connect(func() -> void:
@@ -108,6 +120,13 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	view.free_place = true
 	hud.show_prep(true)
 	_prep_hint()
+	if arena >= 0:
+		start()
+		hud.note(Arena.LIST[arena][0], 2.6)
+		var mid := Vector2.ZERO
+		for s in battle.squads:
+			mid += s.center / battle.squads.size()
+		camera.view(camera.yaw, deg_to_rad(36), 20.0, Vector3(mid.x, battle.data.height_at(mid), mid.y))
 	if not state.is_empty():
 		for h in battle.houses:
 			if h.burnt:
@@ -132,7 +151,7 @@ func save() -> void:
 
 func _prep_hint() -> void:
 	var sky: String = Weather.EFFECT[battle.weather]
-	hud.hint("Расставьте отряды и укрепления, затем «К бою»" + ("\n" + sky if sky != "" else ""))
+	hud.hint("Расставьте отряды и укрепления, затем «К бою»" + ("\nОтряды сами выйдут навстречу. Прямой приказ держит отряд на месте" if battle.self_rule else "") + ("\n" + sky if sky != "" else ""))
 
 
 ## Маяк третьей ступени: вышка у самой берега ближайшей деревни.
@@ -474,8 +493,22 @@ func _on_cover() -> void:
 	hud.hint("Кого прикрывать? Коснитесь отряда или его карточки" if covering else "")
 
 
+## «Сами»: отпустить отряд решать самому или велеть стоять, где стоит.
+func _on_own() -> void:
+	if selected == null:
+		return
+	selected.own = not selected.own
+	selected.duty = 0
+	if selected.own:
+		selected.firm = false
+		selected.firm_t = 99.0
+	hud.note("%s: %s" % [selected.title, "решают сами" if selected.own else "держат место, ждут приказа"], 1.8)
+	Sfx.play("order", -6.0)
+
+
 func _cover(s: Squad) -> void:
 	selected.escort_id = s.id
+	selected.own = false
 	hud.hint("")
 	hud.note("Пара: %s впереди, %s за спиной" % [s.title.to_lower(), selected.title.to_lower()], 2.4)
 	Sfx.play("order", -6.0)
@@ -672,12 +705,12 @@ func _finish(result: int) -> void:
 		return
 	_done = true
 	select(null)
-	var out := {"result": result, "houses": battle.houses_left(), "total": battle.houses.size(), "kills": battle.kills, "wave": battle.wave, "alive": battle.away.duplicate()}
+	var out := {"result": result, "houses": battle.houses_left(), "total": battle.houses.size(), "kills": battle.kills, "wave": battle.wave, "alive": battle.away.duplicate(), "men": _men, "time": battle.time}
 	for s in battle.player_squads():
 		out.alive.append(s.hero.get("id", -1))
 	Sfx.play("win" if result > 0 else "lose")
 	if result > 0:
 		Sfx.play("horn", -2.0)
-	hud.note(("Рассвет! Враг уходит" if battle.hold > 0.0 else "Море спокойно") if result > 0 else "Войско ушло морем, остров оставлен" if battle.player_squads().is_empty() and not battle.away.is_empty() else "Остров потерян", 3.0)
+	hud.note(("Победа" if result > 0 else "Поражение") if arena >= 0 else ("Рассвет! Враг уходит" if battle.hold > 0.0 else "Море спокойно") if result > 0 else "Войско ушло морем, остров оставлен" if battle.player_squads().is_empty() and not battle.away.is_empty() else "Остров потерян", 3.0)
 	await get_tree().create_timer(2.6).timeout
 	finished.emit(out)
