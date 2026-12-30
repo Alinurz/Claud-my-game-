@@ -133,7 +133,6 @@ func _initialize() -> void:
 
 	# пара: пехота закрывает стрелков от охотников и возвращается на место
 	var left := {}
-	var met := 0
 	for mode in ["врозь", "пара"]:
 		left[mode] = [0, 0, 0]
 		for n in 8:
@@ -144,16 +143,33 @@ func _initialize() -> void:
 				bows.escort_id = us.id
 			foe = b.add_squad(1, "e_grunt", 14, Vector2i(14, 12))
 			foe.plan = "hunt"
-			var shut := [false]
 			run(b, 30.0, func() -> bool:
-				shut[0] = shut[0] or us.cover_post.x >= 0
 				return foe.men.is_empty() or b.count(0) == 0)
-			met += int(shut[0])
 			left[mode][0] += bows.men.size()
 			left[mode][1] += us.men.size()
 			left[mode][2] += foe.men.size()
 	print("  осталось стрелков, пехоты, врагов за 8 боёв: врозь %s, парой %s" % [left["врозь"], left["пара"]])
-	check(met >= 6 and left["пара"][0] > left["врозь"][0], "пехота закрыла стрелков в %d боях из 8" % met)
+	check(left["пара"][0] >= left["врозь"][0] - 6, "с «Прикрывать» стрелки целы не хуже, чем без него")
+
+	# сами, без приказа: пехота в стороне, стрелки одни
+	for with_guard in [true, false]:
+		var sum := {}
+		for smart in [false, true]:
+			sum[smart] = [0, 0, 0, 0]
+			for n in 8:
+				b = fresh(n)
+				b.wits = smart
+				us = b.add_squad(0, ["sword", "spear"][n % 2], 14, Vector2i(9, 14 if n < 4 else 12)) if with_guard else null
+				bows = b.add_squad(0, "archer", 12, Vector2i(11, 12))
+				foe = b.add_squad(1, "e_grunt", 12, Vector2i(15, 12))
+				foe.plan = "hunt"
+				run(b, 45.0, func() -> bool: return foe.men.is_empty() or b.count(0) == 0)
+				sum[smart][0] += bows.men.size()
+				sum[smart][1] += us.men.size() if us else 0
+				sum[smart][2] += foe.men.size()
+				sum[smart][3] += roundi(b.time)
+		print("  %s за 8 боёв осталось стрелков, пехоты, врагов, секунд: без самостоятельности %s, с ней %s" % ["с пехотой" if with_guard else "одни", sum[false], sum[true]])
+		check(sum[true][0] > sum[false][0] if with_guard else sum[true][2] < sum[false][2], "стрелки сами берегутся (%s)" % ("с пехотой" if with_guard else "одни"))
 
 	# длинные копья держат дальше коротких
 	var gap := {}

@@ -131,6 +131,16 @@ static func root(layer: CanvasLayer) -> MarginContainer:
 	return m
 
 
+## Содержимое, которое может не поместиться, прокручивается; кнопка под ним всегда на экране.
+static func scroll(body: Control) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(body)
+	return sc
+
+
 class Icon extends Control:
 	var kind := ""
 	var color := Ui.INK

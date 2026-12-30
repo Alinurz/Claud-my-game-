@@ -15,7 +15,7 @@ signal signal_pressed
 signal plan_picked(kind: String)   ## hold, attack или clear
 signal fort_picked(kind: String)
 signal start_pressed
-signal clash_pressed(at: Vector2)
+signal clash_pressed(s: Squad)
 
 var battle: Battle
 var endless := false
@@ -34,9 +34,10 @@ var _form := RoundButton.new("form_square", 62.0)
 var _heal := RoundButton.new("house", 62.0)
 var voices := Voices.new()
 var _cover := RoundButton.new("wall", 62.0)
-var _clashes := Ui.column(6)
-var _clash_for: Dictionary = {}   ## отряд -> плашка
-var _seen: Dictionary = {}        ## отряд -> плашку уже нажали в этой стычке
+var _clashes := Control.new()
+var _taken: Array[Rect2] = []      ## места плашек в этом кадре
+var _hot: Dictionary = {}         ## отряд -> когда последний раз дрался вплотную
+var _clash_for: Dictionary = {}   ## главный отряд стычки -> плашка
 var _forts := Ui.row(8)
 var _start: Button
 var _supply := Ui.outlined("", 22, true)
@@ -60,6 +61,9 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	voices.set_anchors_preset(Control.PRESET_FULL_RECT)
 	voices.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(voices)
+	_clashes.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_clashes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_clashes)
 	_root = Ui.root(self)
 
 	var top := Ui.column(2)
@@ -69,8 +73,6 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	top.add_child(_wave)
 	_houses.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_houses)
-	_clashes.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_clashes)
 	_root.add_child(top)
 	for h in battle.houses:
 		_houses.add_child(Ui.Icon.new("house", 24.0))
@@ -126,11 +128,10 @@ func setup(b: Battle, cam: OrbitCamera) -> void:
 	_menu_button.pressed.connect(toggle_menu)
 	_plan.pressed.connect(plan_pressed.emit)
 	_signal = Ui.button("Сигнал!", signal_pressed.emit, Color("c08a2a"), 200.0)
-	_signal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_signal.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_signal.visible = false
-	mid.add_child(_signal)
-	_hideable = [top, mid, _cards, voices]
+	corner.add_child(_signal)  # видна и при закрытом глазе
+	corner.move_child(_signal, 0)
+	_hideable = [top, mid, _cards, voices, _clashes]
 	_pause.pressed.connect(pause_pressed.emit)
 	_ability.pressed.connect(ability_pressed.emit)
 	_ability.visible = false
@@ -153,8 +154,6 @@ func set_clean(on: bool) -> void:
 func set_planning(on: bool) -> void:
 	_plan.active = on
 	_plan.queue_redraw()
-	if on and clean:
-		set_clean(false)
 	if not on:
 		plan_choice(false)
 
@@ -210,29 +209,65 @@ func show_prep(on: bool) -> void:
 	_hideable.append(v)
 
 
-## Плашки стычек: отряд сцепился с врагом, нажатие переносит камеру к нему.
+## Плашки стычек: висят над дерущимися, а если бой за кадром, выезжают с той стороны экрана, где он идёт.
+## Близкие стычки объединены. Нажатие ставит камеру сбоку от боя.
 func _show_clashes() -> void:
+	var groups: Array = []  # [главный отряд, сколько ещё]
 	for s in battle.player_squads():
-		var hot := s.fighting and s.clash_t > 0.25 and s.shot <= 0.0 or s.shaken > 0.0
-		if not s.fighting and s.shaken <= 0.0:
-			_seen.erase(s)
-		if hot and not _clash_for.has(s) and not _seen.has(s) and _clash_for.size() < 4:
-			var c := ClashCard.new(s)
-			c.born = battle.time
-			c.pressed.connect(func() -> void:
-				_seen[s] = true
-				clash_pressed.emit(s.center))
+		var touched := s.fighting and (s.clash_t > 0.25 and s.shot <= 0.0 or s.shot > 0.0 and s.near.any(func(e: Squad) -> bool: return e.shot <= 0.0 and e.ship == null and e.center.distance_to(s.center) < 1.7))
+		if touched:
+			_hot[s] = battle.time
+		elif battle.time - float(_hot.get(s, -9.0)) > 2.0 and s.shaken <= 0.0:
+			_hot.erase(s)
+			continue
+		var near := groups.filter(func(g: Array) -> bool: return g[0].center.distance_to(s.center) < 4.5)
+		if near.is_empty():
+			groups.append([s, 0])
+		else:
+			near[0][1] += 1
+			if _clash_for.has(s) and not _clash_for.has(near[0][0]) or s.lost_t > 0.0 and near[0][0].lost_t <= 0.0:
+				near[0][0] = s  # плашка не прыгает с отряда на отряд, но беду показывает первой
+	var keep := {}
+	_taken.clear()
+	for g: Array in groups:
+		var s: Squad = g[0]
+		keep[s] = true
+		var c: ClashCard = _clash_for.get(s)
+		if c == null:
+			c = ClashCard.new(s)
+			c.pressed.connect(func() -> void: clash_pressed.emit(s))
 			_clashes.add_child(c)
 			_clash_for[s] = c
+		c.more = g[1]
+		_place_clash(c)
 	for s: Squad in _clash_for.keys():
-		var c: ClashCard = _clash_for[s]
-		if s.fighting:
-			c.last = battle.time
-		if _seen.has(s) or not s.alive() or battle.time - c.last > 2.0 and s.shaken <= 0.0:
-			c.queue_free()
+		if not keep.has(s):
+			_clash_for[s].queue_free()
 			_clash_for.erase(s)
-		else:
-			c.queue_redraw()
+
+
+func _place_clash(c: ClashCard) -> void:
+	var s := c.squad
+	if camera == null or s.men.is_empty() or not camera.cam.is_inside_tree():
+		return
+	var view := get_viewport().get_visible_rect().size
+	var p := camera.cam.unproject_position(Vector3(s.center.x, s.men[0].y + 1.5, s.center.y))
+	c.away = not Rect2(Vector2.ZERO, view).grow(-24.0).has_point(p)
+	c.resize()
+	# поля: сверху кнопки, снизу карточки отрядов
+	var room := Rect2(Vector2(46, 84), view - Vector2(92, 84 + 128) - c.size)
+	var at := (p - Vector2(c.size.x * 0.5, c.size.y + 34.0)).clamp(room.position, room.end)
+	for again in 4:  # плашки у одного края не накрывают друг друга
+		for r in _taken:
+			if r.intersects(Rect2(at, c.size)):
+				at.y = r.end.y + 6.0
+				if at.y > room.end.y:
+					at = Vector2(at.x + (c.size.x + 24.0) * (1.0 if at.x < view.x * 0.5 else -1.0), room.end.y)
+	_taken.append(Rect2(at, c.size).grow(2.0))
+	c.position = at if c.fresh else c.position.lerp(at, 0.35 if c.away else 0.8)
+	c.fresh = false
+	c.point = (p - c.position - c.size * 0.5).normalized()
+	c.queue_redraw()
 
 
 ## Надпись сверху. Важное показывается цветом и крупнее, чтобы не потерялось.
@@ -426,16 +461,21 @@ class Voices extends Control:
 			draw_string(Ui.BOLD, r.position + Vector2(12, 23), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(Ui.INK if s.team == 0 else Color("fff1e2"), a))
 
 
-## Плашка стычки: цвет и значок отряда, скрещённые мечи; пульсирует, пока её не нажали.
+## Плашка стычки: цвет и значок отряда, сколько осталось. За кадром она крупнее и со стрелкой в сторону боя.
 class ClashCard extends Control:
 	signal pressed
 	var squad: Squad
-	var born := 0.0
-	var last := 0.0
+	var more := 0           ## сколько ещё своих отрядов дерётся рядом
+	var away := false
+	var fresh := true
+	var point := Vector2.RIGHT
 
 	func _init(s: Squad) -> void:
 		squad = s
-		custom_minimum_size = Vector2(236, 52)
+		resize()
+
+	func resize() -> void:
+		size = Vector2(190, 50) if away else Vector2(104, 38)
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
@@ -445,15 +485,27 @@ class ClashCard extends Control:
 
 	func _draw() -> void:
 		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
-		var sb := Ui.box(Color("fff8ee"), 14, 0)
+		var bad := squad.lost_t > 0.0 or squad.shaken > 0.0
+		if away:
+			var a := size * 0.5 + point * Vector2(size.x * 0.5 + 16.0, size.y * 0.5 + 16.0)
+			var o := point.orthogonal() * 11.0
+			draw_colored_polygon(PackedVector2Array([a, a - point * 20.0 + o, a - point * 20.0 - o]), Ui.CORAL)
+		var sb := Ui.box(Color("ffe3dc") if bad else Color("fff8ee"), int(size.y * 0.4), 0)
 		sb.set_border_width_all(3)
-		sb.border_color = squad.color.lerp(Ui.CORAL, beat)
+		sb.border_color = squad.color.lerp(Ui.CORAL, beat if bad else 0.0)
 		draw_style_box(sb, Rect2(Vector2.ZERO, size))
-		draw_circle(Vector2(27, 26), 18, squad.color, true, -1, true)
-		Glyph.draw(self, squad.cls, Vector2(27, 26), 0.75, Color.WHITE)
-		draw_string(Ui.BOLD, Vector2(53, 23), squad.title, HORIZONTAL_ALIGNMENT_LEFT, 138, 19, Ui.INK)
-		draw_string(Ui.FONT, Vector2(53, 42), "бегут!" if squad.shaken > 0.0 else "в бою, осталось %d" % squad.men.size(), HORIZONTAL_ALIGNMENT_LEFT, 138, 16, Ui.CORAL)
-		Glyph.draw(self, "swords", Vector2(212, 26), 0.8 + 0.1 * beat, Ui.CORAL)
+		var r := size.y * 0.36
+		var mid := size.y * 0.5
+		draw_circle(Vector2(mid + 1, mid), r, squad.color, true, -1, true)
+		Glyph.draw(self, squad.cls, Vector2(mid + 1, mid), r / 24.0, Color.WHITE)
+		if away:
+			draw_string(Ui.BOLD, Vector2(50, 22), squad.title, HORIZONTAL_ALIGNMENT_LEFT, 104, 18, Ui.INK)
+			draw_string(Ui.FONT, Vector2(50, 40), "бегут!" if squad.shaken > 0.0 else "гибнут! %d" % squad.men.size() if bad else "в бою, %d" % squad.men.size(), HORIZONTAL_ALIGNMENT_LEFT, 110, 16, Ui.CORAL)
+		else:
+			draw_string(Ui.BOLD, Vector2(39, 26), str(squad.men.size()), HORIZONTAL_ALIGNMENT_LEFT, 30, 19, Ui.CORAL if bad else Ui.INK)
+		Glyph.draw(self, "swords", Vector2(size.x - mid - 1, mid), 0.6 + 0.08 * beat, Ui.CORAL)
+		if more > 0:
+			draw_string(Ui.BOLD, Vector2(size.x - 14, 8), "+%d" % more, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Ui.CORAL)
 
 
 ## Кнопка укрепления с ценой.

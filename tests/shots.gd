@@ -33,6 +33,8 @@ func _ready() -> void:
 		return
 	if args[0] == "flow":
 		await _flow()
+	elif args[0] == "fits":
+		await _fits()
 	elif args[0] == "thumbs":
 		await _thumbs(args.slice(1))
 	else:
@@ -66,6 +68,80 @@ func _snap(path: String) -> void:
 	await _frames(5)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(path)
+
+
+## Все кнопки на всех экранах должны целиком помещаться на экране телефона.
+func _check_fit(what: String) -> void:
+	await _frames(3)
+	var view := get_viewport().get_visible_rect()
+	var out: Array = []
+	for n: Node in main.find_children("*", "Control", true, false):
+		var c := n as Control
+		if not c.is_visible_in_tree() or not (c is BaseButton or c is BuyButton or c is RoundButton or c is BattleHud.SquadCard):
+			continue
+		var p := c.get_parent()
+		while p and not p is ScrollContainer:
+			p = p.get_parent()
+		if p == null and not view.grow(1.0).encloses(c.get_global_rect()):
+			out.append([c.get("text"), c.get_global_rect()])
+	var long: Array = []
+	for n: Node in main.find_children("*", "ScrollContainer", true, false):
+		var sc := n as ScrollContainer
+		if sc.is_visible_in_tree() and sc.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED and sc.get_child(0).size.y > sc.size.y + 1.0:
+			long.append(roundi(sc.get_child(0).size.y - sc.size.y))
+	print("%s %s%s%s" % ["ok" if out.is_empty() else "FAIL", what, "" if out.is_empty() else ": за краем %s" % str(out), "" if long.is_empty() else " (прокрутка на %s)" % str(long)])
+
+
+func _fits() -> void:
+	for lv in [0, 1, 3]:
+		main.camp = Campaign.start(4)
+		main.camp.coins = 60
+		for k: String in Settlement.B:
+			main.camp.built[k] = lv
+		main.camp.stock()
+		for k: String in [""] + Settlement.B.keys():
+			await main.settlement(k)
+			await _check_fit("поселение %s, ступень %d" % [k, lv])
+			if k == "market" and lv > 0:
+				for i in main.camp.shop.size():
+					main.screen.ware = i
+					main.screen._show()
+					await _check_fit("лавка, товар %d из %d" % [i + 1, main.camp.shop.size()])
+				if lv == 3:
+					await _snap("/tmp/shots/fit_market.png")
+	await _map()
+	while main.camp.heroes.size() < 12:
+		main.camp.heroes.append(main.camp.heroes[main.camp.heroes.size() % 3].duplicate())
+	for n: Dictionary in main.camp.nodes:
+		n.state = "open"
+		if n.has("boss") or n.has("invasion") or n.has("hold") or n.has("big") or n.id % 5 == 0:
+			main.screen.choose(n)
+			await _check_fit("остров %d %s" % [n.id, "вторжение" if n.has("invasion") else ""])
+			if n.has("invasion"):
+				await _snap("/tmp/shots/fit_invasion.png")
+	main.camp.relics = Roster.RELICS.keys()
+	main.screen._camp_mode = true
+	main.screen._show()
+	var p: CampPanel = main.screen._side.get_child(0)
+	for h: Dictionary in main.camp.heroes.slice(0, 5):
+		p.hero = h
+		p.pick = "phoenix"
+		p.plan = {"weapon": 1, "level": 1}
+		p.show_all()
+		await _check_fit("отряд %s" % h.cls)
+	await _snap("/tmp/shots/fit_camp.png")
+	await _result()
+	await _check_fit("итог боя")
+	await _snap("/tmp/shots/fit_result.png")
+	await _start_battle("island_01", "clear", 4.0, "")
+	var b: BattleScreen = main.screen
+	await _check_fit("расстановка")
+	b.start()
+	b.battle.player_squads()[0].wait_signal = true
+	for s in b.battle.player_squads():
+		b.select(s)
+		await _check_fit("бой, выбран %s" % s.cls)
+	await _snap("/tmp/shots/fit_battle.png")
 
 
 ## Миниатюры для карты похода: круг острова, растворяющийся в прозрачность.
@@ -461,7 +537,7 @@ func _flow() -> void:
 	b.battle.fortify("spikes", spot)
 	b._on_fort("spikes")
 	await _frames(5)
-	print("ok до боя время стоит, укрепление поставлено" if b.battle.time == 0.0 and b.battle.barriers.size() == 1 and b.battle.supplies == 2 else "FAIL расстановка")
+	print("ok до боя время стоит, укрепление поставлено" if b.battle.time == 0.0 and b.battle.barriers.size() == 1 and b.battle.supplies == 2 else "FAIL расстановка: время %.2f, рогаток %d, припасов %d" % [b.battle.time, b.battle.barriers.size(), b.battle.supplies])
 	b._on_fort("barricade")
 	var first := b.battle.player_squads()[0]
 	await _tap(b.camera.cam.unproject_position(Vector3(first.men[0].pos.x, first.men[0].y + 0.3, first.men[0].pos.y)))
@@ -614,6 +690,33 @@ func _melee() -> void:
 	var p := (e.center + s.center + brute.center) / 3.0
 	main.world.camera.view(0.4, deg_to_rad(34), 7.5, Vector3(p.x, 0, p.y))
 	await _frames(25)
+
+
+## Две стычки: одна в кадре, другая за краем. Потом нажатие на дальнюю: камера встаёт сбоку.
+func _clashes() -> void:
+	var b := await _battle_at("island_01", "clear", 6.0, 20, 13.0)
+	var free: Array = b.battle.data.reachable_from(Vector2i(9, 12)).keys()
+	free.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return Vector2(p - Vector2i(9, 12)).length() > Vector2(q - Vector2i(9, 12)).length())
+	var spots: Array = [Vector2i(9, 12), free[4]]
+	for c: Vector2i in spots:
+		b.battle.add_squad(0, "sword", 14, c)
+		b.battle.add_squad(1, "e_grunt", 12, c)
+	for i in 60:
+		b.battle.tick()
+	var p := b.battle.data.cell_center(spots[0])
+	main.world.camera.view(0.4, deg_to_rad(40), 13.0, Vector3(p.x, 0, p.y))
+	await _frames(20)
+	await _snap("/tmp/shots/clash_far.png")
+	var far: Squad = null
+	for s: Squad in b.hud._clash_for:
+		if b.hud._clash_for[s].away:
+			far = s
+	print("ok плашка у края" if far else "FAIL плашки у края нет")
+	if far:
+		await _tap(b.hud._clash_for[far].get_global_rect().get_center())
+		await _frames(40)
+		var at := b.camera.cam.unproject_position(Vector3(far.center.x, far.men[0].y, far.center.y))
+		print("%s камера у боя, точка %s" % ["ok" if Rect2(300, 150, 700, 330).has_point(at) else "FAIL", at])
 
 
 ## Смотр: все виды врагов рядом, чтобы сравнить силуэты и цвета. Вторая версия с обычной боевой дальности.

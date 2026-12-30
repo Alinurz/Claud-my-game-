@@ -81,7 +81,8 @@ func _work(due: bool, alpha: float, frames: int) -> void:
 		battle.finish()
 		battle.commit()
 	view.fill(alpha)
-	battle.part(ceili(battle.ready_units() / float(frames)))
+	if _step > 0.0:  # при расстановке и на паузе время стоит, следующий шаг не начинается
+		battle.part(ceili(battle.ready_units() / float(frames)))
 
 
 func _join() -> void:

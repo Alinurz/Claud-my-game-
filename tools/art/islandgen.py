@@ -306,6 +306,12 @@ def prune(cfg):
     return keep
 
 
+def unbridge(way):
+    """Тропа без моста: до него и после него."""
+    k = next((i for i, q in enumerate(way) if q[0] == 'b'), None)
+    return [way] if k is None else [way[:k], way[k + 1:]]
+
+
 if __name__ == '__main__':
     cmd, n = sys.argv[1], int(sys.argv[2]); t = time.time()
     if cmd == 'check':
@@ -324,6 +330,8 @@ if __name__ == '__main__':
             s += 1; q = SWAP.get(i + 1)
             while q:                                 # у прежнего плана берег упирался в откос
                 p = plan(q, b); q = 0 if p else q + 1
+            if i + 1 == 23:                          # мост лежал прямо на подъёме, и отряды там кружили
+                p['bridges'] = []; p['paths'] = [q for w in p['paths'] for q in unbridge(w) if len(q) > 1]
             p['id'] = f'isle_{i + 1:02d}'; p['name'] = NAMES[b][i // 4 % 7]; f = f'{out}/{p["id"]}.json'; json.dump(p, open(f, 'w'), ensure_ascii=False); jobs.append((p, f))
 
         def go(j):

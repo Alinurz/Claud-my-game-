@@ -145,6 +145,7 @@ func _new(d: IslandData) -> void:
 	check(not b.can_build(Vector2i(10, 12)) and not b.can_build(eng.cell), "на занятую клетку не поставить")
 	var r := b.barriers[0]
 	b.go(eng, Vector2i(9, 9))
+	b.wits = false  # инженеры не мешают ломать
 	var raid := b.add_squad(1, "e_grunt", 10, Vector2i(12, 12))
 	raid.think = 1e9  # цель не меняет
 	b.go(raid, Vector2i(9, 12))

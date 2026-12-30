@@ -87,6 +87,7 @@ var angry := false           ## вожак на половине здоровь�
 var great := false           ## следующий приём - сильный, раз за бой
 var might_t := 0.0           ## латники после удара оземь: сильнее и быстрее
 var escort_id := 0           ## стрелки ходят за этим отрядом
+var goal_t := 0.0             ## до какого времени враг не меняет выбранный дом
 var cover_post := Vector2i(-1, -1)  ## откуда пехота вышла закрыть стрелков: потом вернётся
 var todo: Array[Vector2i] = []  ## план боя: оставшиеся точки пути
 var ambush := false          ## в засаде: не шевелится, пока враг не подойдёт
@@ -210,7 +211,8 @@ func hold_slot(i: int) -> Vector2:
 func march_point(m: Soldier) -> Vector2:
 	var cols := (3 if mounted else 4) if charge else (2 if mounted else 3)
 	var sp := spacing()
-	var goal := minf(gone - (m.slot / cols) * sp * 1.05, total_len())
+	# отряд уже встал: отставшие идут до самого конца, а не ждут в хвосте колонны, которой больше нет
+	var goal := total_len() if mode == Mode.HOLD else minf(gone - (m.slot / cols) * sp * 1.05, total_len())
 	var side := ((m.slot % cols) - (cols - 1) * 0.5) * sp * (0.9 if m.stuck < 0.6 and m.idle < 0.8 and not m.narrow else 0.0)
 	var p := _beside(m.prog, side)
 	for i in 6:
@@ -219,6 +221,20 @@ func march_point(m: Soldier) -> Vector2:
 		m.prog = minf(m.prog + 0.12, goal)
 		p = _beside(m.prog, side)
 	return p
+
+
+func nearest_on_path(p: Vector2, limit: float) -> float:
+	var best := 0.0
+	var d := INF
+	for i in range(1, path.size()):
+		if lengths[i - 1] > limit:
+			break
+		var q := Geometry2D.get_closest_point_to_segment(p, path[i - 1], path[i])
+		var w := q.distance_squared_to(p)
+		if w < d - 0.01:
+			d = w
+			best = lengths[i - 1] + q.distance_to(path[i - 1])
+	return best
 
 
 func _beside(s: float, side: float) -> Vector2:

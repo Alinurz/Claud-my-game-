@@ -163,6 +163,16 @@ func look_to(p: Vector3, s := 0.0) -> void:
 	_focus_t = _limit(p)
 
 
+## Плавно встаёт так, чтобы точка at оказалась в середине экрана.
+func fly_to(at: Vector3, y: float, p: float, s: float) -> void:
+	_spin = 0.0
+	_yaw_t = yaw + angle_difference(yaw, y)
+	_pitch_t = clampf(p, PITCH_MIN, PITCH_MAX)
+	_size_t = clampf(s, SIZE_MIN, SIZE_MAX)
+	var k := (2.2 - at.y) / tan(_pitch_t)
+	_focus_t = _limit(Vector3(at.x + sin(y) * k, 0, at.z + cos(y) * k))
+
+
 func view(y: float, p: float, s: float, f := Vector3.ZERO) -> void:
 	yaw = y; _yaw_t = y
 	pitch = p; _pitch_t = p

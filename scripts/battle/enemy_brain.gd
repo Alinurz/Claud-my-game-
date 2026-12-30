@@ -16,7 +16,7 @@ func danger_map(who: Squad = null, but: Squad = null) -> Dictionary:
 	var out := {}
 	var care := 1.0
 	if who:
-		care = 0.25 if who.big() else 2.4 if who.plan in ["flank", "hunt"] else 3.2 if who.plan == "burn" else 1.0
+		care = 0.25 if who.big() else 3.2 if who.plan in ["flank", "hunt", "burn"] else 1.0
 	for s in b.squads:
 		if s.team != 0 or s.inside() or s.hid:
 			continue
@@ -141,6 +141,8 @@ func _decide(s: Squad, danger: Dictionary) -> void:
 	var best: House = null
 	var best_cell := Vector2i.ZERO
 	var best_cost := INF
+	var old_cost := INF
+	var old_cell := Vector2i.ZERO
 	for h in b.houses:
 		if h.burnt:
 			continue
@@ -159,6 +161,8 @@ func _decide(s: Squad, danger: Dictionary) -> void:
 					cost += maxf(0.0, 8.0 - o.center.distance_to(h.pos)) * 1.5
 		if h == s.goal:
 			cost = cost * 0.7 - 3.0  # новая цель должна быть заметно лучше, иначе отряд мечется
+			old_cost = cost
+			old_cell = s.cell if s.mode == Squad.Mode.MARCH and s.cell in h.doors and not taken.has(s.cell) else door
 		if cost < best_cost:
 			best_cost = cost
 			best = h
@@ -166,7 +170,13 @@ func _decide(s: Squad, danger: Dictionary) -> void:
 	if best == null:
 		_hunt(s)
 		return
+	if s.goal and best != s.goal and s.mode == Squad.Mode.MARCH and old_cost < INF and (b.time < s.goal_t or best_cost > old_cost * 0.6):
+		best = s.goal  # уже идут: с полдороги не поворачивают из-за мелкой выгоды
+	if best == s.goal and old_cost < INF:
+		best_cell = old_cell
 	if s.goal != best or s.cell != best_cell:
+		if s.goal != best:
+			s.goal_t = b.time + 12.0
 		s.goal = best
 		if b.go(s, best_cell, danger) and s.plan == "burn" and s.shot <= 0.0 and s.storm <= 0.0:
 			_once(s, "К домам! В драку не лезть!")
@@ -319,7 +329,14 @@ func _own_plan(s: Squad) -> bool:
 		"front":
 			if s.big():
 				return false
+			# кого заметили, того и держатся: иначе на границе видимости отряд ходит туда-сюда
 			var o := _foe(s, 13.0)
+			var old := b.by_id(s.prey_id)
+			if old and (old.inside() or old.hid or old.team != 0 or old.center.distance_to(s.center) > 20.0):
+				old = null
+			if old and (o == null or o.center.distance_to(s.center) > old.center.distance_to(s.center) - 3.0):
+				o = old
+			s.prey_id = o.id if o else 0
 			return o != null and _at(s, o, danger_map(s))
 	return false
 

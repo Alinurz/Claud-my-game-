@@ -28,7 +28,7 @@ func setup(a: Node) -> void:
 	for k: String in ["sound", "fps60", "shadows", "fps"]:
 		hud.set_switch(k, a.settings[k])
 	hud.benchmark_pressed.connect(func() -> void:
-		hud.report("Идёт замер, около 40 секунд. Не трогайте экран")
+		hud.report("Идёт замер, около минуты. Не трогайте экран")
 		bench.run())
 	bench.finished.connect(func(t: String) -> void:
 		print(t)

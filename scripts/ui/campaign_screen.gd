@@ -130,38 +130,40 @@ func _show() -> void:
 func _show_island() -> void:
 	if _chosen.is_empty():
 		return
+	var body := Ui.column(8)
+	_side.add_child(Ui.scroll(body))
 	var d: Dictionary = IslandNames.info(_chosen.island)
-	_side.add_child(Ui.label(d.name, 30, true))
+	body.add_child(Ui.label(d.name, 30, true))
 	var line := Ui.row(6)
 	for i in clampi(ceili(_chosen.diff / 2.0), 1, 5):
 		line.add_child(Ui.Icon.new("skull", 24.0, Ui.CORAL))
 	line.add_child(Ui.label("  %s, %s" % ["домов: %d" % d.houses if d.houses >= 0 else "скрыт туманом", String(Weather.PRESETS[_chosen.weather].title).to_lower()], 19, false, Ui.SOFT))
-	_side.add_child(line)
+	body.add_child(line)
 	if d.houses < 0:
-		_side.add_child(Ui.label("Неизведанный остров: такого больше ни у кого нет", 16, false, Ui.SOFT))
+		body.add_child(Ui.label("Неизведанный остров: такого больше ни у кого нет", 16, false, Ui.SOFT))
 	if _chosen.has("boss"):
 		var foe := Ui.row(8)
 		foe.add_child(Ui.Icon.new("skull", 28.0, Color("c4392f")))
 		foe.add_child(Ui.label("Вожак: %s" % UnitTypes.T[_chosen.boss].title, 21, true, Color("c4392f")))
-		_side.add_child(foe)
+		body.add_child(foe)
 	if _chosen.has("invasion"):
 		var big := Ui.row(8)
 		big.add_child(Ui.Icon.new("ship", 28.0, Color("c4392f")))
 		big.add_child(Ui.label("Великое вторжение", 23, true, Color("c4392f")))
-		_side.add_child(big)
+		body.add_child(big)
 		var l := Ui.label("Все корабли и все три вожака идут к вашему дому. Восемь волн со всех сторон. Запас укреплений больше обычного.", 16, false, Ui.SOFT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(385, 0)
-		_side.add_child(l)
+		body.add_child(l)
 	var task := "Продержитесь до рассвета, пока цел хотя бы один дом. Сверх награды 6 монет." if _chosen.has("hold") else "Большой остров: можно взять пять отрядов, берегов больше и добыча богаче." if _chosen.has("big") else ""
 	if task != "":
 		var l := Ui.label(task, 17, true, Color("7a4fa0") if _chosen.has("hold") else Ui.TEAL)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(385, 0)
-		_side.add_child(l)
+		body.add_child(l)
 	var effect: String = Weather.EFFECT[_chosen.weather]
 	if effect != "":
-		_side.add_child(Ui.label(effect, 16, false, Ui.SOFT))
+		body.add_child(Ui.label(effect, 16, false, Ui.SOFT))
 	var prize := Ui.row(8)
 	prize.add_child(Ui.Icon.new({"coins": "coin", "recruit": "recruit", "relic": "relic"}[_chosen.reward], 28.0, Color("d8a03c")))
 	var what := ""
@@ -170,12 +172,12 @@ func _show_island() -> void:
 		"recruit": what = "Награда: командир, %s" % String(UnitTypes.T[_chosen.prize].title).to_lower()
 		"relic": what = "Награда: %s" % Roster.RELICS[_chosen.prize][0]
 	prize.add_child(Ui.label(what, 20))
-	_side.add_child(prize)
+	body.add_child(prize)
 	if _chosen.state != "open":
 		var why: String = {"won": "Остров спасён", "lost": "Остров потерян", "closed": "Воды сомкнулись, пути туда нет", "ahead": "Сюда ещё нужно доплыть"}[_chosen.state]
-		_side.add_child(Ui.label(why, 21, true, Ui.SOFT))
+		body.add_child(Ui.label(why, 21, true, Ui.SOFT))
 		return
-	_side.add_child(Ui.label("Идут в бой: %d из %d" % [_team.size(), mini(camp.limit(_chosen), camp.heroes.size())], 20, true))
+	body.add_child(Ui.label("Идут в бой: %d из %d" % [_team.size(), mini(camp.limit(_chosen), camp.heroes.size())], 20, true))
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 8)
@@ -190,10 +192,7 @@ func _show_island() -> void:
 				_team.append(h.id)
 			_show())
 		grid.add_child(t)
-	_side.add_child(grid)
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_side.add_child(gap)
+	body.add_child(grid)
 	_side.add_child(Ui.button("В бой", func() -> void: battle_chosen.emit(_chosen, _team.duplicate()), Ui.CORAL, 390.0))
 
 

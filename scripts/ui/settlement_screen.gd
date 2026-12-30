@@ -67,35 +67,40 @@ func _show() -> void:
 			_look())
 		grid.add_child(t)
 	_side.add_child(grid)
+	var body := Ui.column(7)
+	_side.add_child(Ui.scroll(body))
 	if chosen == "":
-		_side.add_child(Ui.label("Своё поселение", 28, true))
+		body.add_child(Ui.label("Своё поселение", 28, true))
 		var about := Ui.label("Постройки помогают весь поход. Коснитесь любой, чтобы посмотреть, что она даёт. Монеты тратит только кнопка «Купить» внизу.", 18, false, Ui.SOFT)
 		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		about.custom_minimum_size = Vector2(425, 0)
-		_side.add_child(about)
+		body.add_child(about)
 		_foot(-1, "Выберите постройку")
 		return
 	var b: Array = Settlement.B[chosen]
 	var n := camp.level_of(chosen)
-	_side.add_child(Ui.label(b[0], 28, true))
+	body.add_child(Ui.label(b[0], 28, true))
+	var goods := chosen == "market" and n > 0  # в лавке важен товар: из ступеней показываем только следующую
 	for i in 3:
+		if goods and i != n:
+			continue
 		var row := Ui.row(8)
 		row.add_child(Ui.Icon.new("check" if i < n else "lock", 22.0, Color("5fae69") if i < n else Color("b9bfc2")))
 		var l := Ui.label(b[2][i], 18, i < n, Ui.INK if i <= n else Ui.SOFT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(395, 0)
 		row.add_child(l)
-		_side.add_child(row)
+		body.add_child(row)
 	if chosen == "market" and n > 0:
 		if camp.shop.is_empty():
-			_side.add_child(Ui.label("Лавка пуста, новый товар после боя", 17, false, Ui.SOFT))
+			body.add_child(Ui.label("Лавка пуста, новый товар после боя", 17, false, Ui.SOFT))
 		for i in camp.shop.size():
 			var it: Dictionary = camp.shop[i]
 			var w := WareCard.new(it.relic, int(it.cost), i == ware)
 			w.pressed.connect(func() -> void:
 				ware = -1 if ware == i else i
 				_show())
-			_side.add_child(w)
+			body.add_child(w)
 	if ware >= 0:
 		_foot(int(camp.shop[ware].cost))
 	elif just_built:
@@ -106,9 +111,6 @@ func _show() -> void:
 
 ## Низ панели: одна кнопка покупки на всё, что выбрано выше.
 func _foot(cost: int, idle := "") -> void:
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_side.add_child(gap)
 	if cost >= 0:
 		var what: String = Roster.RELICS[camp.shop[ware].relic][0] if ware >= 0 else "%s, ступень %d" % [Settlement.B[chosen][0], camp.level_of(chosen) + 1]
 		_side.add_child(Ui.label("Выбрано: " + what, 18, false, Ui.SOFT))

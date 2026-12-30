@@ -96,9 +96,11 @@ func _left() -> Control:
 func _right() -> Control:
 	var v := Ui.column(6)
 	v.custom_minimum_size = Vector2(560, 0)
+	var body := Ui.column(6)
+	v.add_child(Ui.scroll(body))
 	var u: Dictionary = UnitTypes.T[hero.cls]
-	v.add_child(Ui.label("%s, %s" % [hero.name, String(u.title).to_lower()], 27, true))
-	v.add_child(_wrap("%s Способность: %s. %s: %s." % [u.note, String(UnitTypes.ABILITIES[u.ability].title).to_lower(), Roster.TRAITS[hero.trait][0], String(Roster.TRAITS[hero.trait][1]).to_lower()], 17, 500, Ui.SOFT))
+	body.add_child(Ui.label("%s, %s" % [hero.name, String(u.title).to_lower()], 27, true))
+	body.add_child(_wrap("%s Способность: %s. %s: %s." % [u.note, String(UnitTypes.ABILITIES[u.ability].title).to_lower(), Roster.TRAITS[hero.trait][0], String(Roster.TRAITS[hero.trait][1]).to_lower()], 17, 500, Ui.SOFT))
 	var next := hero.duplicate()
 	for t: String in plan:
 		next[t] = Roster.step(hero, t) + int(plan[t])
@@ -118,12 +120,9 @@ func _right() -> Control:
 		if absf(float(a[s[0]]) - float(b[s[0]])) > 0.001:
 			row.add_child(Ui.label("→ " + s[2] % b[s[0]], 19, true, Color("3f8f4a")))
 		grid.add_child(row)
-	v.add_child(grid)
+	body.add_child(grid)
 	for t: String in Roster.TRACKS:
-		v.add_child(_track(t))
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(gap)
+		body.add_child(_track(t))
 	var cost := camp.plan_cost(hero, plan)
 	var foot := Ui.row(10)
 	var reset := Ui.button("Сбросить", func() -> void:

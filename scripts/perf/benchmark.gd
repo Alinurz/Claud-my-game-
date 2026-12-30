@@ -1,10 +1,12 @@
 class_name Benchmark
 extends Node
-## Замер на самом телефоне: сначала пустой остров, затем бой 50, 100, 150, 200 и 300 воинов.
+## Замер на самом телефоне. Первые секунды не считаются: телефон разгоняет частоты, а видеодрайвер готовит шейдеры.
+## Пустой остров меряется дважды, в начале и в конце: так видно, дело в сцене или в разогреве. Сначала пустой остров, затем бой 50, 100, 150, 200 и 300 воинов.
 
 signal finished(text: String)
 
-const STAGES := [0, 50, 100, 150, 200, 300]
+const STAGES := [0, 50, 100, 150, 200, 300, 0]
+const WARM := 6.0
 var stage_time := 6.0
 var world: World
 
@@ -14,6 +16,13 @@ func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(vp, true)
 	world.camera.input_enabled = false
 	var lines: PackedStringArray = []
+	var cold := 0
+	var c0 := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - c0 < WARM * 1e6:
+		await get_tree().process_frame
+		cold += 1
+		world.camera.view(world.camera.yaw + 0.006, deg_to_rad(37), 24.0)
+	lines.append("разогрев: %.0f к/с" % (cold / WARM))
 	for n: int in STAGES:
 		var battle: Battle = null
 		var view: BattleView = null
@@ -30,6 +39,8 @@ func run() -> void:
 		await get_tree().create_timer(0.8).timeout
 		var times: Array[float] = []
 		var gpu := 0.0
+		var cpu := 0.0
+		var game := 0.0
 		var sim := 0.0
 		var peak := 0.0
 		var t0 := Time.get_ticks_usec()
@@ -41,6 +52,8 @@ func run() -> void:
 			last = now
 			times.append(dt * 1000.0)
 			gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+			cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+			game += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 			if battle:
 				clock.frame(minf(dt, 0.1))
 				var took := (Time.get_ticks_usec() - now) / 1000.0
@@ -50,7 +63,7 @@ func run() -> void:
 		var late := clock.late if clock else 0
 		var k := times.size()
 		times.sort()
-		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f мс, бой %.1f (пик %.0f, опозданий %d) мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, sim / k, peak, late])
+		lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f, отрисовка %.1f, игра %.1f, бой %.1f (пик %.0f, опозданий %d) мс" % ["без воинов" if n == 0 else "%d воинов" % n, k / stage_time, times[int(k * 0.99)], gpu / k, cpu / k, game / k, sim / k, peak, late])
 		if view:
 			view.queue_free()
 	lines.append("%s, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name()])

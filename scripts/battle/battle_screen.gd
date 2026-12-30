@@ -85,7 +85,7 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	hud.heal_pressed.connect(_on_heal)
 	hud.fort_picked.connect(_on_fort)
 	hud.start_pressed.connect(start)
-	hud.clash_pressed.connect(func(p: Vector2) -> void: camera.look_to(Vector3(p.x, 0, p.y), 13.0))
+	hud.clash_pressed.connect(_see_clash)
 	view.lighthouse = lighthouse
 	hud.cover_pressed.connect(_on_cover)
 	hud.plan_pressed.connect(toggle_plan)
@@ -392,6 +392,57 @@ func _on_plan_pick(kind: String) -> void:
 			plans[_last_pen].kind = kind
 			hud.note({"hold": "Дойдут и будут стоять", "attack": "Дойдут и нападут сами", "ambush": "Замрут и ударят, когда враг подойдёт. В лесу их не видно", "signal": "Будут ждать кнопку «Сигнал!»"}[kind], 2.4)
 	hud.plan_choice(false)
+
+
+## Камера встаёт сбоку от боя: свои с одной стороны, враги с другой, скалы и дома вид не закрывают.
+func _see_clash(s: Squad) -> void:
+	if not s.alive():
+		return
+	var mid := s.center
+	var line := Vector2(sin(s.face), cos(s.face))
+	var foe: Squad = null
+	for e in s.near:
+		if e.alive() and e.ship == null and (foe == null or e.center.distance_to(s.center) < foe.center.distance_to(s.center)):
+			foe = e
+	if foe:
+		if foe.center.distance_to(s.center) > 0.3:
+			line = (foe.center - s.center).normalized()
+		if foe.center.distance_to(s.center) < 5.0:
+			mid = (s.center + foe.center) * 0.5
+	var side := atan2(line.x, line.y) + PI / 2
+	var at := Vector3(mid.x, s.men[0].y + 0.5, mid.y)
+	var yaw := side
+	var pitch := deg_to_rad(56)
+	var best := INF
+	for p: float in [32.0, 40.0, 48.0, 56.0]:
+		for turn: float in [0.0, 0.4, -0.4]:
+			for back: float in [0.0, PI]:
+				var y := side + turn + back
+				# сначала вид без помех, потом пониже, потом ровнее сбоку и ближе к нынешнему повороту
+				var w := _hidden(at, y, deg_to_rad(p)) * 10.0 + p * 0.05 + absf(turn) + absf(angle_difference(camera.yaw, y)) * 0.25
+				if w < best:
+					best = w
+					yaw = y
+					pitch = deg_to_rad(p)
+	camera.fly_to(at, yaw, pitch, 12.0)
+
+
+## Сколько точек боя закрыто от камеры землёй или домами.
+func _hidden(at: Vector3, yaw: float, pitch: float) -> float:
+	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	var across := Vector3(cos(yaw), 0, -sin(yaw))
+	var out := 0.0
+	for k: float in [-1.6, 0.0, 1.6]:
+		var from := at + across * k
+		for i in range(2, 30):
+			var p := from + dir * i * 0.4
+			var q := Vector2(p.x, p.z)
+			if p.y > 9.0:
+				break
+			if world.data.height_at(q) > p.y or battle.houses.any(func(h: House) -> bool: return not h.burnt and h.y + 2.4 > p.y and h.pos.distance_to(q) < 1.6):
+				out += 1.0
+				break
+	return out
 
 
 ## Стрелки будут ходить за выбранным отрядом. Повторное нажатие отменяет.

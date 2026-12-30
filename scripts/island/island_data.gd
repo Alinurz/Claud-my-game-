@@ -40,6 +40,7 @@ var _nc := 0
 var _nr := 0
 var _flat: Array[float] = [0.0, 0.5, 1.65, 3.45, 5.45]  ## высота ровной земли каждого яруса
 var _rooms: Dictionary = {}
+var lanes: Dictionary = {}  ## узкие проходы мимо домов и вдоль обрыва: клетка -> {клетка: [точки, длина в клетках]}
 var _cut: Dictionary = {}  ## соседние клетки, между которыми не протиснуться
 
 const SOLID := {"pine_a": 0.12, "pine_b": 0.12, "pine_c": 0.14, "tree_a": 0.12, "tree_b": 0.12, "tree_gold": 0.12, "tree_pink": 0.12, "birch": 0.1,
@@ -181,6 +182,7 @@ func bake_nav() -> void:
 	_span = span
 	_nav = nav
 	_trim()
+	_find_lanes()
 
 
 ## Убирает из игры клетки, где не поместиться или куда не дойти (край обрыва, кромка воды).
@@ -217,6 +219,143 @@ func _trim() -> void:
 	if lost.size() < best.size() / 4:
 		for k in lost:
 			blocked[k] = "cliff"
+
+
+## Дом или край обрыва занимает клетку целиком, хотя рядом с ним можно пройти. Такие места ищутся мелкой сеткой:
+## если между близкими клетками есть короткая дорога, а по клеткам выходит крюк, они связываются напрямую.
+func _find_lanes() -> void:
+	const AROUND := [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
+	var found: Array = []
+	for r in rows:
+		for c in cols:
+			var a := Vector2i(c, r)
+			if not is_free(a) or AROUND.all(func(o: Vector2i) -> bool: return is_free(a + o) and level(a + o) == level(a)):
+				continue
+			var near := _steps(a, 7.0)
+			var want := {}
+			for x in range(-3, 4):
+				for z in range(0, 4):
+					var b := a + Vector2i(x, z)
+					if (z > 0 or x > 0) and is_free(b) and level(b) == level(a) and float(near.get(b, 9.0)) > Vector2(x, z).length() * 1.2 + 1.1:
+						want[_nav_at(cell_center(b))] = b
+			if not want.is_empty():
+				_probe(a, want, near, found)
+	found.sort_custom(func(p: Array, q: Array) -> bool: return p[2] < q[2])
+	for q: Array in found:
+		if float(_steps(q[0], 9.0).get(q[1], 9.0)) > q[2] + 1.0:
+			var back: Array[Vector2] = q[3].duplicate()
+			back.reverse()
+			for k: Array in [[q[0], q[1], q[3]], [q[1], q[0], back]]:
+				if not lanes.has(k[0]):
+					lanes[k[0]] = {}
+				lanes[k[0]][k[1]] = [k[2], q[2]]
+
+
+## Дорога по клеткам до всего, что ближе limit.
+func _steps(a: Vector2i, limit: float) -> Dictionary:
+	var out := {a: 0.0}
+	var queue: Array[Vector2i] = [a]
+	var i := 0
+	while i < queue.size():
+		var k := queue[i]
+		i += 1
+		for n in neighbours(k):
+			var w: float = out[k] + hop(k, n)
+			if w < limit and w < float(out.get(n, INF)) - 0.01:
+				out[n] = w
+				queue.append(n)
+	return out
+
+
+func hop(a: Vector2i, b: Vector2i) -> float:
+	if lanes.has(a) and lanes[a].has(b):
+		return lanes[a][b][1]
+	return Vector2(b - a).length()
+
+
+## Мелкий поиск от центра клетки: от стен и камней держимся на ширину бойца с запасом.
+func _probe(a: Vector2i, want: Dictionary, near: Dictionary, found: Array) -> void:
+	var start := _nav_at(nearest_stand(cell_center(a), height_at(cell_center(a))))
+	var cost := {start: 0}
+	var from := {}
+	var rows_: Array = []  # очереди по длине пути: 10 за шаг, 14 по диагонали
+	rows_.resize(330)
+	rows_[0] = [start]
+	var left := want.size()
+	for w in 330:
+		if rows_[w] == null or left == 0:
+			continue
+		for k: Vector2i in rows_[w]:
+			if cost[k] < w:
+				continue
+			if want.has(k):
+				left -= 1
+				var b: Vector2i = want[k]
+				var l := w * NAV / 10.0 / cell
+				if float(near.get(b, 9.0)) > l + 1.0:
+					var pts: Array[Vector2] = []
+					var q := k
+					while from.has(q):
+						q = from[q]
+						if q != start:
+							pts.push_front(map_origin + (Vector2(q) + Vector2(0.5, 0.5)) * NAV)
+					found.append([a, b, l, _taut(cell_center(a), pts, cell_center(b))])
+			for x in range(-1, 2):
+				for z in range(-1, 2):
+					var n := k + Vector2i(x, z)
+					var v := w + (14 if x != 0 and z != 0 else 10)
+					if v >= 330 or v >= int(cost.get(n, 9999)) or not _wide(n):
+						continue
+					cost[n] = v
+					from[n] = k
+					if rows_[v] == null:
+						rows_[v] = []
+					rows_[v].append(n)
+
+
+var _wide_at: Dictionary = {}
+
+func _wide(k: Vector2i) -> bool:
+	if not _wide_at.has(k):
+		_wide_at[k] = _spacious(map_origin + (Vector2(k) + Vector2(0.5, 0.5)) * NAV)
+	return _wide_at[k]
+
+
+func _spacious(p: Vector2) -> bool:
+	if nav(p) != 1 or height_at(p) < 0.05:
+		return false
+	for o: Vector2 in [Vector2(0.3, 0), Vector2(-0.3, 0), Vector2(0, 0.3), Vector2(0, -0.3)]:
+		if nav(p + o) == 0:
+			return false
+	for s: Vector3 in _solid_grid.get(Vector2i(floori(p.x), floori(p.y)), []):
+		if s.z > 0.15 and p.distance_to(Vector2(s.x, s.y)) < s.z + 0.32:
+			return false
+	return true
+
+
+## Оставляет только точки, где дорога поворачивает.
+func _taut(a: Vector2, pts: Array[Vector2], b: Vector2) -> Array[Vector2]:
+	var all: Array[Vector2] = [a]
+	all.append_array(pts)
+	all.append(b)
+	var out: Array[Vector2] = []
+	var i := 0
+	while i < all.size() - 1:
+		var j := all.size() - 1
+		while j > i + 1:
+			var n := ceili(all[i].distance_to(all[j]) / 0.12)
+			var ok := true
+			for q in range(1, n):
+				if not _spacious(all[i].lerp(all[j], float(q) / n)):
+					ok = false
+					break
+			if ok:
+				break
+			j -= 1
+		if j < all.size() - 1:
+			out.append(all[j])
+		i = j
+	return out
 
 
 ## Обход острова мелкими шагами, как идут бойцы. Настил моста записан со сдвигом 1000: под ним другое место.
@@ -560,7 +699,7 @@ func find_path(start: Vector2i, goals: Dictionary, extra: Dictionary = {}) -> Ar
 		for n in neighbours(cur):
 			if done.has(n):
 				continue
-			var c: float = cost[cur] + Vector2(n - cur).length() + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (1.6 if bulky.has(n) or woods.has(n) else 0.0)
+			var c: float = cost[cur] + hop(cur, n) + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (0.6 if bulky.has(n) or woods.has(n) else 0.0)
 			if c < float(cost.get(n, INF)):
 				cost[n] = c
 				from[n] = cur
@@ -587,7 +726,7 @@ func spread(start: Vector2i, extra: Dictionary = {}) -> Dictionary:
 		for n in neighbours(cur):
 			if done.has(n):
 				continue
-			var c: float = cost[cur] + 1.0 + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (1.6 if bulky.has(n) or woods.has(n) else 0.0)
+			var c: float = cost[cur] + hop(cur, n) + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (0.6 if bulky.has(n) or woods.has(n) else 0.0)
 			if c < float(cost.get(n, INF)):
 				cost[n] = c
 				open.append([c, n])
@@ -602,6 +741,8 @@ func link_between(a: Vector2i, b: Vector2i) -> Array[Vector2]:
 			var r: Array[Vector2] = l.via.duplicate()
 			r.reverse()
 			return r
+	if lanes.has(a) and lanes[a].has(b):
+		return lanes[a][b][0]
 	return [] as Array[Vector2]
 
 
@@ -649,6 +790,22 @@ func cell_center(c: Vector2i) -> Vector2:
 	return origin + (Vector2(c) + Vector2(0.5, 0.5)) * cell
 
 
+## То же для отрезка, который начинается или кончается у подъёма: ворота подъёма поперёк не пересекаем.
+func straight_to_ramp(a: Vector2, b: Vector2, ramp_a: bool, ramp_b: bool) -> bool:
+	if _bumps(a, b) or not clear_line(a, floor_at(a, height_at(a) + 0.3), b):
+		return false
+	var l := a.distance_to(b)
+	var side := (b - a).normalized().orthogonal() * 0.4
+	var n := ceili(l / 0.2)
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		var by := ramp_a and p.distance_to(a) < 1.0 or ramp_b and p.distance_to(b) < 1.0
+		for q: Vector2 in [p, p + side, p - side]:
+			if nav(q) != 1 and not (by and nav(q) != 0) or _deck(q) < 100.0 or woods.has(cell_at(q)):
+				return false
+	return true
+
+
 func level(c: Vector2i) -> int:
 	if c.x < 0 or c.y < 0 or c.x >= cols or c.y >= rows:
 		return 0
@@ -670,6 +827,10 @@ func neighbours(c: Vector2i) -> Array[Vector2i]:
 			out.append(l.high)
 		elif l.high == c and is_free(l.low):
 			out.append(l.low)
+	if lanes.has(c):
+		for n: Vector2i in lanes[c]:
+			if is_free(n):
+				out.append(n)
 	return out
 
 
