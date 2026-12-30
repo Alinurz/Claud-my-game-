@@ -25,7 +25,7 @@ func setup(a: Node) -> void:
 		w.camera.reset_view()
 		marker.hide_marker())
 	hud.setting_changed.connect(a.set_setting)
-	for k: String in ["sound", "fps60", "shadows", "fps"]:
+	for k: String in ["sound", "fps60", "shadows", "buzz", "fps"]:
 		hud.set_switch(k, a.settings[k])
 	hud.benchmark_pressed.connect(func() -> void:
 		hud.report("Идёт замер, около минуты. Не трогайте экран")

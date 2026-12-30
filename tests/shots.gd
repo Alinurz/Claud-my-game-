@@ -569,9 +569,10 @@ func _flow() -> void:
 	print("ok вторая плашка сняла выбор" if b.selected == null else "FAIL плашка не снимает выбор")
 	for i in 700:
 		b.battle.tick()
-	var was := [b.battle.wave, b.battle.count(0), b.battle.count(1), snappedf(b.battle.time, 1.0)]
 	b.hud.toggle_menu()
 	await _frames(4)
+	b.set_process(false)  # в эти мгновения могла начаться волна
+	var was := [b.battle.wave, b.battle.count(0), b.battle.count(1), snappedf(b.battle.time, 1.0)]
 	await _press("В меню, бой")
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "вышли из боя в меню")
 	main.camp = Campaign.load_saved()  # как после закрытия игры
@@ -704,6 +705,37 @@ func _blows() -> void:
 		b.view.sync(1.0)
 		await _frames(6)
 		await _snap("/tmp/shots/break_%d.png" % i)
+
+
+## Лодка у берега: касанием сажаем отряд.
+func _boat() -> void:
+	var b := await _battle_at("island_01", "clear", 6.0, 2, 14.0)
+	b.set_process(false)
+	b.battle.waves.clear()
+	b.battle.squads.clear()
+	b.battle.add_squad(0, "archer", 12, Vector2i(9, 9))
+	var sh := b.battle.send_ship({"model": "ship_m", "squads": [["e_grunt", 1]], "side": 2})
+	while sh.state != Ship.State.STAY:
+		b.battle.tick()
+	b.battle.squads = b.battle.squads.filter(func(q: Squad) -> bool: return q.team == 0)
+	var s := b.battle.add_squad(0, "sword", 14, sh.cell)
+	s.color = Color("e8432f")
+	s.dye = 1
+	b.battle.tick()
+	main.world.camera.view(atan2(sh.dir.x, sh.dir.y) + 0.5, deg_to_rad(40), 15.0, Vector3(sh.land.x, 0, sh.land.y))
+	b.select(s)
+	b.view.sync(1.0)
+	await _frames(10)
+	await _snap("/tmp/shots/boat_ring.png")
+	var at := sh.land + sh.dir * 2.0
+	b._on_tap(main.world.camera.cam.unproject_position(Vector3(at.x, 0.3, at.y)))
+	print("лодка занята отрядом: ", sh.taken == s.id)
+	for i in 260:
+		b.battle.tick()
+		if sh.queue.size() >= 9 and sh.dist > 1.5:
+			break
+	b.view.sync(1.0)
+	await _frames(10)
 
 
 ## Засохшая кровь после долгой драки.

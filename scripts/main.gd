@@ -6,7 +6,7 @@ const SETTINGS := "user://settings.cfg"
 var world: World
 var screen: Node
 var camp: Campaign
-var settings := {"sound": true, "fps60": true, "shadows": true, "fps": false, "record": 0}
+var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "fps": false, "record": 0}
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
 var _hint: Label
@@ -254,6 +254,7 @@ func save_settings() -> void:
 func apply_settings() -> void:
 	Engine.max_fps = 60 if settings.fps60 else 30
 	Sfx.enabled = settings.sound
+	BattleScreen.haptics = settings.buzz
 	if world:
 		world.weather.sun.shadow_enabled = settings.shadows
 	if settings.sound and not sound.playing:

@@ -41,6 +41,7 @@ var _last_tap := -1.0
 var _last_tap_pos := Vector2.ZERO
 var _pending := Vector2.INF
 var _now := 0.0
+var _shake := 0.0
 
 
 func _ready() -> void:
@@ -222,7 +223,13 @@ func _process(dt: float) -> void:
 	pitch = lerpf(pitch, _pitch_t, k)
 	size = lerpf(size, _size_t, 1.0 - exp(-dt * 10.0))
 	focus = focus.lerp(_focus_t, 1.0 - exp(-dt * 10.0))
+	_shake = maxf(0.0, _shake - dt * 4.0)
 	_apply()
+
+
+## Короткая дрожь от сильного удара, 0..1.
+func shake(k: float) -> void:
+	_shake = maxf(_shake, k)
 
 
 func _apply() -> void:
@@ -232,6 +239,12 @@ func _apply() -> void:
 	var far := maxf(DISTANCE, reach + 4.0)
 	cam.look_at_from_position(focus + Vector3(0, 2.2, 0) + dir * far, focus + Vector3(0, 2.2, 0))
 	cam.size = size
+	if _shake > 0.0:  # картинка вздрагивает на пару точек, место под пальцем не уезжает
+		cam.v_offset = sin(_now * 70.0) * _shake * _shake * size * 0.006
+		cam.h_offset = cos(_now * 57.0) * _shake * _shake * size * 0.004
+	else:
+		cam.v_offset = 0.0
+		cam.h_offset = 0.0
 	if sun:  # тени считаются только для видимого объёма - так они чётче
 		cam.near = far - reach
 		sun.directional_shadow_max_distance = far + 45.0

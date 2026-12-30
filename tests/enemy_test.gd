@@ -246,5 +246,54 @@ func _initialize() -> void:
 			return false)
 		var lost := hp0 - (boss.men[0].hp if boss.alive() else 0.0)
 		check(not gone_from[0] and lost > 50.0, "лучники %s стоят у вожака, занятого домом, снято %.0f" % ["по приказу" if told else "сами", lost])
+	# враг пробегает в двух клетках к лучникам: ближники бросаются на него сами, даже после приказа и у рогатки
+	for cls: String in ["sword", "spear", "heavy"]:
+		var early := 0
+		var back := 0
+		for n in 4:
+			b = fresh(n + 1)
+			b.waves = [{}]
+			b.wave_timer = 1e9
+			us = b.add_squad(0, cls, 14, Vector2i(9, 12))
+			b.add_squad(0, "archer", 12, Vector2i(13, 12))
+			foe = b.add_squad(1, "e_grunt", 14, Vector2i(6, 13))
+			foe.stage = "test"
+			if n % 2 == 1:
+				b._raise("barricade", Vector2i(8, 12), 0.0, 1.0)
+			b.order(us, Vector2i(9, 11))
+			run(b, 1.0)
+			b.go(foe, Vector2i(13, 13))
+			foe.evade = true
+			run(b, 5.0, func() -> bool: return us.fighting)
+			early += int(us.fighting)
+			run(b, 25.0)
+			back += int(us.cell == Vector2i(9, 11) or us.chase_id > 0 or not us.near.is_empty())
+		check(early == 4 and back == 4, "%s бьют пробегающих: %d из 4, потом на месте %d из 4" % [cls, early, back])
+	# уйти морем: отряд садится в пустую лодку и остаётся жив, новый приказ отменяет посадку
+	b = fresh(3)
+	b.waves = [{}]
+	b.wave_timer = 1e9
+	b.add_squad(0, "archer", 10, Vector2i(10, 12))
+	var boat := b.send_ship({"model": "ship_m", "squads": [["e_grunt", 4]], "side": 2})
+	run(b, 60.0, func() -> bool: return boat.state == Ship.State.STAY)
+	for q in b.squads.duplicate():
+		for m: Soldier in q.men.duplicate() if q.team == 1 else []:
+			b._hurt(m, 1e5, Vector2.ZERO, null)
+	run(b, 1.0)
+	us = b.add_squad(0, "sword", 14, boat.cell)
+	us.hero = {"id": 7}
+	check(b.board(us, boat), "лодка у берега принимает отряд")
+	run(b, 8.0, func() -> bool: return boat.queue.size() >= 5)
+	check(boat.queue.size() >= 5, "садятся по одному")
+	b.order(us, boat.cell)
+	run(b, 1.0)
+	check(boat.queue.is_empty() and us.men.all(func(m: Soldier) -> bool: return not m.aboard) and us.ship == null, "новый приказ снимает с лодки")
+	b.board(us, boat)
+	run(b, 10.0, func() -> bool: return us.ship != null)
+	var later := Battle.new(IslandData.open("island_01"), 1)
+	BattleSave.unpack(later, bytes_to_var(var_to_bytes(BattleSave.pack(b))))
+	for q: Battle in [b, later]:
+		run(q, 25.0)
+		check(q.away == [7] and q.count(0) > 5 and q.over == 0, "отряд уплыл живым: %s, на острове %d, итог %d%s" % [q.away, q.count(0), q.over, " и после перезапуска" if q == later else ""])
 	print("Провалено: %d" % bad)
 	quit(bad)

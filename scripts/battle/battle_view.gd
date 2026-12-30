@@ -38,6 +38,11 @@ var _blow_mark: Array = []
 var fort := ""                  ## какое укрепление ставит игрок до боя
 var free_place := false         ## расстановка до боя
 var _dry: MultiMesh
+var _slashes: MultiMesh
+var _slash: Array = []         ## росчерки ударов: [место, направление, размер, цвет, когда]
+var _beat := 0.0               ## сколько ударов пришлось почти одновременно там, куда смотрит камера
+var _beat_at := 0.0
+var shaken := Callable()       ## тряхнуть камеру и телефон: сила 0..1
 var _stains: MultiMesh
 var _stain: Array = []         ## капли на земле: [место, размер, время]
 var _tiles: MultiMesh
@@ -96,6 +101,10 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 	for g: Array in battle.gore.values():  # продолжение сохранённого боя
 		_show_dry(g)
 	_stains = _marks(0.0, 0.9, 150, 0.12)
+	var arc := ShaderMaterial.new()
+	arc.shader = preload("res://shaders/slash.gdshader")
+	arc.render_priority = 2
+	_slashes = _multi(flat, arc, 48, true, false, false)
 	_tiles = _marks(1.0, 0.4, 320, 0.45)
 	_dots = _marks(0.0, 0.9, 400, 0.7)
 	_rings = _marks(1.0, 0.5, 40, 0.35)
@@ -215,6 +224,7 @@ func present(alpha: float) -> void:
 	_draw_ships(alpha)
 	_draw_marks()
 	_draw_stains()
+	_draw_slashes()
 	_draw_barriers()
 	_draw_fires()
 	_draw_torches(alpha)
@@ -236,14 +246,14 @@ func _man(pack: Pack, m: Soldier, alpha: float, s: Squad) -> void:
 	var tall := 1.0
 	var jt := m.v_jolt_t + alpha * Battle.TICK
 	if jt < 0.9 and m.v_jolt != Vector2.ZERO:
-		bend = m.v_jolt * sin(jt * 15.0) * exp(-jt * 5.0) * 1.35
+		bend = m.v_jolt * sin(jt * 13.0) * exp(-jt * 4.0) * 1.7
 		tall -= m.v_jolt.length() * sin(jt * 22.0) * exp(-jt * 6.0) * 0.8
 	if m.v_swing >= 0.0 and not pack.ranged and m.v_dead < 0.0:
 		var q := (m.v_swing + alpha * Battle.TICK) / 0.72
 		var wind := smoothstep(0.0, 0.26, q) * (1.0 - smoothstep(0.28, 0.42, q))
 		var hit := smoothstep(0.3, 0.45, q) * (1.0 - smoothstep(0.55, 1.0, q))
 		tall += hit * 0.07 - wind * 0.13
-		bend += Vector2(sin(a), cos(a)) * (hit * 0.3 - wind * 0.12)
+		bend += Vector2(sin(a), cos(a)) * (hit * 0.42 - wind * 0.2)
 	tall += absf(sin(lerpf(m.v_walk0, m.v_walk1, alpha))) * m.v_amp * 0.05
 	var wide := 1.0 / sqrt(maxf(tall, 0.4))
 	c *= wide
@@ -378,6 +388,37 @@ func _show_dry(g: Array) -> void:
 	_dry.visible_instance_count = maxi(_dry.visible_instance_count, int(g[3]) + 1)
 
 
+## Удар оружием: светлый серп у своих, красный у врагов. Дружный удар нескольких бойцов слышен и отдаётся в руку.
+func _blow(m: Soldier, pos: Vector3) -> void:
+	if m.cut == 0:
+		return
+	var big := m.cut == 2
+	var to := m.jolt.normalized().rotated(randf_range(-0.7, 0.7))
+	if _slash.size() < 48:
+		_slash.append([pos, to, randf_range(0.75, 1.0) * (1.9 if big else 1.0), Color(1.0, 0.97, 0.84) if m.team == 1 else Color(1.0, 0.5, 0.36), battle.time])
+	if Vector2(pos.x - Sfx.ear.x, pos.z - Sfx.ear.z).length() < Sfx.zoom * 0.7:
+		_beat = _beat * exp((_beat_at - battle.time) * 9.0) + (4.0 if big else 1.0)
+		_beat_at = battle.time
+		if _beat >= 3.5:
+			_beat = -2.0
+			Sfx.at("crash", pos, -3.0, 0.3)
+			if shaken.is_valid():
+				shaken.call(0.55 if big else 0.25)
+
+
+func _draw_slashes() -> void:
+	while not _slash.is_empty() and battle.time - float(_slash[0][4]) > 0.22:
+		_slash.pop_front()
+	for i in _slash.size():
+		var s: Array = _slash[i]
+		var age := clampf((battle.time - float(s[4])) / 0.22, 0.0, 1.0)
+		var to := Vector3(s[1].x, 0.0, s[1].y)
+		var k: float = s[2] * (0.75 + 0.45 * age)
+		_slashes.set_instance_transform(i, Transform3D(Basis(Vector3(k, 0, 0), Vector3.UP, to if to != Vector3.ZERO else Vector3.BACK), s[0] + to * age * 0.15))
+		_slashes.set_instance_color(i, Color((s[3] as Color).srgb_to_linear(), 1.0 - age))
+	_slashes.visible_instance_count = _slash.size()
+
+
 func _draw_stains() -> void:
 	while not _stain.is_empty() and battle.time - float(_stain[0][2]) > 9.0:
 		_stain.pop_front()
@@ -493,6 +534,12 @@ func _draw_marks() -> void:
 			for h in battle.houses:  # куда можно зайти восстановиться
 				if not h.burnt and h.heat <= 0.0 and battle.guest(h) in [null, selected]:
 					_mark(_rings, rings, Vector3(h.pos.x, h.y + 0.08, h.pos.y), 3.0, Color(0.45, 0.95, 0.5, 0.7 + pulse * 0.5))
+					rings += 1
+		if selected and aim == "" and fort == "" and not free_place:
+			for sh in battle.ships:  # пустые лодки: на них можно уплыть
+				if rings < 40 and battle.can_board(selected, sh):
+					var at: Vector2 = sh.land + sh.dir * Ship.LENGTH[sh.model] * 0.5
+					_mark(_rings, rings, Vector3(at.x, 0.35, at.y), 3.2, Color(0.55, 0.9, 1.0, 0.6 + pulse * 0.5))
 					rings += 1
 		# подъёмы и мосты: цепочка точек показывает, где можно пройти наверх
 		for l: Dictionary in d.links:
@@ -660,6 +707,7 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 	match kind:
 		"hit":
 			_bleed(extra, false)
+			_blow(extra, pos)
 			Sfx.at(["thump", "thump", "stab", "hit", "clash"].pick_random(), pos, -5.0, 0.14)
 		"block":
 			puff(pos, Color("ffe9a8"), 0.6)
@@ -678,6 +726,8 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 				var d := Vector2.from_angle(i * TAU / 6) * 1.2
 				puff(pos + Vector3(d.x, 0.1, d.y), Color("cdbb9a"), 2.4)
 			Sfx.play("slam", 0.0)
+			if shaken.is_valid():
+				shaken.call(1.0)
 		"ability":
 			puff(pos + Vector3(0, 0.6, 0), (extra as Squad).color.lightened(0.3), 2.0)
 			var kind_of: String = (extra as Squad).ability
@@ -690,6 +740,8 @@ func _on_event(kind: String, pos: Vector3, extra: Variant) -> void:
 				var d := Vector2.from_angle(i * TAU / 7) * 0.8
 				puff(pos + Vector3(d.x, 0.1, d.y), Color("cdbb9a"), 2.0, 1.3)
 			Sfx.at("crash", pos, 1.0, 0.3)
+			if shaken.is_valid():
+				shaken.call(0.7)
 			Sfx.at("shout", pos, -7.0, 0.5)
 		"sink":
 			puff(pos, Color("e8f6f6"), 1.8, 2.0)

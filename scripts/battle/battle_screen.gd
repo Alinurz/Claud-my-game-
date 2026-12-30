@@ -34,6 +34,9 @@ var fort := ""
 var _speed := 1.0
 var clock := BattleClock.new()
 var _done := false
+static var haptics := true
+var _buzz_at := 0
+var _boats_told := false       ## подсказка о лодках показывается раз за бой
 var planning := false        ## рисуем план боя: время стоит, вид сверху
 var plans: Dictionary = {}   ## отряд -> {cells: точки пути, attack}
 var _pen: Squad              ## чей путь сейчас рисует палец
@@ -71,6 +74,7 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 		_gift_tower()
 	add_child(view)
 	view.setup(battle, w.island, w.weather)
+	view.shaken = _jar
 	add_child(clock)
 	clock.setup(battle, view)
 	clock.on_tick = _endless_more
@@ -239,6 +243,16 @@ func _process(dt: float) -> void:
 		save()
 
 
+## Сильный удар: вздрагивает картинка и телефон. Далеко от камеры или при общем виде почти незаметно.
+func _jar(k: float) -> void:
+	var near := clampf(1.3 - camera.size / 34.0, 0.25, 1.0)
+	camera.shake(k * near)
+	var now := Time.get_ticks_msec()
+	if haptics and now - _buzz_at > 180:
+		_buzz_at = now
+		Input.vibrate_handheld(int(12.0 + 38.0 * k), clampf(k * near + 0.1, 0.15, 1.0))
+
+
 ## Гул схватки: сколько бойцов дерётся там, куда смотрит камера.
 func _listen() -> void:
 	Sfx.ear = camera.focus
@@ -263,6 +277,9 @@ func select(s: Squad) -> void:
 	view.select(s)
 	if s:
 		Sfx.play("tap", -4.0)
+		if not _boats_told and s.recent + s.full - s.men.size() >= s.full * 0.4 and battle.ships.any(func(q: Ship) -> bool: return battle.can_board(s, q)):
+			_boats_told = true
+			hud.note("Отряд можно увезти: коснитесь пустой лодки у берега", 4.0)
 
 
 func toggle_pause() -> void:
@@ -510,6 +527,19 @@ func squad_at(p: Vector2) -> Squad:
 	return best
 
 
+## Пустая лодка под пальцем.
+func ship_at(p: Vector2) -> Ship:
+	for sh in battle.ships:
+		if sh.state == Ship.State.STAY and sh.taken in [0, selected.id if selected else 0]:
+			var half := Ship.LENGTH[sh.model] * 0.5 as float
+			var a := camera.cam.unproject_position(Vector3(sh.land.x, 0.3, sh.land.y))
+			var far := sh.land + sh.dir * half * 2.0
+			var z := camera.cam.unproject_position(Vector3(far.x, 0.3, far.y))
+			if Geometry2D.get_closest_point_to_segment(p, a, z).distance_to(p) < 44.0:
+				return sh
+	return null
+
+
 func cell_under(p: Vector2) -> Vector2i:
 	var hit := world.data.raycast(camera.cam.project_ray_origin(p), camera.cam.project_ray_normal(p))
 	return world.data.cell_at(Vector2(hit.x, hit.z)) if hit != Vector3.INF else Vector2i(-1, -1)
@@ -558,6 +588,15 @@ func _on_tap(p: Vector2) -> void:
 	var home := house_at(p)
 	if home and s == null and selected.wounded():
 		_send_home(home)
+		return
+	var boat := ship_at(p) if s == null and not world.data.is_free(c) else null
+	if boat:
+		if battle.board(selected, boat):
+			hud.note("%s уплывают с острова. Новый приказ отменит посадку" % selected.title, 3.0)
+			Sfx.play("order", -6.0)
+			select(null)
+		else:
+			hud.note("Отряд дрогнул и пока не слушается" if selected.shaken > 0.0 else "К этой лодке не пройти", 1.4)
 		return
 	if s == selected or not world.data.is_free(c):
 		select(null)
@@ -620,6 +659,8 @@ func _on_event(kind: String, _pos: Vector3, extra: Variant) -> void:
 			var s: Squad = extra
 			if s.team == 0:
 				hud.note("Отряд погиб: %s" % s.title, 3.5, BAD)
+		"sailed":
+			hud.note("%s: отряд спасён, уплыл с острова" % (extra as Squad).title, 3.0, GOOD)
 		"house_lost":
 			hud.note("Дом сгорел", 2.6, BAD)
 		"over":
@@ -631,12 +672,12 @@ func _finish(result: int) -> void:
 		return
 	_done = true
 	select(null)
-	var out := {"result": result, "houses": battle.houses_left(), "total": battle.houses.size(), "kills": battle.kills, "wave": battle.wave, "alive": []}
+	var out := {"result": result, "houses": battle.houses_left(), "total": battle.houses.size(), "kills": battle.kills, "wave": battle.wave, "alive": battle.away.duplicate()}
 	for s in battle.player_squads():
 		out.alive.append(s.hero.get("id", -1))
 	Sfx.play("win" if result > 0 else "lose")
 	if result > 0:
 		Sfx.play("horn", -2.0)
-	hud.note(("Рассвет! Враг уходит" if battle.hold > 0.0 else "Море спокойно") if result > 0 else "Остров потерян", 3.0)
+	hud.note(("Рассвет! Враг уходит" if battle.hold > 0.0 else "Море спокойно") if result > 0 else "Войско ушло морем, остров оставлен" if battle.player_squads().is_empty() and not battle.away.is_empty() else "Остров потерян", 3.0)
 	await get_tree().create_timer(2.6).timeout
 	finished.emit(out)

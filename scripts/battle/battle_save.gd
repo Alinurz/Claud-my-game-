@@ -5,7 +5,7 @@ extends RefCounted
 
 const PATH := "user://battle.dat"
 const SKIP := ["squad", "target", "ship", "shelter", "goal", "near", "men", "spots", "spots_key", "squads", "queue", "owner"]
-const FIELDS := ["time", "step_no", "waves", "wave", "wave_timer", "kills", "weather", "supplies", "last_action", "_next", "hold", "army", "wave_men", "eased", "since", "gore"]
+const FIELDS := ["time", "step_no", "waves", "wave", "wave_timer", "kills", "weather", "supplies", "last_action", "_next", "hold", "army", "wave_men", "eased", "since", "gore", "away"]
 
 
 static func _plain(o: Object) -> Dictionary:

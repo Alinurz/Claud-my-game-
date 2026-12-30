@@ -20,6 +20,7 @@ var seen := START
 var squads: Array[Squad] = []
 var queue: Array[Soldier] = []
 var timer := 0.0
+var taken := 0               ## какой отряд игрока садится в эту лодку, чтобы уплыть
 
 
 func bow() -> Vector2:
