@@ -14,9 +14,10 @@ func setup(has_save: bool, record: int, fight := "") -> void:
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var t := Ui.outlined("ПРИЛИВ", 76, true)
 	v.add_child(t)
+	v.add_child(Ui.button("Пробная вылазка", picked.emit.bind("heroes"), Ui.CORAL, 320.0))
 	if has_save:
-		v.add_child(Ui.button("Продолжить бой" if fight == "camp" else "Продолжить поход", picked.emit.bind("continue"), Ui.CORAL, 320.0))
-	v.add_child(Ui.button("Новый поход", _choose.bind(v, has_save), Ui.TEAL if has_save else Ui.CORAL, 320.0))
+		v.add_child(Ui.button("Продолжить бой" if fight == "camp" else "Продолжить поход", picked.emit.bind("continue"), Ui.TEAL, 320.0))
+	v.add_child(Ui.button("Новый поход", _choose.bind(v, has_save), Ui.TEAL, 320.0))
 	v.add_child(Ui.button("Продолжить осаду" if fight == "siege" else "Бесконечная осада" + ("" if record <= 0 else ", рекорд %d" % record), picked.emit.bind("endless"), Ui.TEAL, 320.0))
 	v.add_child(Ui.button("Арена", arena.bind(v), Ui.TEAL, 320.0))
 	v.add_child(Ui.button("Прогулка по острову", picked.emit.bind("walk"), Ui.TEAL, 320.0))

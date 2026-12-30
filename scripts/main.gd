@@ -110,6 +110,8 @@ func _on_menu(what: String) -> void:
 			endless(BattleSave.load_saved("siege"))
 		"walk":
 			walk()
+		"heroes":
+			heroes()
 		"menu":
 			menu()
 		_:
@@ -261,6 +263,35 @@ func arena(n: int) -> void:
 	(screen as MenuScreen).arena()
 
 
+## Лагерь героев: люди, призыв, память.
+func heroes(store: HeroStore = null) -> void:
+	await open_world("shore_01", "tide")
+	world.camera.input_enabled = false
+	var s := HeroesScreen.new()
+	_set_screen(s)
+	s.setup(store if store else HeroStore.load_saved(), world)
+	s.left.connect(menu)
+	s.go.connect(func(team: Array) -> void: sortie(s.store, team))
+	_cover(0.0)
+
+
+## Вылазка пятёрки. Погибшие погибают навсегда, итог пишется сразу.
+func sortie(store: HeroStore, team: Array) -> void:
+	await open_world("shore_01", "tide")
+	var b := SortieScreen.new()
+	_set_screen(b)
+	b.setup(world, team, randi(), 0.85 if store.runs == 0 else 1.0)
+	_cover(0.0)
+	var so: Sortie = await b.finished
+	var got := store.settle(so, "shore_01")
+	var res := SortieResult.new()
+	add_child(res)
+	res.setup(so, got)
+	await res.closed
+	res.queue_free()
+	heroes(store)
+
+
 func walk() -> void:
 	await open_world("island_01", "clear")
 	var w := WalkScreen.new()
@@ -299,6 +330,8 @@ func apply_settings() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		sound.stream_paused = true
+		if screen is SortieScreen and not screen.paused:
+			screen.toggle_pause()
 		if screen is BattleScreen and not screen.paused:
 			screen.toggle_pause()  # звонок не должен стоить острова
 		if screen is BattleScreen:
@@ -313,6 +346,8 @@ func _notification(what: int) -> void:
 			screen.hud.toggle_menu()
 		elif screen is CampaignScreen:
 			screen.go_back()
+		elif screen is SortieScreen:
+			screen.toggle_menu()
 		elif screen is MenuScreen:
 			get_tree().quit()
 		else:

@@ -1,0 +1,105 @@
+class_name Body
+extends RefCounted
+## Один человек на вылазке: свой герой или враг. Только состояние, решения принимает Sortie.
+
+var id := 0
+var team := 0                 ## 0 свои, 1 враги
+var hero: Dictionary = {}     ## только у своих
+var cls := ""                 ## только у врагов
+var trade := ""
+var temper := ""
+var style := "sword"
+
+var pos := Vector2.ZERO
+var y := 0.0
+var vy := 0.0
+var air := false
+var push := Vector2.ZERO      ## скорость от чужого удара
+var run := Vector2.ZERO       ## собственная скорость
+var face := 0.0
+var radius := 0.2
+var size := 1.0
+var speed := 1.9
+var mass := 1.0
+
+var hp := 100.0
+var max_hp := 100.0
+var dmg := 12.0
+var reach := 0.75
+var breath := 1.0             ## дыхание: тратится на рывки и защиту
+var fear := 0.0
+var rage := 0.0
+
+var act := ""                 ## что делает прямо сейчас: удар, перекат, перевязка
+var act_t := 0.0
+var act_len := 0.0
+var struck := false
+var chain := 0
+var cool := 0.0               ## пауза до следующего удара
+var skill_cd := 0.0
+var stun := 0.0
+var lying := 0.0              ## сбит с ног, секунд до подъёма
+var guard_t := 0.0
+var flash := 0.0
+var burn := 0.0
+var slow := 0.0
+
+var foe: Body                 ## с кем дерётся
+var plan := "idle"
+var why := 0.0
+var think := 0.0
+var goal := Vector2.INF
+var ordered := ""             ## go, kill, save: приказ Голоса
+var order_at := Vector2.INF
+var order_foe: Body
+var hold_t := 0.0
+var path: Array[Vector2] = []
+var path_to := Vector2.INF
+var path_t := 0.0
+var stall := 0.0
+var skirt := 0.0              ## обходит помеху, секунд
+var skirt_s := 1.0
+var spot := 0.0               ## своя сторона вокруг врага
+var turn_t := 0.0             ## враг получил право бить
+
+var down := false             ## тяжело ранен, лежит
+var bleed := 0.0
+var falls := 0
+var dead := false
+var dead_t := 0.0
+var aboard := false
+var board := 0.0              ## путь по пристани, 0..1
+var carried: Body
+var carrier: Body
+var mend: Body                ## кого перевязывает
+var kills := 0
+var saves := 0
+var hurt_sum := 0.0
+var last_foe := ""            ## от чьей руки погиб
+var last_act := 0.0
+var talk_t := 0.0
+
+# для рисовки
+var walk := 0.0
+var amp := 0.0
+var side := 0.0
+var way := 0
+var jolt := Vector2.ZERO
+var jolt_t := 9.0
+var show_t := 0.0
+
+
+func up() -> bool:
+	return not dead and not down and not aboard
+
+
+func ready() -> bool:
+	return act == "" and stun <= 0.0 and lying <= 0.0 and not air and carrier == null
+
+
+func dir() -> Vector2:
+	return Vector2(sin(face), cos(face))
+
+
+func v3(h := 0.0) -> Vector3:
+	return Vector3(pos.x, y + h, pos.y)
