@@ -10,7 +10,7 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 	var at := Vector3.ZERO
 	so._party += 1
 	list = list.duplicate()
-	for k in 0 if so.trial else (so.level - 1) / 2:   # чем опаснее, тем многочисленнее и пестрее
+	for k in 0 if so.trial else int((so.level - 1) * float(Content.combat.extra)):   # чем опаснее, тем многочисленнее и пестрее
 		var extra: Array = Content.combat.reinforce
 		list.append(extra[(so._party + k) % extra.size()])
 	var plan := SortieFoe.scheme(so, list)
@@ -25,11 +25,14 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 		var foe: Dictionary = Content.foes[c]
 		f.style = foe.style
 		f.size = float(foe.size) * (1.15 if float(foe.size) < 1.25 else 1.07)   # на экране враг крупнее модели, великаны чуть меньше
-		f.max_hp = float(foe.hp) * Sortie.FOE_HP * so.ease_
+		var k := (1.0 + Sortie.FORCE * (so.level - 1)) * so.ease_
+		f.max_hp = float(foe.hp) * k
 		f.hp = f.max_hp
-		f.dmg = float(foe.dmg) * Sortie.FOE_DMG * so.ease_ * float(foe.get("dmg_k", 1.0))
+		f.dmg = float(foe.dmg) * k
 		f.speed = float(foe.speed) * 1.05
-		f.reach = maxf(0.62, float(foe.reach) + 0.22)
+		f.reach = foe.get("reach", Content.combat.reach[f.style])
+		f.mail = foe.mail
+		f.tool = foe.look.weapon
 		f.mass = float(foe.mass)
 		f.radius = 0.2 * f.size
 		f.pos = so.data.nearest_stand(from + Vector2((i % 3 - 1) * 0.7, (i / 3) * 0.7 - 0.5), so.data.height_at(from))
@@ -39,7 +42,7 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 		f.face = atan2(so.camp.x - f.pos.x, so.camp.y - f.pos.y)
 		f.spot = so.rng.randf() * TAU
 		f.party = so._party
-		f.craft = clampf(float(foe.craft) + 0.07 * (so.level - 1) + so.rng.randf_range(-0.06, 0.1), 0.05, 0.95)
+		f.craft = clampf(float(foe.craft) + Sortie.CRAFT * (so.level - 1) + so.rng.randf_range(-0.06, 0.1), 0.05, 0.95)
 		f.wit = clampf((0.3 + 0.06 * (so.level - 1) + float(foe.wit) + 0.1 * sin(so._id * 2.4)) * HeroRules.k("wits"), 0.0, 1.0)
 		f.nerve = so.rng.randf() + (1.0 if foe.get("big", false) else 0.0)
 		SortieFoe.assign(so, f, plan, i, list, from, mid)

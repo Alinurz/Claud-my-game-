@@ -155,7 +155,7 @@ static func duel(so: Sortie, b: Body, dt: float) -> void:
 	var f := b.foe
 	var d := f.pos - b.pos
 	var l := d.length()
-	if b.style == "bow" or Content.job(b.trade, "support"):
+	if (b.style == "bow" or Content.job(b.trade, "support")) and Flesh.armed(b):
 		shooter(so, b, f, l, dt)
 		return
 	SortieMove.turn(b, f.pos, dt)
@@ -232,7 +232,7 @@ static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
 
 ## Приёмы ремёсел: то, чем каждый отличается.
 static func skill(so: Sortie, b: Body, f: Body, l: float) -> bool:
-	if b.skill_cd > 0.0:
+	if b.skill_cd > 0.0 or not Flesh.armed(b):
 		return false
 	var job: Dictionary = Content.trades[b.trade]
 	var wait: float = job.get("cooldown", 0.0)

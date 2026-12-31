@@ -16,6 +16,7 @@ var _puff := 0
 var _ribbon := ImmediateMesh.new()
 var _paths: Dictionary = {}        ## Body -> [[время, основание, остриё] ...]
 var _paint: Dictionary = {}        ## Body -> цвет ленты
+var _parts: Array = []              ## отлетевшие части: [тело, скорость, вращение, земля, возраст]
 var _bare: PackedInt64Array = []   ## у кого удар ушёл в пустоту
 
 
@@ -54,6 +55,7 @@ func present(dt: float) -> void:
 		Draw.mark(_stains, i, s[0], s[1] * minf(1.0, 0.4 + age * 12.0), Color(Look.color("blood"), 0.75 * (1.0 - age * age)))
 	_stains.visible_instance_count = _stain.size()
 	_draw_ribbons()
+	_draw_parts(dt)
 
 
 # ---------- лента за клинком ----------
@@ -93,6 +95,44 @@ func _draw_ribbons() -> void:
 			_ribbon.surface_set_color(Color(c, full * k))
 			_ribbon.surface_add_vertex(p[2])
 		_ribbon.surface_end()
+
+
+# ---------- отрубленное ----------
+## Копия того же тела, где видны только отрубленные кости: летит, падает и потом исчезает.
+func part(r: HeroRig, bits: int, at: Vector3, push: Vector2, floor_y: float) -> void:
+	var p := MeshInstance3D.new()
+	p.mesh = r.mesh
+	p.material_override = r.keep_only(bits)
+	add_child(p)
+	var hub := Node3D.new()   # крутится вокруг себя, а не вокруг ног хозяина
+	add_child(hub)
+	hub.position = at
+	p.reparent(hub)
+	p.global_transform = r.global_transform
+	_parts.append([hub, Vector3(push.x * 0.5 + randf_range(-0.6, 0.6), randf_range(2.0, 2.8), push.y * 0.5 + randf_range(-0.6, 0.6)), Vector3(randf_range(-7, 7), randf_range(-5, 5), randf_range(-7, 7)), data.floor_at(Vector2(at.x, at.z), floor_y + 0.3) + 0.05, 0.0])
+
+
+func _draw_parts(dt: float) -> void:
+	for i in range(_parts.size() - 1, -1, -1):
+		var q: Array = _parts[i]
+		var hub: Node3D = q[0]
+		q[4] += dt
+		if q[4] > 7.0:
+			hub.queue_free()
+			_parts.remove_at(i)
+			continue
+		var v: Vector3 = q[1]
+		if v == Vector3.ZERO:
+			hub.position.y = float(q[3]) - 0.3 * smoothstep(6.0, 7.0, q[4])
+			continue
+		v.y -= 9.0 * dt
+		hub.position += v * dt
+		hub.rotation += (q[2] as Vector3) * dt
+		if hub.position.y < float(q[3]) and v.y < 0.0:
+			hub.position.y = q[3]
+			v = Vector3(v.x * 0.45, -v.y * 0.3, v.z * 0.45) if v.y < -1.2 else Vector3.ZERO
+			q[2] = (q[2] as Vector3) * 0.4
+		q[1] = v
 
 
 # ---------- кровь и брызги ----------

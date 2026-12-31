@@ -38,14 +38,16 @@ func refresh() -> void:
 			refresh()))
 	foes.add_child(_skill("foes", Trial.foe_skill, func(n: int) -> void: Trial.foe_skill = n))
 	sides.add_child(Ui.framed(foes))
-	all.add_child(Ui.label("Проба оружия", Look.px("text_head"), true))
-	all.add_child(sides)
 	var row := Ui.row(Look.px("gap_wide"))
+	var title := Ui.label("Проба оружия", Look.px("text_head"), true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
 	row.add_child(Ui.button("Назад", func() -> void: left.emit(), Ui.DEEP, Look.px("button_pair")))
 	var start := Ui.button("Бой", func() -> void: go.emit(), Ui.CORAL, Look.px("button_pair"))
 	start.disabled = Trial.count(Trial.ours) == 0 or Trial.count(Trial.them) == 0
 	row.add_child(start)
 	all.add_child(row)
+	all.add_child(sides)
 	_root.add_child(Ui.panel(all))
 
 

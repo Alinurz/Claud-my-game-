@@ -4,7 +4,7 @@ extends MeshInstance3D
 ## Между позами тело переходит на пружинах, поэтому движения мягкие и с отдачей.
 
 enum { ROOT, TURN, PELV, CHEST, HEAD, FOOT_L, FOOT_R, HAND_R, ARMS, HAND_L, SHIELD, CAPE, DRAW, N }
-const PARTS: Array[String] = ["root", "turn", "pelvis", "chest", "head", "foot_l", "foot_r", "hand_r", "weapon", "hand_l", "shield", "cape", "draw"]   ## draw: x рука тянет тетиву, y стрела наложена
+const PARTS: Array[String] = ["root", "turn", "pelvis", "chest", "head", "foot_l", "foot_r", "hand_r", "weapon", "hand_l", "shield", "cape", "draw"]   ## draw у лука: x рука тянет тетиву, y стрела в руке, z держит её как нож. У двуручного: x руки перехватили клинок, z левая ушла вперёд по клинку
 const P_STRING := Vector3(0.135, 0.19, 0.0)
 const P_HIP := Vector3(0, 0.235, 0)
 const P_CHEST := Vector3(0, 0.255, 0)
@@ -27,6 +27,7 @@ var phase := 0.0
 var clock := 0.0
 var mat := ShaderMaterial.new()
 var length := 0.0             ## длина клинка от кисти
+var gone := 0                 ## отрубленные кости, по биту на кость
 var _rows := PackedVector4Array()
 var _keys: Dictionary = {}
 static var _books: Dictionary = {}   ## движения каждого вида оружия, одни на всех
@@ -276,13 +277,14 @@ func apply() -> void:
 	var got := arm[1] * P_HA[1]
 	_bone(8, arm[0])
 	_bone(9, arm[1])
-	_bone(12, Transform3D(wr, got - wr * P_HA[1]))
+	var slide := Vector3(0, 0, p[DRAW].x) if style == "great" else Vector3.ZERO
+	_bone(12, Transform3D(wr, got - wr * (P_HA[1] + slide)))
 	var hl := chest * p[HAND_L]
 	var wl := chest.basis * _rot(p[SHIELD])
 	if style == "spear" or style == "great":
 		# левая держится за древко там, где до него дотягивается
 		var to := chest * P_UA[0]
-		var along := clampf((to - got).dot(wr.z), 0.06, 0.22 if style == "spear" else 0.1) if style == "spear" else -0.055
+		var along := clampf((to - got).dot(wr.z), 0.06, 0.22) if style == "spear" else p[DRAW].z - 0.055
 		if p[HAND_L].x < 0.2:
 			hl = got + wr.z * along
 			wl = wr
@@ -293,9 +295,10 @@ func apply() -> void:
 	_bone(13, Transform3D(wl, got_l - wl * P_HA[0]))
 	if style == "bow":
 		_bone(14, Transform3D(wl, got - wl * P_STRING) if p[DRAW].x > 0.5 else Transform3D(wl, got_l - wl * P_HA[0]))
-		var aim := Basis.looking_at(got_l - got, chest.basis.y, true) if p[DRAW].y > 0.5 else Basis.from_scale(Vector3.ONE * 0.001)
+		var aim := wr if p[DRAW].z > 0.5 else Basis.looking_at(got_l - got, chest.basis.y, true) if p[DRAW].y > 0.5 else Basis.from_scale(Vector3.ONE * 0.001)
 		_bone(15, Transform3D(aim, got - aim * P_STRING))
 	mat.set_shader_parameter("bones", _rows)
+	mat.set_shader_parameter("gone", gone)
 
 
 ## Где сейчас клинок: у кисти и остриё, в координатах мира.
@@ -309,7 +312,34 @@ func blade() -> Array[Vector3]:
 	return [at.call(P_HA[1]), at.call(P_HA[1] + Vector3(0, 0, length))]
 
 
+## Часть тела отрублена: место -> [кости, которых больше нет, сустав].
+const LIMBS := {"head": [[10], P_HEAD], "arm_r": [[9, 12], P_FA[1]], "arm_l": [[7, 13], P_FA[0]], "leg_r": [[5], P_SH[1]], "leg_l": [[3], P_SH[0]]}
+
+
+static func bits(zone: String) -> int:
+	return LIMBS[zone][0].reduce(func(a: int, i: int) -> int: return a | 1 << i, 0)
+
+
+## Краска для отлетевшей части: та же поза, но от тела остались только эти кости.
+func keep_only(which: int) -> ShaderMaterial:
+	var m := mat.duplicate() as ShaderMaterial
+	var rows := _rows.duplicate()
+	for i in 16:
+		if not which >> i & 1:
+			for k in 3:
+				rows[i * 3 + k] = Vector4(0, 0, 0, -50.0 if k == 1 else 0.0)
+	m.set_shader_parameter("bones", rows)
+	m.set_shader_parameter("gone", 0)
+	return m
+
+
 func _bone(i: int, t: Transform3D) -> void:
+	if gone >> i & 1:   # от отрубленного остаётся красный обрубок у сустава
+		for zone: String in LIMBS:
+			if i == LIMBS[zone][0][0]:
+				t = t * Transform3D(Basis.from_scale(Vector3.ONE * 0.3), (LIMBS[zone][1] as Vector3) * 0.7)
+			elif i in LIMBS[zone][0]:
+				t.basis = Basis.from_scale(Vector3.ONE * 0.001)
 	var b := t.basis
 	_rows[i * 3] = Vector4(b.x.x, b.y.x, b.z.x, t.origin.x)
 	_rows[i * 3 + 1] = Vector4(b.x.y, b.y.y, b.z.y, t.origin.y)

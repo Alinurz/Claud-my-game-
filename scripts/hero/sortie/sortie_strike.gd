@@ -78,6 +78,7 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 			var o := b.mend
 			o.hp = minf(o.max_hp, o.hp + 26.0 + 4.0 * int(b.hero.level))
 			o.fear = maxf(0.0, o.fear - 0.4)
+			Flesh.dress(o, 0.4)
 			so.event.emit("heal", o.v3(), o)
 			SortieHurt.bond(b, o, 0)
 		b.mend = null
@@ -89,11 +90,10 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 	var r: float = m.get("span", b.reach)
 	if b.act == "slam":
 		so.event.emit("slam", b.v3(), b)
-	if b.team == 1:   # враги бьют грубее, но подбрасывают реже
-		var big := Content.foe(b.cls, "big")
-		most = 3 if big else 1
-		push *= 1.3 if big else 0.8
-		lift = 2.2 if big else lift * (0.4 if m.kind != "bash" else 1.0)
+	if b.team == 1 and Content.foe(b.cls, "big"):   # великан сметает нескольких сразу
+		most = 3
+		push *= 1.3
+		lift = 2.2
 	so.event.emit("swing", b.v3(0.4), b)
 	var hits := 0
 	var landed := 0
@@ -109,7 +109,7 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 			continue
 		hits += 1
 		var bare := Duel.open(o, b.pos)
-		var pow := b.dmg * float(m.hurt) * so.rng.randf_range(0.92, 1.08) * (1.3 if b.rage > 0.0 else 1.0) * (float(Content.combat.open_hurt) if bare else 1.0)
+		var pow := b.dmg * float(m.hurt) * (1.0 - 0.3 * Flesh.bad(b, "arm_r")) * so.rng.randf_range(0.92, 1.08) * (1.3 if b.rage > 0.0 else 1.0) * (float(Content.combat.open_hurt) if bare else 1.0)
 		var behind := absf(angle_difference(b.face, o.face)) < 1.0
 		if behind and Content.job(b.trade, "backstab"):
 			pow *= float(Content.trades[b.trade].backstab)
@@ -118,7 +118,7 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 		if b.act == "toss":   # бросает через себя
 			way = -way
 			o.pos = so.data.nearest_stand(b.pos - to.normalized() * 0.1, b.y) if o.mass < 4.0 and o.guard_t <= 0.0 else o.pos
-		if not hit(so, b, o, pow, way, lift, m):
+		if not hit(so, b, o, pow, way, lift, m, b.aim if o == b.foe and b.aim != "" else Flesh.aim(so, b, o, m)):
 			b.then = ""
 			break   # щит остановил клинок
 		landed += 1
@@ -152,7 +152,7 @@ static func trip_over(so: Sortie, b: Body) -> void:
 
 
 ## Удар дошёл. false: его остановили щит, клинок или перекат.
-static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: float, m: Dictionary) -> bool:
+static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: float, m: Dictionary, zone: String) -> bool:
 	if o.act == "roll" and o.act_t > 0.0:
 		so.event.emit("dodge", o.v3(0.3), o)
 		return false
@@ -168,14 +168,13 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 		o.stun = maxf(o.stun, m.stun)
 	if float(m.get("stun", 0.0)) > 1.5:
 		so.event.emit("bonk", o.v3(0.6), a)
-	if o.team == 0:
-		pow *= float(Content.trades[o.trade].get("armor", 1.0))
 	o.flash = 1.0
 	o.jolt = push * 0.12
 	o.jolt_t = 0.0
-	var at := o.v3(0.35)
-	so.event.emit("hit", at, [a, o, pow > o.max_hp * 0.3 or lift > 1.0])
-	SortieHurt.wound(so, o, a, pow, a.cls if a else "")
+	var loss := Flesh.hurt(so, a, o, pow, m, zone)
+	if m.get("push", 0.0) < 0.0 and not o.dead:   # зацепил щит или древко и рванул на себя
+		o.guard_t = 0.0
+		o.stun = maxf(o.stun, 0.3)
 	var k := 1.0 / maxf(0.6, o.mass)
 	o.push += push * k * (1.6 if o.dead else 1.0)
 	if o.mass < 4.0 and (lift * k > 1.0 or o.dead and push.length() > 2.0):
@@ -184,8 +183,8 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 		if not o.dead and not o.down:
 			o.lying = 0.75
 			o.act = ""
-	elif not o.dead and not o.down and o.mass < 4.0 and pow > o.max_hp * 0.12:
-		if o.act == "" or Duel.winding(o) and pow > o.max_hp * 0.2:   # сильный удар сбивает замах
+	elif not o.dead and not o.down and o.mass < 4.0 and loss > 0.1:
+		if o.act == "" or Duel.winding(o) and loss > 0.18:   # сильный удар сбивает замах
 			o.act = ""
 			o.stun = maxf(o.stun, 0.22)
 	if a and a.team == 1 and o.team == 0 and not o.down and not o.dead and o.foe == null and o.ordered != "go":
@@ -239,14 +238,14 @@ static func fly(so: Sortie, dt: float) -> void:
 			for o in so.foes:
 				var l := o.pos.distance_to(p2)
 				if not o.dead and l < 1.45 and absf(o.y - s.p.y) < 1.2:
-					hit(so, by, o, s.dmg * (1.0 - l * 0.35), (o.pos - p2).normalized() * 3.6, 2.6, Duel.MOVES.fire)
+					hit(so, by, o, s.dmg * (1.0 - l * 0.35), (o.pos - p2).normalized() * 3.6, 2.6, Duel.MOVES.fire, "torso")
 					o.burn = 2.0
 		elif hit:
 			var from := p2 - to
-			if s.kind != "spark" and Duel.facing(hit, from) and (hit.guard_t > 0.0 or Content.foe(hit.cls, "wall") and hit.ready()):
+			if s.kind != "spark" and Duel.facing(hit, from) and hit.style == "shield" and not "arm_l" in hit.lost and (hit.guard_t > 0.0 or Content.foe(hit.cls, "wall") and hit.ready()):
 				so.event.emit("block", s.p, [by, hit, false])
 				continue
-			hit(so, null if by.dead else by, hit, s.dmg, to * 0.9, 0.0, Duel.MOVES.shoot)
+			hit(so, null if by.dead else by, hit, s.dmg, to * 0.9, 0.0, Duel.MOVES.shoot, Flesh.aim(so, by, hit, Duel.MOVES.shoot))
 			if s.kind == "harpoon" and not hit.dead:
 				hit.push = (by.pos - hit.pos) * 3.4
 				hit.stun = 1.1

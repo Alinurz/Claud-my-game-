@@ -130,26 +130,27 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	r.stiff = 240.0
 	r.damp = 22.0
 	var xf := Transform3D(Basis(Vector3.UP, b.face), Vector3(b.pos.x, b.y, b.pos.y))
-	var clip := String(Duel.MOVES.get(b.act, {}).get("clip", b.act))
+	var clip := Posture.clip_of(b)
+	r.gone = b.lost.reduce(func(a: int, z: String) -> int: return a | HeroRig.bits(z), 0)
 	var pale := clampf(1.0 - b.hp / b.max_hp, 0.0, 1.0)
 	if b.dead and b.team == 1:
-		g = _lying(g, r, b)
-		xf = _fallen(b, g, r, xf)
+		g = Posture.lying(b, _clock)
+		xf = Posture.fallen(b, g, r, xf)
 	elif b.dead or b.down:
-		g = _lying(g, r, b)
+		g = Posture.lying(b, _clock)
 		if b.carrier:
 			var c := b.carrier
 			var cb := Basis(Vector3.UP, c.face)
 			xf = Transform3D(cb * Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, PI * 0.5), Vector3(c.pos.x, c.y, c.pos.y) + cb * Vector3(0.34, 0.5 + 0.02 * sin(c.walk * 2.0), -0.04))
 		elif b.air:
-			xf = _spin(xf, -0.9 - b.vy * 0.25)
+			xf = Posture.spin(xf, -0.9 - b.vy * 0.25)
 		else:
 			xf.basis = xf.basis * Basis(Vector3.RIGHT, -PI * 0.5)
 			xf.origin.y += 0.085
 	elif b.lying > 0.0 or b.air:
-		g = _lying(g, r, b)
+		g = Posture.lying(b, _clock)
 		if b.air:
-			xf = _spin(xf, -0.7 + b.vy * 0.3)
+			xf = Posture.spin(xf, -0.7 + b.vy * 0.3)
 		else:
 			var up := smoothstep(0.35, 0.0, b.lying)
 			xf.basis = xf.basis * Basis(Vector3.RIGHT, -PI * 0.5 * (1.0 - up))
@@ -167,10 +168,16 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		g[HeroRig.HAND_R] = Vector3(-0.06, 0.25 + 0.02 * cos(_clock * 6.0), 0.2)
 	elif clip != "" and b.act_t > 0.0 and r.has_clip(clip):
 		g = r.clip(clip, Duel.beat(b))
+		if b.aim != "" and Duel.MOVES.has(b.act) and not Duel.MOVES[b.act].has("aim"):   # один и тот же удар идёт выше или ниже
+			var dip := (float(Flesh.ZONES[b.aim].high) - 0.35) * smoothstep(0.5, 1.0, Duel.beat(b)) * smoothstep(2.0, 1.2, Duel.beat(b))
+			g[HeroRig.HAND_R].y += dip * 0.5
+			g[HeroRig.ARMS].x -= dip * 1.4
+			g[HeroRig.CHEST].x -= minf(0.0, dip) * 1.2 + maxf(0.0, dip) * 0.6
+			g[HeroRig.ROOT].y += minf(0.0, dip) * 0.3
 		if b.act == "roll":
 			var k := b.act_t / b.act_len
 			xf.basis = Basis(Vector3.UP, atan2(b.run.x, b.run.y))
-			xf = _spin(xf, TAU * (k * k * (3.0 - 2.0 * k)), 0.2)
+			xf = Posture.spin(xf, TAU * (k * k * (3.0 - 2.0 * k)), 0.2)
 		elif b.act in ["aside", "lean"] and b.run.dot(b.dir().orthogonal()) > 0.0:   # в другую сторону
 			g[HeroRig.ROOT].x *= -1.0
 			g[HeroRig.TURN].z *= -1.0
@@ -189,7 +196,8 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		r.gait(g, b.amp, ready, b.side)
 		if b.plan == "flee" or b.falls > 0:
 			g[HeroRig.CHEST] += Vector3(0.18, 0.0, 0.1)
-		_bearing(b, g)
+		Posture.bearing(b, g, _clock)
+		Posture.ailing(b, g, near, _clock)
 		if b.carried:
 			g[HeroRig.HAND_L] = Vector3(0.14, 0.48, 0.04)
 			g[HeroRig.CHEST] += Vector3(0.22, 0, -0.08)
@@ -218,43 +226,6 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 			fx.sweep(b, r)
 	if b.team == 0 and b.dead and b.dead_t > 5.0:
 		_bury(b, r)
-
-
-## Осанка по духу: испуганный сжался и дрожит, храбрый расправил плечи, разъярённый подался вперёд.
-func _bearing(b: Body, g: PackedVector3Array) -> void:
-	match b.spirit:
-		"fear", "panic":
-			var shake := Vector3(sin(_clock * 47.0 + b.id), cos(_clock * 53.0), 0) * (0.007 if b.spirit == "fear" else 0.012)
-			g[HeroRig.ROOT].y -= 0.025
-			g[HeroRig.CHEST].x += 0.2
-			g[HeroRig.HEAD] += Vector3(-0.12, 0.25 * sin(_clock * 3.1 + b.id), 0)
-			g[HeroRig.HAND_R] += shake
-			g[HeroRig.HAND_L] += Vector3(-0.02, 0.04, -0.02) - shake
-		"brave":
-			g[HeroRig.CHEST].x -= 0.14
-			g[HeroRig.HEAD].x -= 0.04
-			g[HeroRig.HAND_R].y += 0.02
-		"rage":
-			g[HeroRig.CHEST].x += 0.16 + 0.05 * sin(_clock * 9.0)
-			g[HeroRig.HEAD].x -= 0.1
-
-
-func _spin(xf: Transform3D, a: float, h := 0.26) -> Transform3D:
-	var pivot := Vector3(0, h, 0)
-	var rot := Basis(Vector3.RIGHT, a)
-	return xf * Transform3D(rot, pivot - rot * pivot)
-
-
-func _lying(g: PackedVector3Array, r: HeroRig, b: Body) -> PackedVector3Array:
-	var live := 0.0 if b.dead else sin(_clock * 2.4 + b.id)
-	g = HeroRig.rest("sword")
-	g[HeroRig.HAND_R] = Vector3(-0.28, 0.36, 0.0)
-	g[HeroRig.HAND_L] = Vector3(0.1, 0.27, 0.1) if not b.dead else Vector3(0.26, 0.3, 0.0)
-	g[HeroRig.FOOT_L] = Vector3(0.09, 0.06, 0.03)
-	g[HeroRig.FOOT_R] = Vector3(-0.08, 0.11 + 0.01 * live, 0.07)
-	g[HeroRig.CHEST] = Vector3(0.05 * live, 0, 0)
-	g[HeroRig.HEAD] = Vector3(0.1 * live, 0.5 if b.dead else 0.35 * live, 0)
-	return g
 
 
 ## Тело не остаётся лежать: на его месте холмик и камни.
@@ -298,30 +269,6 @@ func _foes(dt: float) -> void:
 			_idle[r.get_meta("key")].append(r)
 			rigs.erase(b)
 			_climbs.of.erase(b)
-
-
-## Как падает убитый враг: навзничь, ничком, набок или с оборотом. Колени подгибаются раньше.
-func _fallen(b: Body, g: PackedVector3Array, r: HeroRig, xf: Transform3D) -> Transform3D:
-	var k := clampf(b.dead_t / 0.55, 0.0, 1.0)
-	var fall := k * k * (3.0 - 2.0 * k)
-	var way := b.way % 4
-	if b.air:
-		return _spin(xf, -minf(b.dead_t * 7.5, 9.0), 0.3)
-	g[HeroRig.ROOT] = Vector3(0, -0.12 * sin(k * PI), 0)
-	if k < 1.0:
-		g[HeroRig.HEAD] = Vector3(-0.5 if way == 1 else 0.6, 0.3, 0)
-		g[HeroRig.HAND_R] = Vector3(-0.27, 0.42, 0.06)
-		g[HeroRig.HAND_L] = Vector3(0.27, 0.45, 0.04)
-	var tilt := Basis(Vector3.RIGHT, -PI * 0.5 * fall)
-	match way:
-		1: tilt = Basis(Vector3.RIGHT, PI * 0.5 * fall)
-		2: tilt = Basis(Vector3.UP, 1.2 * fall) * Basis(Vector3.BACK, PI * 0.5 * fall)
-		3: tilt = Basis(Vector3.UP, 3.4 * fall) * Basis(Vector3.RIGHT, -PI * 0.5 * fall)
-	r.stiff = 170.0
-	r.damp = 15.0
-	xf.basis = xf.basis * tilt
-	xf.origin.y += (0.085 if way != 2 else 0.12) * b.size * fall - 0.5 * smoothstep(3.6, 4.5, b.dead_t)
-	return xf
 
 
 func _draw_marks() -> void:
@@ -424,11 +371,26 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			fx.puff(at, "blood_heavy" if heavy else "blood", Vector3(to.x, 0.55, to.z))
 			fx.bleed(o, to, heavy)
 			Sfx.at("hit_heavy" if heavy else "hit", at)
-			if rigs.has(o):
-				rigs[o].vel[HeroRig.CHEST] += Vector3(-9.0, randf_range(-8, 8), randf_range(-5, 5))
+			_flinch(o)
 			if heavy:
 				shaken.emit(0.25)
+		"clank":   # удержали латы: звон и искры вместо крови
+			fx.puff(at, "sparks", Vector3(0, 0.7, 0))
+			Sfx.at("clank", at)
+			_flinch(who[1])
+		"sever":
+			if rigs.has(who[1]):
+				fx.part(rigs[who[1]], HeroRig.bits(who[2]), at, (who[1] as Body).push, who[1].y)
+			fx.puff(at, "blood_heavy")
+			fx.bleed(who[1], Vector3.UP, true)
+			Sfx.at("sever", at)
+			_moment(0.4)
+			shaken.emit(0.35)
+		"drip":
+			fx.bleed(who, Vector3.UP, false)
+			Sfx.at("groan", at)
 		"block", "clash":
+			_ring(who[0], who[1], who[2])
 			fx.puff(at, "sparks", Vector3(0, 0.6, 0) + (who[1] as Body).v3().direction_to((who[0] as Body).v3()))
 			Sfx.at(kind, at)
 			if who[2]:
@@ -496,6 +458,36 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			Sfx.play("tide_horn")
 		"boat":
 			Sfx.play("boat")
+
+
+## Тело отвечает тем местом, куда попали.
+func _flinch(o: Body) -> void:
+	if not rigs.has(o):
+		return
+	var v := (rigs[o] as HeroRig).vel
+	match o.hit_at:
+		"head", "neck":
+			v[HeroRig.HEAD] += Vector3(-16.0, randf_range(-12, 12), randf_range(-6, 6))
+		"arm_r":
+			v[HeroRig.HAND_R] += Vector3(-1.2, -0.8, -2.0)
+			v[HeroRig.ARMS] += Vector3(6.0, -8.0, 0)
+		"arm_l":
+			v[HeroRig.HAND_L] += Vector3(1.2, -0.8, -2.0)
+		"leg_l", "leg_r":
+			v[HeroRig.ROOT] += Vector3(0, -1.6, 0)
+			v[HeroRig.CHEST] += Vector3(6.0, 0, 5.0 if o.hit_at == "leg_l" else -5.0)
+		_:
+			v[HeroRig.CHEST] += Vector3(-9.0, randf_range(-8, 8), randf_range(-5, 5))
+	rigs[o].vel = v
+
+
+## Клинки столкнулись: отдача идёт в руки и корпус обоим, тем сильнее, чем тяжелее удар.
+func _ring(a: Body, o: Body, heavy: bool) -> void:
+	for q: Array in [[a, 0.7], [o, 1.0]]:
+		if rigs.has(q[0]):
+			var k := float(q[1]) * (1.7 if heavy else 1.0)
+			rigs[q[0]].vel[HeroRig.HAND_R] += Vector3(randf_range(-0.8, 0.8), 0.6, -2.2) * k
+			rigs[q[0]].vel[HeroRig.CHEST] += Vector3(-5.0, randf_range(-4, 4), 0) * k
 
 
 func _moment(sec: float) -> void:

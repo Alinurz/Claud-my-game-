@@ -22,9 +22,19 @@ var size := 1.0
 var speed := 1.9
 var mass := 1.0
 
-var hp := 100.0
+var hp := 100.0                ## кровь: сколько ещё осталось
 var max_hp := 100.0
 var dmg := 12.0
+var mail: Dictionary = {}     ## где латы и сколько удара они держат
+var wounds: Dictionary = {}   ## место -> глубина ран, см. Flesh
+var lost: Array[String] = []  ## что отрубили
+var leak := 0.0               ## столько крови уходит в секунду
+var drip := 0.0
+var tool := ""                ## само оружие: от него зависят приёмы
+var aim := ""                 ## куда целит, а при защите: откуда ждёт удара
+var hit_at := ""              ## куда попали последний раз
+var hit_by: Body
+var turned := 0.0             ## только что отбил чужой удар: миг для ответа
 var reach := 0.75
 var breath := 1.0             ## дыхание: тратится на рывки и защиту
 var fear := 0.0
