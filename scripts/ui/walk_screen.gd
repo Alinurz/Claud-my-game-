@@ -5,7 +5,6 @@ extends Node
 var app: Node
 var hud := Hud.new()
 var marker := CellMarker.new()
-var bench := Benchmark.new()
 
 
 func setup(a: Node) -> void:
@@ -13,8 +12,6 @@ func setup(a: Node) -> void:
 	var w: World = a.world
 	w.add_child(marker)
 	add_child(hud)
-	bench.world = w
-	add_child(bench)
 	hud.set_title(w.data.title)
 	hud.exit_pressed.connect(a.menu)
 	hud.weather_pressed.connect(func() -> void:
@@ -27,12 +24,7 @@ func setup(a: Node) -> void:
 	hud.setting_changed.connect(a.set_setting)
 	for k: String in ["sound", "fps60", "shadows", "buzz", "own", "fps"]:
 		hud.set_switch(k, a.settings[k])
-	hud.benchmark_pressed.connect(func() -> void:
-		hud.report("Идёт замер, около минуты. Не трогайте экран")
-		bench.run())
-	bench.finished.connect(func(t: String) -> void:
-		print(t)
-		hud.report(t))
+	hud.benchmark_pressed.connect(a.measure)
 	w.camera.tapped.connect(_on_tap)
 	hud.hint("Палец вращает остров, два пальца приближают и двигают", 4.0)
 

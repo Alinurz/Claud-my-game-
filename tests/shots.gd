@@ -21,15 +21,10 @@ func _ready() -> void:
 	main.fade.color.a = 0.0
 	Engine.max_fps = 0
 	if args[0] == "bench":
-		await _world("island_01", "clear")
-		var b := Benchmark.new()
-		b.stage_time = 3.0
-		b.world = main.world
-		add_child(b)
-		b.finished.connect(func(t: String) -> void:
-			print(t)
-			get_tree().quit())
-		b.run()
+		await main.measure(2.0)
+		await _until(func() -> bool: return main.screen is WalkScreen and main.fade.color.a < 0.05, "итог замера")
+		await _snap("/tmp/shots/bench.png")
+		get_tree().quit()
 		return
 	if args[0] == "flow":
 		await _flow()
@@ -37,6 +32,8 @@ func _ready() -> void:
 		await _away()
 	elif args[0] == "heroes":
 		await _heroes()
+	elif args[0] == "lab":
+		await _lab()
 	elif args[0] == "near":
 		await _near()
 	elif args[0] == "fits":
@@ -366,6 +363,25 @@ func _tap(p: Vector2) -> void:
 		Input.parse_input_event(e)
 		Input.flush_buffered_events()
 	await _frames(3)  # без кадра между нажатием и отпусканием: в облаке кадр длиннее самого касания
+
+
+## Палец ведёт по экрану, как на телефоне.
+func _drag(from: Vector2, to: Vector2) -> void:
+	var k := get_viewport().get_screen_transform()
+	for i in 10:
+		var e: InputEvent
+		if i in [0, 9]:
+			e = InputEventScreenTouch.new()
+			e.pressed = i == 0
+			e.position = k * (from if i == 0 else to)
+		else:
+			e = InputEventScreenDrag.new()
+			e.position = k * from.lerp(to, i / 8.0)
+			e.relative = k.basis_xform((to - from) / 8.0)
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+		await _frames(1)
+	await _frames(3)
 
 
 func world_cam() -> OrbitCamera:
@@ -933,7 +949,8 @@ func _away() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	st.crystals = 180
-	for i in 9:
+	st.crystals = 400
+	for i in 18:
 		st.summon(rng)
 	st.depth = 3
 	st.save()
@@ -958,6 +975,15 @@ func _away() -> void:
 	await _frames(3)
 	await _check_fit("постройки")
 	await _snap("/tmp/shots/a_camp.png")
+	var roll := s._root.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
+	var button := roll.find_children("plan_*", "Button", true, false)[0] as Button
+	var mid := button.get_global_rect().get_center()
+	await _drag(mid, mid - Vector2(0, 170))
+	print("ok постройки прокручиваются за кнопку, она не нажалась: %d" % roll.scroll_vertical if is_instance_valid(roll) and roll.scroll_vertical > 60 and s.store.camp.plan == "" else "FAIL прокрутка построек")
+	await _drag(Vector2(roll.get_global_rect().end.x - 8, 300), Vector2(roll.get_global_rect().end.x - 8, 150))
+	print("ok полоска справа тоже тянется" if roll.scroll_vertical < 60 else "FAIL полоска: %d" % roll.scroll_vertical)
+	roll.scroll_vertical = 0
+	await _frames(3)
 	var plan := s._root.find_children("plan_*", "Button", true, false)
 	if not plan.is_empty():
 		await _tap((plan[0] as Control).get_global_rect().get_center())
@@ -965,6 +991,10 @@ func _away() -> void:
 		print("ok стройку выбирает игрок: %s" % s.store.camp.plan if s.store.camp.plan != "" else "FAIL выбор стройки")
 	await _press("Люди")
 	await _frames(2)
+	roll = s._root.find_children("*", "ScrollContainer", true, false)[0]
+	var was_picked := s.picked
+	await _drag(Vector2(160, 330), Vector2(160, 210))
+	print("ok люди прокручиваются за лица: %d" % roll.scroll_vertical if is_instance_valid(roll) and roll.scroll_vertical > 60 and s.picked == was_picked else "FAIL прокрутка людей")
 	s.picked = s.store.list[6].id
 	s._show()
 	await _frames(3)
@@ -980,6 +1010,82 @@ func _away() -> void:
 	print("ok рассказ прочитан" if not s.store.camp.get("unread", true) else "FAIL рассказ остался непрочитанным")
 	HeroStore.wipe()
 	DirAccess.remove_absolute(Absence.path)
+
+
+## Мастерская касаниями: человек, лагерь, враг, регуляторы, вылазка и «Сообщить».
+func _lab() -> void:
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	HeroStore.use("lab")
+	HeroStore.wipe()
+	SortieSave.clear()
+	HeroStore.use("")
+	main.menu()
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
+	await _snap("/tmp/shots/l_menu.png")
+	await _press("Мастерская")
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "мастерская")
+	var s: HeroesScreen = main.screen
+	print("ok пятеро готовы" if HeroStore.lab and s.tab == "lab" and s.store.team.size() == 5 else "FAIL люди мастерской")
+	await _check_fit("мастерская")
+	await _snap("/tmp/shots/l_lab.png")
+	for n: String in ["more_level", "more_stars", "more_trade"]:
+		await _tap((s._root.find_child(n, true, false) as Control).get_global_rect().get_center())
+		await _frames(3)
+	await _press("Создать")
+	await _frames(3)
+	print("ok создан: %s" % s.store.list[-1].trade if s.store.list.size() == 6 and s.store.list[-1].level == 2 and s.store.list[-1].stars == 2 else "FAIL создать")
+	var sc := s._root.find_child("lab", true, false) as ScrollContainer
+	sc.scroll_vertical = 5000
+	await _frames(4)
+	await _tap((s._root.find_child("more_e_brute", true, false) as Control).get_global_rect().get_center())
+	await _frames(4)
+	print("ok враг выбран" if s.store.rules.them == {"e_brute": 1} else "FAIL враг: %s" % s.store.rules.them)
+	print("ok список остался на месте" if (s._root.find_child("lab", true, false) as ScrollContainer).scroll_vertical > 100 else "FAIL список прыгнул")
+	await _check_fit("мастерская, низ")
+	await _snap("/tmp/shots/l_foes.png")
+	(s._root.find_child("lab", true, false) as ScrollContainer).scroll_vertical = 200
+	await _frames(3)
+	await _press("+8 дней")
+	await _frames(4)
+	print("ok восемь дней прошли" if s.tab == "evening" and s.store.camp.report.days > 7.9 else "FAIL прокрутка лагеря")
+	await _tap((s._root.find_child("tune", true, false) as Control).get_global_rect().get_center())
+	await _frames(4)
+	await _check_fit("регуляторы героев")
+	await _snap("/tmp/shots/l_rules.png")
+	await _press("Сообщить")
+	await _frames(4)
+	await _check_fit("сообщить")
+	await _press("Скопировать")
+	await _frames(2)
+	await _snap("/tmp/shots/l_report.png")
+	await _press("Закрыть")
+	await _press("Люди")
+	await _frames(3)
+	await _press("На «Пустой берег»")
+	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка мастерской")
+	var b: SortieScreen = main.screen
+	for i in 1500:
+		b.so.step(1.0 / 60.0)
+	b.so.sign_to(b.so.heroes, "go", b.so.camp)
+	print("ok приплыли выбранные" if not b.so.foes.is_empty() and b.so.foes.all(func(f: Body) -> bool: return f.cls == "e_brute" or f.party > 0) else "FAIL враги мастерской")
+	b.toggle_menu()
+	await _frames(3)
+	await _check_fit("меню вылазки")
+	await _snap("/tmp/shots/l_menu2.png")
+	await _press("Сообщить")
+	await _frames(3)
+	var card: ReportCard = b.get_children().filter(func(c: Node) -> bool: return c is ReportCard)[0]
+	card.write("/tmp/shots/report.txt")
+	print("ok файл записан" if FileAccess.file_exists("/tmp/shots/report.txt") and card._said.text.begins_with("Файл сохранён") else "FAIL файл")
+	await _press("Закрыть")
+	await _frames(2)
+	b.toggle_menu()
+	await _frames(3)
+	await _press("Бросить их")
+	await _until(func() -> bool: return main.get_children().any(func(n: Node) -> bool: return n is SortieResult), "итог мастерской")
+	print("ok последняя вылазка запомнена" if Report._last().get("result", 0) == -1 else "FAIL последняя вылазка")
+	HeroStore.wipe()
+	HeroStore.use("")
 
 
 func _heroes() -> void:

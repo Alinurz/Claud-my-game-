@@ -7,7 +7,7 @@ t() { local n=$1; shift; timeout 560 godot --headless --path . --script "$@" >"$
 w() { XDG_DATA_HOME=$OUT/xdg_$1 timeout 400 xvfb-run -a -s "-screen 0 1560x720x24" godot --path . --audio-driver Dummy --resolution 1560x720 -- "$1" >"$OUT/$1.log" 2>&1; echo $? >"$OUT/$1.code"; }
 [ -d .godot ] || godot --headless --path . --import >"$OUT/import.log" 2>&1
 (t parse tests/parse_all.gd; t print0 tests/print_test.gd -- 0 4) &
-(t hero tests/hero_test.gd; t away tests/away_test.gd; t life tests/life_sim.gd -- check; t print1 tests/print_test.gd -- 1 4) &
+(t hero tests/hero_test.gd; t lab tests/lab_test.gd; t away tests/away_test.gd; t life tests/life_sim.gd -- check; t print1 tests/print_test.gd -- 1 4) &
 (t print2 tests/print_test.gd -- 2 4; t heed tests/mind_test.gd -- heed save) &
 (t print3 tests/print_test.gd -- 3 4; t traits tests/mind_test.gd -- fear care; t flex tests/flex_test.gd) &
 wait
@@ -17,7 +17,7 @@ if [ "$1" = full ]; then
 	(t horde tests/horde_test.gd -- isle_16 new_5; t intent2 tests/intent_test.gd -- isle_07; t swirl tests/swirl_test.gd -- isle_02 isle_16 isle_23; t cliff tests/cliff_test.gd -- 3 island_01 isle_09) &
 	(t march tests/march_test.gd -- 1 28; t stand tests/stand_test.gd -- island_01 isle_23 isle_16 isle_09; t tangle tests/tangle_test.gd -- island_01 isle_16) &
 	wait
-	(w flow; w heroes) & (w fits; w away) & wait
+	(w flow; w heroes) & (w fits; w away; w lab) & wait
 fi
 bad=0
 for f in "$OUT"/*.code; do

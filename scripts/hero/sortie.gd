@@ -49,7 +49,11 @@ var deeds: Array[Dictionary] = []   ## важное за вылазку: {t, kin
 var ease_ := 1.0              ## множитель силы врага
 var level := 1                ## опасность места: от неё умение и хитрость врага
 var _party := 0
+static var trails: Trails       ## дороги острова, одни на все вылазки
 var kills := 0
+var steps := 0                ## прожитых шагов: по ним повторяются знаки
+var start: Dictionary = {}    ## с чего началась вылазка, для повтора
+var tape: Array = []          ## знаки игрока: [шаг, вид, номера людей, место, о ком]
 var _id := 0
 var _calm := 0.0
 var _spoke := -3.0
@@ -59,12 +63,19 @@ var _notes: Dictionary = {}
 func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "shore_01", lvl := 1) -> void:
 	data = d
 	level = lvl
+	start = {"seed": seed_value, "team": team.duplicate(true), "hard": hard, "place": place, "level": lvl, "rules": HeroRules.now.duplicate(true)}
 	if data._nav.is_empty():
 		data.bake_nav()
 	rng.seed = seed_value
 	ease_ = hard
 	isle = Content.isles[place]
 	waves = isle.waves
+	if not HeroRules.now.them.is_empty():   # «Мастерская»: в каждой высадке те, кого выбрал игрок
+		var list: Array = []
+		for c: String in HeroRules.now.them:
+			for n in int(HeroRules.now.them[c]):
+				list.append(c)
+		waves = waves.map(func(w: Array) -> Array: return [w[0], w[1], list])
 	camp = Content.v2(isle.camp)
 	pier = Content.v2(isle.pier)
 	pier_end = Content.v2(isle.pier_end)
@@ -78,7 +89,7 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "s
 		b.trade = h.trade
 		b.soul = Content.soul(h)
 		var m: Dictionary = h.get("mind", {}).get("m", {})
-		b.trust = m.get("trust", 0.5)
+		b.trust = HeroRules.trust(m.get("trust", 0.5))
 		b.awe = m.get("fear", 0.1)
 		if h.get("weak", "") == "":
 			b.hero.weak = "none"
@@ -88,9 +99,9 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "s
 		b.max_hp = t.hp * k
 		b.hp = b.max_hp * float(h.get("health", 1.0))
 		b.dmg = t.dmg * k
-		b.craft = clampf(float(t.craft) + 0.055 * (int(h.level) - 1) + 0.15 * float(h.gift), 0.05, 1.0)
+		b.craft = HeroRules.craft(clampf(float(t.craft) + 0.055 * (int(h.level) - 1) + 0.15 * float(h.gift), 0.05, 1.0))
 		b.nerve = 1.0
-		b.fear = 0.0 if b.soul.steady > 0.5 else 0.3 * (1.0 - b.craft)   # новичку страшно ещё до боя
+		b.fear = 0.0 if b.soul.steady > 0.5 else 0.3 * (1.0 - b.craft) * HeroRules.k("fear")   # новичку страшно ещё до боя
 		b.speed = t.speed
 		b.reach = {"spear": 1.15, "great": 0.95, "dual": 0.72, "shield": 0.8, "staff": 0.85, "bow": 0.7}[b.style]
 		b.mass = t.mass
@@ -108,6 +119,7 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "s
 # ---------- знаки Голоса ----------
 ## Голос подаёт знак. Каждый решает сам. Возвращает, кто послушал.
 func sign_to(list: Array, kind: String, at := Vector2.INF, who: Body = null) -> Array[Body]:
+	_tape(kind, list, at, who)
 	var yes: Array[Body] = []
 	var asked: Array = list.filter(func(b: Body) -> bool: return b.up() and b.board <= 0.0 and b != who)
 	if asked.is_empty():
@@ -197,9 +209,40 @@ func _proof(z: Dictionary) -> void:
 
 
 func order_free(list: Array) -> void:
+	_tape("free", list)
 	for b: Body in list:
 		b.ordered = ""
 		b.think = 0.0
+
+
+## Игрок бросил всех на берегу.
+func abandon() -> void:
+	_tape("abandon", [])
+	for b in heroes:
+		b.aboard = false
+		if not b.dead:
+			b.dead = true
+			b.last_foe = "остался на берегу"
+	result = -1
+
+
+func _tape(kind: String, list: Array, at := Vector2.INF, who: Body = null) -> void:
+	tape.append([steps, kind, list.map(func(b: Body) -> int: return b.id), at, who.id if who else -1])
+
+
+## Повторяет знак с записи.
+func again(t: Array) -> void:
+	var list: Array = heroes.filter(func(b: Body) -> bool: return b.id in t[2])
+	match t[1]:
+		"free": order_free(list)
+		"off": cast_off()
+		"abandon": abandon()
+		_:
+			var who: Body = null
+			for b: Body in heroes + foes:
+				if b.id == int(t[4]):
+					who = b
+			sign_to(list, t[1], t[3], who)
 
 
 ## Важное событие для летописи и вечера в лагере.
@@ -212,7 +255,7 @@ func deed(kind: String, a: Body, b: Body = null) -> void:
 
 ## Рядом с весельчаком и вожаком страх вдвое меньше.
 func comfort(h: Body) -> float:
-	return 0.5 if heroes.any(func(o: Body) -> bool: return (o.soul.cheer > 0.5 or o.soul.rally > 0.5) and o.up() and o != h and o.pos.distance_to(h.pos) < 5.0) else 1.0
+	return HeroRules.k("fear") * (0.5 if heroes.any(func(o: Body) -> bool: return (o.soul.cheer > 0.5 or o.soul.rally > 0.5) and o.up() and o != h and o.pos.distance_to(h.pos) < 5.0) else 1.0)
 
 
 ## Знак прерывает перевязку и ожидание, но не удар на середине.
@@ -225,6 +268,7 @@ func _break(b: Body) -> void:
 func cast_off() -> void:
 	if not boat_in:
 		return
+	_tape("off", [])
 	for b in heroes:
 		if not b.aboard and not b.dead:
 			b.dead = true
@@ -243,6 +287,7 @@ func step(dt: float) -> void:
 	if result != 0:
 		return
 	time += dt
+	steps += 1
 	_story(dt)
 	for b in heroes:
 		_live(b, dt)
@@ -1419,6 +1464,21 @@ func _turn(b: Body, p: Vector2, dt: float) -> void:
 
 
 func _walk(b: Body, to: Vector2, dt: float, k: float) -> void:
+	if b.wedge <= 2.2 and (b.pos.distance_to(b.wedge_at) > 0.35 or b.pos.distance_to(to) < 0.6):
+		b.wedge_at = b.pos
+		b.wedge = 0.0
+	b.wedge += dt
+	if b.wedge > 2.2 and trails:   # зажат по-настоящему: выбирается к ближайшей дороге, не глядя на помехи
+		var out := trails.haven(b.pos, camp)
+		b.pos = b.pos.move_toward(out, dt * 1.7)
+		b.y = move_toward(b.y, data.floor_at(b.pos, maxf(b.y, data.height_at(b.pos)) + 0.3), dt * 4.0)
+		b.amp = 0.7
+		b.walk += dt * 7.0
+		_turn(b, out, dt)
+		if b.pos.distance_to(out) < 0.05:
+			b.wedge = 0.0
+			b.path_t = 0.0
+		return
 	b.path_t -= dt
 	if b.path_to == Vector2.INF or b.path_to.distance_to(to) > 0.8 or b.path_t <= 0.0:
 		b.path_to = to
@@ -1427,7 +1487,7 @@ func _walk(b: Body, to: Vector2, dt: float, k: float) -> void:
 	while b.path.size() > 1 and b.pos.distance_to(b.path[0]) < 0.35:
 		b.path.pop_front()
 	var next: Vector2 = b.path[0] if not b.path.is_empty() else to
-	if b.path.size() <= 1:
+	if b.path.size() <= 1 and (b.path.is_empty() or b.path[0].distance_to(to) < 1.0):
 		next = to
 	var d := next - b.pos
 	var fast := b.speed * k * (0.72 if b.falls > 0 else 1.0) * (0.6 if b.slow > 0.0 else 1.0)
@@ -1459,14 +1519,13 @@ func _route(b: Body, to: Vector2) -> Array[Vector2]:
 					return [w, to]
 	if data.clear_line(b.pos, b.y, to):
 		return [to]
-	var goal := data.cell_at(to)
-	var cells := data.find_path(data.cell_at(b.pos), {goal: true})
-	var pts: Array[Vector2] = []
-	for i in range(1, cells.size()):
-		pts.append_array(data.link_between(cells[i - 1], cells[i]))
-		var c := data.cell_center(cells[i])
-		pts.append(data.nearest_stand(c, data.height_at(c)))
-	pts.append(to)
+	if trails == null or trails.data != data:
+		trails = Trails.new(data)
+	var pts := trails.path(b.pos, b.y, to, data.floor_at(to, data.height_at(to) + 0.2))
+	if not pts.is_empty() and pts[-1].distance_to(to) < 1.0:
+		pts.append(to)
+	elif pts.is_empty():
+		pts.append(to)
 	# срезаем углы: идём сразу к самой дальней видимой точке
 	while pts.size() > 1 and data.clear_line(b.pos, b.y, pts[1]):
 		pts.pop_front()

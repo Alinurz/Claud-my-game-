@@ -4,7 +4,6 @@ extends RefCounted
 ## Настоящие события вылазки становятся памятью и чувствами, потом проходит несколько дней.
 
 const DAYS := 3               ## дней между вылазками
-const QUARTER := 86400 / Routine.PARTS / Absence.SPEED   ## столько секунд без игрока: четверть дня в лагере
 const MOST := 8 * Routine.PARTS                         ## дальше восьми дней (двое суток) лагерь ждёт
 const KEPT := 80              ## записей общей хроники
 const LOG := 40               ## записей в летописи одного человека
@@ -160,11 +159,20 @@ func night() -> void:
 ## Игрока не было: лагерь жил сам. Никто не умер и не ушёл на покой. busy: кто в это время на вылазке.
 ## Возвращает, сколько четвертей дня прошло. Рассказ лежит в store.camp.report.
 func catch_up(busy: Array = []) -> int:
+	if HeroStore.lab:
+		return 0
 	var sec := Absence.gone()
-	var n := mini(sec / QUARTER, MOST)
+	var one := 86400 / Routine.PARTS / int(HeroRules.now.camp)
+	var n := mini(sec / one, MOST)
 	if n < 1:
 		return 0
-	Absence.spend(sec if n == MOST else n * QUARTER)
+	Absence.spend(sec if n == MOST else n * one)
+	live(n, busy)
+	return n
+
+
+## Лагерь живёт сам n четвертей дня.
+func live(n: int, busy: Array = []) -> void:
 	var off := life.people.filter(func(p: Person) -> bool: return busy.has(p.id()) and p.here())
 	var was := off.map(func(p: Person) -> String: return p.state)
 	for p: Person in off:
@@ -183,7 +191,6 @@ func catch_up(busy: Array = []) -> int:
 	for i in off.size():
 		off[i].state = was[i]
 	keep()
-	return n
 
 
 func answer(yes: bool) -> void:

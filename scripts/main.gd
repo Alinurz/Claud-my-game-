@@ -99,6 +99,10 @@ func _on_menu(what: String) -> void:
 		"walk":
 			walk()
 		"heroes":
+			HeroStore.use("")
+			heroes()
+		"lab":
+			HeroStore.use("lab")
 			heroes()
 		"menu":
 			menu()
@@ -147,6 +151,8 @@ func _siege_sky() -> String:
 func heroes(store: HeroStore = null, news := []) -> void:
 	if store == null:
 		store = HeroStore.load_saved()
+		if HeroStore.lab and store.list.is_empty() and store.fallen.is_empty():
+			Lab.fill(store)
 		var saved := SortieSave.read()
 		if not saved.is_empty():   # игру закрыли посреди вылазки
 			sortie(store, [], saved)
@@ -185,12 +191,26 @@ func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	heroes(store, news)
 
 
-func walk() -> void:
+func walk(told := "") -> void:
 	await open_world("island_01", "clear")
 	var w := WalkScreen.new()
 	_set_screen(w)
 	w.setup(self)
+	if told != "":
+		w.hud.report(told)
 	_cover(0.0)
+
+
+## Замер скорости в том, во что играют: вылазка, лагерь, осада.
+func measure(sec := 8.0) -> void:
+	var b := Benchmark.new()
+	b.app = self
+	b.stage_time = sec
+	add_child(b)
+	var told := await b.run()
+	b.queue_free()
+	print(told)
+	walk(told)
 
 
 # ---------- настройки ----------

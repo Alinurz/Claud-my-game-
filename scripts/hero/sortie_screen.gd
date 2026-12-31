@@ -14,6 +14,7 @@ var paused := false
 var follow := true
 var chosen: Array = []
 var danger := false              ## следующее касание отметит опасное место
+var demo := false              ## замер скорости: ничего не сохранять
 var _root: MarginContainer
 var _cards: Dictionary = {}
 var _goal: Label
@@ -144,11 +145,14 @@ func _process(dt: float) -> void:
 ## Запомнить вылазку: закрытая игра продолжит её с этого места.
 func keep() -> void:
 	_kept = 0.0
-	if so.result == 0:
+	if so.result == 0 and not demo:
 		SortieSave.write(so, "shore_01")
+		Report.snap(so)
 
 
 func _finish() -> void:
+	if not demo:
+		Report.close(so)
 	chosen.clear()
 	Sfx.melee(0.0)
 	Sfx.play("win" if so.result > 0 else "lose", -6.0)
@@ -419,13 +423,10 @@ func toggle_menu() -> void:
 		_pause.icon = "pause"
 		return
 	paused = true
-	_dialog("Вылазка", "Игру можно просто закрыть: вылазка продолжится с этого места. Если бросить людей, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Бросить их", Ui.CORAL, func() -> void:
-		for b in so.heroes:
-			b.aboard = false
-			if not b.dead:
-				b.dead = true
-				b.last_foe = "остался на берегу"
-		so.result = -1]])
+	_dialog("Вылазка", "Игру можно просто закрыть: вылазка продолжится с этого места. Если что-то идёт странно, нажмите «Сообщить». Если бросить людей, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Сообщить", Color("3f6f78"), func() -> void:
+		paused = true
+		_pause.icon = "play"
+		add_child(ReportCard.new(so))], ["Бросить их", Ui.CORAL, so.abandon]])
 
 
 func _dialog(title: String, text: String, list: Array) -> void:

@@ -9,9 +9,12 @@ static var FREE_EVERY := int(Content.economy.free_hours) * 3600
 static var PITY := int(Content.economy.pity)                    ## после стольких 1★ подряд следующий не ниже 2★
 static var MAX_LEVEL := int(Content.economy.max_level)
 
-const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done", "camp", "depth", "level"]
+const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done", "camp", "depth", "level", "rules"]
 
 static var path := PATH
+static var _place := ""
+static var _real: Array = []
+static var lab := false        ## «Мастерская»: свои люди, время само не идёт, открыты все ступени
 var list: Array = []
 var fallen: Array = []
 var team: Array = []          ## номера пятёрки
@@ -22,6 +25,7 @@ var runs := 0
 var lost := 0                 ## провалов подряд
 var depth := 0                ## самая высокая пройденная опасность
 var level := 1                ## выбранная опасность следующей вылазки
+var rules: Dictionary = {}    ## регуляторы, см. HeroRules
 var done: Array = []          ## пройденные острова
 var camp: Dictionary = {}     ## жизнь лагеря между вылазками, см. Camp
 
@@ -34,6 +38,7 @@ static func load_saved() -> HeroStore:
 		j = _read(path + ".bak")
 	if j.is_empty():
 		s.crystals = int(Content.economy.start)   # первая пятёрка сразу
+		s.set_rules({})
 		return s
 	var v := int(j.get("version", 1))
 	if v < VERSION and not FileAccess.file_exists("%s.v%d" % [path, v]):
@@ -41,12 +46,30 @@ static func load_saved() -> HeroStore:
 	for k: String in FIELDS:
 		if j.has(k):
 			s.set(k, j[k])
+	s.set_rules(s.rules)
 	if not j.has("depth") and not s.done.is_empty():
 		s.depth = 1
 	for h: Dictionary in s.list + s.fallen:
 		HeroMaker.upgrade(h)
 	s.team = s.team.map(func(i: Variant) -> int: return int(i)).filter(func(i: int) -> bool: return not s.by_id(i).is_empty())
 	return s
+
+
+func set_rules(d: Dictionary) -> void:
+	rules = HeroRules.clean(d)
+	HeroRules.now = rules
+
+
+## Чьи люди: "" настоящие, "lab" мастерская, "bench" замер скорости. У каждых свои файлы.
+static func use(place: String) -> void:
+	if _place == place:
+		return
+	if _place == "":
+		_real = [path, SortieSave.path]
+	_place = place
+	lab = place != ""
+	path = "user://%s_heroes.json" % place if lab else _real[0]
+	SortieSave.path = "user://%s_sortie.dat" % place if lab else _real[1]
 
 
 ## Стереть всё, для проверок.
@@ -179,6 +202,7 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 			got.ups.append(h.id)
 		b.hero = h
 		got.safe.append(b)
+	got.crystals = roundi(got.crystals * HeroRules.k("loot"))
 	crystals += got.crystals
 	save()
 	return got
@@ -226,7 +250,7 @@ func bury(b: Body) -> void:
 func threat(at := level) -> float:
 	var eco := Content.economy
 	var few := pow(maxi(team.size(), 1) / 5.0, 0.6)   # на неполную пятёрку и врагов слабее
-	return few * (eco.foe_first + eco.foe_per_level * (at - 1) - eco.foe_mercy * mini(lost, 3))
+	return HeroRules.k("foe") * few * (eco.foe_first + eco.foe_per_level * (at - 1) - eco.foe_mercy * mini(lost, 3))
 
 
 static func need(level: int) -> int:

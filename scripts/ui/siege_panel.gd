@@ -52,23 +52,7 @@ func _show() -> void:
 
 func _knobs() -> void:
 	var g := _grid(2, 44)
-	for k: Array in Siege.KNOBS:
-		var c := Ui.column(0)
-		var top := Ui.row(8)
-		var t := Ui.label(k[1], 20)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(t)
-		var val := Ui.label("", 21, true, Ui.CORAL)
-		top.add_child(val)
-		c.add_child(top)
-		var s := Ui.slider(_low.get(k[0], k[2]), k[3], k[4], maxi(int(rules[k[0]]), int(_low.get(k[0], k[2]))), 420.0)
-		val.text = Siege.text(k, int(s.value))
-		s.value_changed.connect(func(x: float) -> void:
-			val.text = Siege.text(k, int(x))
-			changed.emit(k[0], int(x)))
-		c.add_child(s)
-		g.add_child(c)
-		_sliders[k[0]] = s
+	_sliders = Knobs.sliders(g, Siege.KNOBS, rules, _low, 420.0, func(key: String, v: int) -> void: changed.emit(key, v))
 	_note("Число и сила врагов меняются со следующей волны.\nОсада со своими правилами в рекорд не идёт.")
 
 
@@ -93,34 +77,10 @@ func _foes() -> void:
 	_note(("" if n == 0 or int(rules.foes) == 100 else "Регулятор «Врагов в волне» стоит на %d%%, он умножит эти числа. " % rules.foes) + "Добавьте хоть кого-то, и приходить будут только они, со следующей волны. Всё по нулям: волны снова составляет игра.")
 
 
-## Строка «название − число +». less и more: какое число станет, -1 если нельзя.
 func _step(cls: String, title: String, have: int, less: int, more: int, key: String, width: float) -> Control:
-	var r := Ui.row(6)
-	r.custom_minimum_size.x = width
-	if key == "mine":
-		r.add_child(Ui.Icon.new(cls, 30.0))
-	var t := Ui.label(title, 19)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	r.add_child(t)
-	for x: Array in [["−", less, "less_"], ["+", more, "more_"]]:
-		if x[0] == "+":
-			var l := Ui.label(str(have), 22, true, Ui.CORAL if have > 0 else Ui.SOFT)
-			l.custom_minimum_size.x = 34
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			r.add_child(l)
-		var b := Ui.button(x[0], func() -> void:
-			var d: Dictionary = rules[key].duplicate()
-			if x[1] > 0:
-				d[cls] = x[1]
-			else:
-				d.erase(cls)
-			changed.emit(key, d)
-			_show(), Ui.TEAL, 52.0)
-		b.name = x[2] + cls
-		b.disabled = x[1] < 0
-		r.add_child(b)
-	return r
+	return Knobs.step(cls, title, str(have), less, more, width, func(n: int) -> void:
+		changed.emit(key, Knobs.with(rules[key], cls, n))
+		_show(), cls if key == "mine" else "")
 
 
 func _grid(n: int, gap: int) -> GridContainer:

@@ -152,6 +152,7 @@ func _exp(p: Person, x: float) -> void:
 func _store(what: String, n: int) -> void:
 	if n == 0:
 		return
+	n = maxi(1, roundi(n * HeroRules.k("loot")))
 	if what == "crystals":
 		n = mini(n, int(_c.trip.most_crystals) - int(rep.crystals))
 		store.crystals += n
@@ -303,7 +304,9 @@ func _go(team: Array[Person], lead: Person, why: Array) -> void:
 		if not cave:
 			got.crystals = mini(int(t.crystals), int(t.most_crystals) - int(rep.crystals))
 		for r: String in got:
+			var had := int(rep[r])
 			_store(r, got[r])
+			got[r] = int(rep[r]) - had
 	var who := team.map(func(p: Person) -> String: return p.name())
 	rep.trips.append({"where": where, "lead": lead.name(), "why": why, "who": who, "won": won, "got": got, "lines": lines, "hurt": hurt.map(func(p: Person) -> String: return p.name())})
 	life.note("outing", team, "%s: %s." % [where, "вернулись с добычей" if won else "вернулись ни с чем"], why)

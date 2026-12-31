@@ -14,5 +14,6 @@ func setup(record: int, fight := "") -> void:
 	v.add_child(t)
 	v.add_child(Ui.button("Герои", picked.emit.bind("heroes"), Ui.CORAL, 320.0))
 	v.add_child(Ui.button("Продолжить осаду" if fight == "siege" else "Бесконечная осада" + ("" if record <= 0 else ", рекорд %d" % record), picked.emit.bind("endless"), Ui.TEAL, 320.0))
+	v.add_child(Ui.button("Мастерская", picked.emit.bind("lab"), Ui.TEAL, 320.0))
 	v.add_child(Ui.button("Прогулка по острову", picked.emit.bind("walk"), Ui.TEAL, 320.0))
 	root.add_child(v)

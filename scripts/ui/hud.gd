@@ -100,7 +100,7 @@ func _build_panel() -> void:
 		_switches[s[0]] = c
 		v.add_child(c)
 	var b := Button.new()
-	b.text = "Замерить скорость (40 с)"
+	b.text = "Замерить скорость (1 мин)"
 	b.custom_minimum_size = Vector2(300, 54)
 	for st: String in ["normal", "hover", "pressed", "focus"]:
 		var x := StyleBoxFlat.new()

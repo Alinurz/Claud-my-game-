@@ -54,10 +54,16 @@ static func button(text: String, action: Callable, color := TEAL, width := 260.0
 	var fair := [false]
 	b.button_down.connect(func() -> void: fair[0] = Engine.get_process_frames() - born >= 2)
 	b.pressed.connect(func() -> void:
-		if fair[0]:
+		if fair[0] and not (Roll.pulled and _rolled(b)):
 			Sfx.play("tap")
 			action.call())
 	return b
+
+
+static func _rolled(c: Node) -> bool:
+	while c and not c is Roll:
+		c = c.get_parent()
+	return c != null
 
 
 static func style_button(b: Button, color: Color, width: float) -> void:
@@ -173,12 +179,73 @@ static func root(layer: CanvasLayer) -> MarginContainer:
 
 ## Содержимое, которое может не поместиться, прокручивается; кнопка под ним всегда на экране.
 static func scroll(body: Control) -> ScrollContainer:
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(body)
-	return sc
+	return Roll.new(body)
+
+
+## Список, который тянут пальцем за любое место: за лица, кнопки, рамки и за саму полоску справа.
+## Встроенная прокрутка на телефоне не работала: рамки и кнопки забирали касание себе.
+class Roll extends ScrollContainer:
+	const DEAD := 14.0            ## меньше этого считается касанием, а не протяжкой
+	static var pulled := false    ## последнее касание тянуло список: кнопка под пальцем не нажимается
+	var _from := Vector2.INF
+	var _was := 0.0
+	var _pull := false
+	var _bar := false
+	var _speed := 0.0
+	var _rest := 0.0
+
+	func _init(body: Control) -> void:
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		add_child(body)
+		var v := get_v_scroll_bar()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.custom_minimum_size.x = 14
+		for k: Array in [["scroll", Color(0.29, 0.33, 0.38, 0.14)], ["grabber", Color("6f9fa3")], ["grabber_highlight", Color("6f9fa3")], ["grabber_pressed", Color("5c878b")]]:
+			var st := StyleBoxFlat.new()
+			st.bg_color = k[1]
+			st.set_corner_radius_all(7)
+			st.content_margin_left = 7
+			st.content_margin_right = 7
+			v.add_theme_stylebox_override(k[0], st)
+
+	func _input(e: InputEvent) -> void:
+		if e is InputEventScreenTouch and e.index == 0:
+			if e.pressed:
+				pulled = false
+				_pull = false
+				_speed = 0.0
+				_from = e.position if is_visible_in_tree() and get_global_rect().has_point(e.position) else Vector2.INF
+				_bar = _from != Vector2.INF and _from.x > get_global_rect().end.x - 34.0
+				_was = scroll_vertical
+			else:
+				_from = Vector2.INF
+				if not _pull:
+					_speed = 0.0
+				_pull = false
+		elif e is InputEventScreenDrag and e.index == 0 and _from != Vector2.INF:
+			var d: float = e.position.y - _from.y
+			if not _pull and (absf(d) > DEAD or _bar and absf(d) > 3.0):
+				_pull = true
+				pulled = true
+			if _pull:
+				var k := -get_v_scroll_bar().max_value / maxf(size.y, 1.0) if _bar else 1.0
+				scroll_vertical = int(_was - d * k)
+				_speed = 0.0 if _bar else lerpf(_speed, -e.velocity.y, 0.5)
+		elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and get_global_rect().has_point(e.position):
+			scroll_vertical += 60 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -60
+
+	## Отпустили на ходу: список докатывается сам.
+	func _process(dt: float) -> void:
+		if _from != Vector2.INF or absf(_speed) < 20.0:
+			return
+		_speed *= exp(-dt * 4.0)
+		_rest += _speed * dt
+		var n := int(_rest)
+		_rest -= n
+		scroll_vertical += n
 
 
 class Icon extends Control:

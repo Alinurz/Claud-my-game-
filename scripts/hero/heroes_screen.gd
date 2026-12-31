@@ -11,7 +11,7 @@ var store: HeroStore
 var world: World
 var camp: Camp
 var news: Array = []           ## записи прошедшего вечера
-var tab := "people"           ## evening, people, summon, memory
+var tab := "people"           ## evening, camp, people, summon, memory, rules, lab
 var picked := 0
 var rng := RandomNumberGenerator.new()
 var _root: MarginContainer
@@ -24,6 +24,7 @@ var _queue: Array = []
 var _busy := false
 var _free_l: Label
 var _keep := 0
+var _keep_lab := 0
 var roam := false              ## панели убраны, камерой можно летать по лагерю
 var _builds: Array[Node3D] = []
 var _folk: Array[Dictionary] = []   ## кто сейчас в лагере: {h, rig, pos, to, wait, walk, amp}
@@ -53,7 +54,9 @@ func setup(s: HeroStore, w: World, evening := []) -> void:
 	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_light.visible = false
 	world.add_child(_light)
-	if store.list.is_empty():
+	if HeroStore.lab and news.is_empty():
+		tab = "lab"
+	elif store.list.is_empty():
 		tab = "summon"
 	elif not evening.is_empty() or s.camp.get("unread", false):
 		tab = "evening"
@@ -217,7 +220,7 @@ func _on_tap(at: Vector2) -> void:
 func _view() -> void:
 	if roam:
 		return
-	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9, "camp": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
+	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9, "camp": -1.9, "rules": -1.9, "lab": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
 
 
 func _show() -> void:
@@ -239,17 +242,26 @@ func _show() -> void:
 		plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
 		top.add_child(plate)
 		return
-	for t: Array in [["evening", "Вечер"], ["camp", "Лагерь"], ["people", "Люди"], ["summon", "Призыв"], ["memory", "Память"]]:
+	for t: Array in [["lab", "Мастерская"] if HeroStore.lab else ["summon", "Призыв"], ["evening", "Вечер"], ["camp", "Лагерь"], ["people", "Люди"], ["memory", "Память"]]:
 		top.add_child(Ui.button(t[1], func() -> void:
 			tab = t[0]
 			_view()
-			_show(), Ui.CORAL if tab == t[0] else Ui.TEAL, 130.0))
+			_show(), Ui.CORAL if tab == t[0] else Ui.TEAL, 160.0 if t[0] == "lab" else 130.0))
 	var cr := Ui.row(8)
 	cr.add_child(Ui.Icon.new("star", 26.0, Color("6fb0d8")))
 	cr.add_child(Ui.label("%d" % store.crystals, 24, true))
 	var purse := Ui.panel(cr)
 	purse.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
+	purse.visible = not HeroStore.lab
 	top.add_child(purse)
+	var tune := RoundButton.new("sliders", 58)
+	tune.name = "tune"
+	tune.active = tab == "rules"
+	tune.pressed.connect(func() -> void:
+		tab = "people" if tab == "rules" else "rules"
+		_view()
+		_show())
+	top.add_child(tune)
 	var eye := RoundButton.new("eye", 58)
 	eye.name = "roam"
 	eye.pressed.connect(_roam.bind(true))
@@ -267,6 +279,10 @@ func _show() -> void:
 			_summon(all)
 		"memory":
 			_memory(all)
+		"rules":
+			_rules(all)
+		"lab":
+			_lab(all)
 
 
 func _side(all: Control, v: Control, right := false, width := 470.0) -> void:
@@ -360,6 +376,113 @@ func _camp(all: Control) -> void:
 	_side(all, v, false, 560.0)
 
 
+## Регуляторы: действуют со следующей вылазки и сразу в лагере. Отсюда же можно рассказать разработчику, что не так.
+func _rules(all: Control) -> void:
+	var v := Ui.column(9)
+	v.add_child(Ui.label("Регуляторы мастерской" if HeroStore.lab else "Регуляторы", 28, true))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 40)
+	g.add_theme_constant_override("v_separation", 14)
+	v.add_child(g)
+	Knobs.sliders(g, HeroRules.KNOBS, store.rules, {}, 390.0, func(key: String, x: int) -> void:
+		store.rules[key] = x
+		store.set_rules(store.rules)
+		store.save())
+	v.add_child(_wrap("Действует со следующей вылазки. Неуклюжесть 0%: все дерутся как мастера. Что-то идёт не так? Нажмите «Сообщить».", Ui.SOFT))
+	var r := Ui.row(12)
+	r.add_child(Ui.button("Как обычно", func() -> void:
+		store.set_rules({"them": store.rules.them})
+		store.save()
+		_show(), Color("3f6f78"), 245.0))
+	r.add_child(Ui.button("Сообщить", func() -> void: add_child(ReportCard.new()), Ui.CORAL, 245.0))
+	v.add_child(r)
+	var p := Ui.panel(v)
+	p.position.y = 82
+	all.add_child(p)
+
+
+## Мастерская: новый человек, время лагеря, враг.
+func _lab(all: Control) -> void:
+	var v := Ui.column(9)
+	v.add_child(Ui.label("Мастерская", 28, true))
+	var body := Ui.column(10)
+	body.add_child(_wrap("Место для проб. Настоящие люди, кристаллы и память отсюда не меняются. Погибшие здесь тоже не считаются.", Ui.SOFT))
+	var q := Ui.column(5)
+	q.add_child(Ui.label("Новый человек, всего %d из %d" % [store.list.size(), Lab.MOST], 22, true))
+	var trades: Array = Content.trades.keys()
+	var at := trades.find(Lab.trade)
+	q.add_child(Knobs.step("trade", "Ремесло: " + String(Content.trades[Lab.trade].title).to_lower(), "", (at - 1 + trades.size()) % trades.size(), (at + 1) % trades.size(), 480.0, func(n: int) -> void:
+		Lab.trade = trades[n]
+		_show()))
+	q.add_child(Knobs.step("level", "Уровень", str(Lab.level), Lab.level - 1 if Lab.level > 1 else -1, Lab.level + 1 if Lab.level < 20 else -1, 480.0, func(n: int) -> void:
+		Lab.level = n
+		_show()))
+	q.add_child(Knobs.step("stars", "Звёзды, сколько помнит", str(Lab.stars), Lab.stars - 1 if Lab.stars > 1 else -1, Lab.stars + 1 if Lab.stars < Content.economy.stars.size() else -1, 480.0, func(n: int) -> void:
+		Lab.stars = n
+		_show()))
+	var make := Ui.button("Создать", func() -> void:
+		picked = Lab.add(store, rng, Lab.trade, Lab.level, Lab.stars).id
+		_fresh(), Ui.CORAL, 480.0)
+	make.disabled = store.list.size() >= Lab.MOST
+	q.add_child(make)
+	body.add_child(Ui.framed(q))
+	q = Ui.column(5)
+	q.add_child(Ui.label("Время лагеря, сейчас день %d" % (camp.life.day + 1), 22, true))
+	var r := Ui.row(10)
+	for d: int in [1, 3, 8]:
+		var b := Ui.button("+%d %s" % [d, "день" if d == 1 else "дня" if d == 3 else "дней"], _pass.bind(d), Ui.TEAL, 153.0)
+		b.disabled = store.list.is_empty()
+		r.add_child(b)
+	q.add_child(r)
+	body.add_child(Ui.framed(q))
+	q = Ui.column(5)
+	var them: Dictionary = store.rules.them
+	var n := Siege.sum(them)
+	q.add_child(Ui.label("Врагов в высадке: как обычно" if n == 0 else "Врагов в каждой высадке: %d из %d" % [n, HeroRules.MOST_FOES], 22, true))
+	for f: Array in HeroRules.FOES:
+		var have := int(them.get(f[0], 0))
+		q.add_child(Knobs.step(f[0], f[3], str(have), have - 1, have + 1 if have < int(f[2]) and n < HeroRules.MOST_FOES else -1, 480.0, func(x: int) -> void:
+			store.rules.them = Knobs.with(store.rules.them, f[0], x)
+			store.set_rules(store.rules)
+			store.save()
+			_show()))
+	q.add_child(_wrap("Опасность выбирается на вкладке «Люди», открыты все ступени. Остров пока один, «Пустой берег».", Ui.SOFT))
+	body.add_child(Ui.framed(q))
+	body.add_child(Ui.button("Начать мастерскую заново", func() -> void:
+		var old := store.rules
+		HeroStore.wipe()
+		store = HeroStore.load_saved()
+		store.set_rules(old)
+		Lab.fill(store)
+		news = []
+		_fresh(), Color("3f6f78"), 480.0))
+	var sc := Ui.scroll(body)
+	sc.name = "lab"
+	sc.set_deferred("scroll_vertical", _keep_lab)
+	sc.get_v_scroll_bar().value_changed.connect(func(x: float) -> void:
+		if x > 0.0 or sc.get_v_scroll_bar().max_value > sc.size.y: _keep_lab = int(x))
+	v.add_child(sc)
+	_side(all, v, false, 560.0)
+
+
+## Люди в мастерской изменились: лагерь собирается заново.
+func _fresh() -> void:
+	camp = Camp.new(store)
+	camp.keep()
+	_settle_team()
+	_now()
+	_ring()
+	_show()
+
+
+func _pass(days: int) -> void:
+	camp.live(days * Routine.PARTS)
+	news = store.camp.get("evening", [])
+	tab = "evening"
+	_fresh()
+
+
 func _people(all: Control) -> void:
 	var v := Ui.column(10)
 	v.add_child(Ui.label("Пятёрка: %d из 5. Всего людей: %d" % [store.team.size(), store.list.size()], 21, true))
@@ -405,6 +528,10 @@ func _people(all: Control) -> void:
 		act.disabled = true
 		act.text = "Не поплывёт"
 	d.add_child(act)
+	if HeroStore.lab:
+		d.add_child(Ui.button("Отпустить насовсем", func() -> void:
+			Lab.drop(store, h.id)
+			_fresh(), Color("3f6f78"), 380.0))
 	_side(all, d, true, 420.0)
 
 

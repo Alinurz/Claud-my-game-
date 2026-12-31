@@ -86,9 +86,6 @@ static func tuned(d: Dictionary) -> bool:
 	return not d.them.is_empty() or team(d) != team(fresh()) or KNOBS.any(func(k: Array) -> bool: return k[0] != "sky" and int(d[k[0]]) != k[5])
 
 
-static func text(k: Array, v: int) -> String:
-	return SKY_TITLE[v] if k[6] == "sky" else "%d%%" % v if k[6] == "%" else str(v)
-
 
 static func apply(b: Battle, d: Dictionary) -> void:
 	b.swarm = d.foes / 100.0
