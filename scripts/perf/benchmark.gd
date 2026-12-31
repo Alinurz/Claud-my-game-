@@ -19,6 +19,7 @@ func run() -> String:
 	await _camp(st)
 	HeroStore.wipe()
 	HeroStore.use("")
+	_lines.append("Предел в настройках: %d к/с" % Engine.max_fps)
 	_lines.append("%s, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name()])
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), false)
 	return "\n".join(_lines)
@@ -75,4 +76,4 @@ func _stage(title: String) -> void:
 		logic += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 	var k := times.size()
 	times.sort()
-	_lines.append("%s: %.0f к/с, худший 1%% %.0f мс, видеоядро %.1f, отрисовка %.1f, кадр %.1f мс" % [title, k / stage_time, times[int(k * 0.99)], gpu / k, cpu / k, logic / k])
+	_lines.append("%s: %.0f к/с, худший 1%% %.0f мс\n    видеоядро %.1f, отрисовка %.1f, кадр %.1f мс" % [title, k / stage_time, times[int(k * 0.99)], gpu / k, cpu / k, logic / k])

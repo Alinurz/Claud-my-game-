@@ -13,7 +13,8 @@ var _panel := PanelContainer.new()
 var _title := Label.new()
 var _hint := Label.new()
 var _fps := Label.new()
-var _report := Label.new()
+var _report: Label
+var _report_card: PanelContainer
 var _weather := RoundButton.new("clear")
 var _switches: Dictionary = {}
 var _hint_tween: Tween
@@ -34,11 +35,14 @@ func _ready() -> void:
 	_root.add_child(left)
 	_style(_title, Look.px("text_place"), Ui.BOLD)
 	_style(_fps, Look.px("text_small"))
-	_style(_report, Look.px("text_small"))
+	_report = Ui.label("", Look.px("text_small"))
+	_report_card = Ui.panel(_report)
+	_report_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_report_card.visible = false
 	_fps.visible = false
 	left.add_child(_title)
 	left.add_child(_fps)
-	left.add_child(_report)
+	left.add_child(_report_card)
 
 	_style(_hint, Look.px("text_strong"))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -158,6 +162,7 @@ func hint(t: String, sec := 2.2) -> void:
 
 func report(t: String) -> void:
 	_report.text = t
+	_report_card.visible = t != ""
 
 
 func _process(_dt: float) -> void:
