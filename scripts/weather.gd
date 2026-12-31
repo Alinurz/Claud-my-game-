@@ -23,11 +23,6 @@ const PRESETS := {
 		range = Vector2(17, 40), mist = 0.2, cloud = 0.2, wind = 0.6, wet = 0.0, glow = 1.6, deep = Color("2c4562"), shallow = Color("55788c"),
 		shade = Color("6d7bab"), fogbank = 0.25, rain = 0.0},
 }
-
-## Как погода меняет бой, для подсказки.
-const EFFECT := {"fog": "Туман: корабли видно у самого берега, стрелки бьют ближе", "rain": "Дождь: стрелы летят хуже, дома горят медленнее",
-	"night": "Ночь: корабли видно у самого берега, стрелки бьют ближе", "clear": "", "sunset": ""}
-
 var current := "clear"
 var sun := DirectionalLight3D.new()
 var surfaces: Array[ShaderMaterial] = []

@@ -58,7 +58,18 @@ func _map() -> void:
 	check(d.raycast(Vector3(35, 40, 0), Vector3.DOWN) == Vector3.INF, "касание по морю не выбирает клетку")
 
 
-## Созданные на месте острова: один номер даёт один и тот же остров, все части связаны, есть что защищать.
+## Сколько свободных клеток не достать пешком с первой свободной.
+func _lost(d: IslandData) -> int:
+	var free: Array[Vector2i] = []
+	for r in d.rows:
+		for c in d.cols:
+			if d.is_free(Vector2i(c, r)):
+				free.append(Vector2i(c, r))
+	var seen := d.reachable_from(free[0])
+	return free.filter(func(c: Vector2i) -> bool: return not seen.has(c)).size()
+
+
+## Созданные на месте острова: один номер даёт один и тот же остров, все части связаны.
 func _made() -> void:
 	print("Новые острова")
 	var worst := 0
@@ -67,36 +78,21 @@ func _made() -> void:
 		var t := Time.get_ticks_msec()
 		var d := IslandData.open("new_%d" % (n * 101 + 7))
 		worst = maxi(worst, Time.get_ticks_msec() - t)
-		var b := Battle.new(d, 1)
-		var seen := d.reachable_from(b.landing_cells[0].cell)
-		var lost := 0
-		for r in d.rows:
-			for c in d.cols:
-				lost += int(d.is_free(Vector2i(c, r)) and not seen.has(Vector2i(c, r)))
-		var doors: int = b.houses.map(func(h: House) -> int: return h.doors.size()).min()
-		if lost > 0 or doors == 0 or b.houses.size() < 3 or b.landing_cells.size() < 8 or b.deploy_cells(8).size() < 8:
+		if _lost(d) > 0:
 			bad += 1
-			print("    new_%d: отрезано %d, подходов %d, домов %d, причалов %d" % [n * 101 + 7, lost, doors, b.houses.size(), b.landing_cells.size()])
-	check(bad == 0, "40 островов подряд годятся для боя, дольше всего %d мс" % worst)
+			print("    new_%d: отрезано клеток %d" % [n * 101 + 7, _lost(d)])
+	check(bad == 0, "40 островов подряд без отрезанных мест, дольше всего %d мс" % worst)
 	var a := IslandData.open("new_5")
 	var again := IslandData.open("new_5")
 	check(a.levels == again.levels and a.props == again.props and a.terrain[0] == again.terrain[0], "один номер всегда даёт один остров")
 
 
-## Все острова: ни одного отрезанного места, у каждого дома есть подход, есть куда причалить с разных сторон.
+## Все готовые острова: ни одного отрезанного места.
 func _islands() -> void:
 	print("Острова")
 	for id: String in JSON.parse_string(FileAccess.get_file_as_string("res://assets/maps/index.json")):
-		var d := IslandData.load_file("res://assets/maps/%s.json" % id)
-		var b := Battle.new(d, 1)
-		var seen := d.reachable_from(b.landing_cells[0].cell)
-		var lost := 0
-		for r in d.rows:
-			for c in d.cols:
-				if d.is_free(Vector2i(c, r)) and not seen.has(Vector2i(c, r)):
-					lost += 1
-		var doors: int = b.houses.map(func(h: House) -> int: return h.doors.size()).min()
-		check(lost == 0 and doors > 0 and b.landing_cells.size() >= 8, "%s: отрезано клеток %d, подходов к дому от %d, причалов %d" % [id, lost, doors, b.landing_cells.size()])
+		var lost := _lost(IslandData.load_file("res://assets/maps/%s.json" % id))
+		check(lost == 0, "%s: отрезано клеток %d" % [id, lost])
 
 
 func _touch(cam: OrbitCamera, i: int, p: Vector2, down: bool) -> void:

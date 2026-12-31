@@ -594,36 +594,6 @@ func _add_solid(s: Vector3) -> void:
 			_solid_grid[k].append(s)
 
 
-func _roomy(p: Vector2) -> bool:
-	for s: Vector3 in _solid_grid.get(Vector2i(floori(p.x), floori(p.y)), []):
-		if s.z > 0.15 and p.distance_to(Vector2(s.x, s.y)) < s.z + 0.34:
-			return false
-	return true
-
-
-## Промежуточные точки, чтобы отрезок маршрута огибал телеги, прилавки и валуны с одной, более короткой стороны.
-func detour(a: Vector2, b: Vector2) -> Array[Vector2]:
-	var best: Array[Vector2] = []
-	var best_max := INF
-	var n := ceili(a.distance_to(b) / 0.25)
-	var side := (b - a).normalized().orthogonal()
-	for k: float in [1.0, -1.0]:
-		var out: Array[Vector2] = []
-		var far := 0.0
-		for i in range(1, n):
-			var p := a.lerp(b, float(i) / n)
-			var t := 0.0
-			while t < 1.5 and not (_roomy(p + side * k * t) and nav(p + side * k * t) == 1):
-				t += 0.1
-			far = maxf(far, t)
-			if t > 0.0:
-				out.append(p + side * k * t)
-		if far < best_max:
-			best_max = far
-			best = out
-	return best if best_max < 1.45 else [] as Array[Vector2]
-
-
 ## Выталкивает точку из домов, стволов и валунов.
 func push_out(p: Vector2, r: float) -> Vector2:
 	var near: Array = _solid_grid.get(Vector2i(floori(p.x), floori(p.y)), [])
@@ -702,40 +672,6 @@ func _clear_sea(from: Vector2, dir: Vector2) -> bool:
 	return true
 
 
-## Кратчайший путь по клеткам. extra - надбавка за опасные клетки.
-func find_path(start: Vector2i, goals: Dictionary, extra: Dictionary = {}) -> Array[Vector2i]:
-	var cost := {start: 0.0}
-	var from := {}
-	var open: Array = [[0.0, start]]
-	var done := {}
-	while not open.is_empty():
-		var bi := 0
-		for i in range(1, open.size()):
-			if open[i][0] < open[bi][0]:
-				bi = i
-		var cur: Vector2i = open[bi][1]
-		open[bi] = open[-1]
-		open.pop_back()
-		if done.has(cur):
-			continue
-		done[cur] = true
-		if goals.has(cur):
-			var out: Array[Vector2i] = [cur]
-			while from.has(cur):
-				cur = from[cur]
-				out.push_front(cur)
-			return out
-		for n in neighbours(cur):
-			if done.has(n):
-				continue
-			var c: float = cost[cur] + hop(cur, n) + (0.6 if level(n) != level(cur) else 0.0) + float(extra.get(n, 0.0)) + (0.6 if bulky.has(n) or woods.has(n) else 0.0)
-			if c < float(cost.get(n, INF)):
-				cost[n] = c
-				from[n] = cur
-				open.append([c, n])
-	return [] as Array[Vector2i]
-
-
 ## Цена дороги от клетки до всех, куда можно дойти. Дешевле, чем искать путь к каждому дому отдельно.
 func spread(start: Vector2i, extra: Dictionary = {}) -> Dictionary:
 	var cost := {start: 0.0}
@@ -762,44 +698,6 @@ func spread(start: Vector2i, extra: Dictionary = {}) -> Dictionary:
 	return cost
 
 
-func link_between(a: Vector2i, b: Vector2i) -> Array[Vector2]:
-	for l: Dictionary in links:
-		if l.low == a and l.high == b:
-			return l.via
-		if l.low == b and l.high == a:
-			var r: Array[Vector2] = l.via.duplicate()
-			r.reverse()
-			return r
-	if lanes.has(a) and lanes[a].has(b):
-		return lanes[a][b][0]
-	return [] as Array[Vector2]
-
-
-## Стоит ли на прямой между точками что-то, во что упрётся строй.
-func _bumps(a: Vector2, b: Vector2) -> bool:
-	var n := ceili(a.distance_to(b) / 0.3)
-	for i in range(2, n - 1):
-		var p := a.lerp(b, float(i) / n)
-		for s: Vector3 in _solid_grid.get(Vector2i(floori(p.x), floori(p.y)), []):
-			if s.z > 0.2 and p.distance_to(Vector2(s.x, s.y)) < s.z + 0.35:
-				return true
-	return false
-
-
-## Можно ли пройти между точками напрямую, не меняя ярус.
-func straight(a: Vector2, b: Vector2) -> bool:
-	if _bumps(a, b):
-		return false
-	var d := b - a
-	var n := ceili(d.length() / 0.24)
-	var side := Vector2(-d.y, d.x).normalized() * 0.42
-	for i in n + 1:
-		var p := a + d * (float(i) / maxi(n, 1))
-		if nav(p) != 1 or nav(p + side) != 1 or nav(p - side) != 1 or woods.has(cell_at(p)):
-			return false
-	return true
-
-
 func height_at(p: Vector2) -> float:
 	var x := (p.x - map_origin.x) / _hs - 0.5
 	var y := (p.y - map_origin.y) / _hs - 0.5
@@ -817,22 +715,6 @@ func cell_at(p: Vector2) -> Vector2i:
 
 func cell_center(c: Vector2i) -> Vector2:
 	return origin + (Vector2(c) + Vector2(0.5, 0.5)) * cell
-
-
-## То же для отрезка, который начинается или кончается у подъёма: ворота подъёма поперёк не пересекаем.
-func straight_to_ramp(a: Vector2, b: Vector2, ramp_a: bool, ramp_b: bool) -> bool:
-	if _bumps(a, b) or not clear_line(a, floor_at(a, height_at(a) + 0.3), b):
-		return false
-	var l := a.distance_to(b)
-	var side := (b - a).normalized().orthogonal() * 0.4
-	var n := ceili(l / 0.2)
-	for i in range(1, n):
-		var p := a.lerp(b, float(i) / n)
-		var by := ramp_a and p.distance_to(a) < 1.0 or ramp_b and p.distance_to(b) < 1.0
-		for q: Vector2 in [p, p + side, p - side]:
-			if nav(q) != 1 and not (by and nav(q) != 0) or _deck(q) < 100.0 or woods.has(cell_at(q)):
-				return false
-	return true
 
 
 func level(c: Vector2i) -> int:

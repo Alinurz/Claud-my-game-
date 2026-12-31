@@ -86,7 +86,7 @@ func _build_panel() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	_panel.add_child(v)
-	for s: Array in [["sound", "Звук моря"], ["fps60", "60 кадров в секунду"], ["shadows", "Тени"], ["buzz", "Вибрация в бою"], ["own", "Отряды решают сами"], ["fps", "Показывать кадры"]]:
+	for s: Array in [["sound", "Звук моря"], ["fps60", "60 кадров в секунду"], ["shadows", "Тени"], ["buzz", "Вибрация в бою"], ["fps", "Показывать кадры"]]:
 		var c := CheckButton.new()
 		c.text = s[1]
 		c.custom_minimum_size = Vector2(300, 52)
@@ -100,7 +100,7 @@ func _build_panel() -> void:
 		_switches[s[0]] = c
 		v.add_child(c)
 	var b := Button.new()
-	b.text = "Замерить скорость (1 мин)"
+	b.text = "Замерить скорость (30 секунд)"
 	b.custom_minimum_size = Vector2(300, 54)
 	for st: String in ["normal", "hover", "pressed", "focus"]:
 		var x := StyleBoxFlat.new()
@@ -162,10 +162,6 @@ func hint(t: String, sec := 2.2) -> void:
 
 func report(t: String) -> void:
 	_report.text = t
-
-
-func set_clean(on: bool) -> void:
-	_root.visible = not on
 
 
 func _process(_dt: float) -> void:

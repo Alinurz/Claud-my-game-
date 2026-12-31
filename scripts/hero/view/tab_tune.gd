@@ -66,7 +66,9 @@ static func lab(s: HeroesScreen, all: Control) -> void:
 	body.add_child(Ui.framed(q))
 	q = Ui.column(5)
 	var them: Dictionary = s.store.rules.them
-	var n := Siege.sum(them)
+	var n := 0
+	for k: String in them:
+		n += int(them[k])
 	q.add_child(Ui.label("Врагов в высадке: как обычно" if n == 0 else "Врагов в каждой высадке: %d из %d" % [n, HeroRules.MOST_FOES], 22, true))
 	for f: Array in HeroRules.FOES:
 		var have := int(them.get(f[0], 0))

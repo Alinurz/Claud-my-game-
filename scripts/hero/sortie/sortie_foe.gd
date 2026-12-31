@@ -17,7 +17,6 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 	var mid := so.data.nearest_stand(from.lerp(so.camp, 0.45), so.data.height_at(from.lerp(so.camp, 0.45)) + 0.1)
 	for i in list.size():
 		var c: String = list[i]
-		var t: Dictionary = UnitTypes.T[c]
 		var f := Body.new()
 		so._id += 1
 		f.id = so._id
@@ -25,13 +24,13 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 		f.cls = c
 		var foe: Dictionary = Content.foes[c]
 		f.style = foe.style
-		f.size = UnitTypes.body(c)
-		f.max_hp = t.hp * Sortie.FOE_HP * so.ease_
+		f.size = float(foe.size) * (1.15 if float(foe.size) < 1.25 else 1.07)   # на экране враг крупнее модели, великаны чуть меньше
+		f.max_hp = float(foe.hp) * Sortie.FOE_HP * so.ease_
 		f.hp = f.max_hp
-		f.dmg = t.dmg * Sortie.FOE_DMG * so.ease_ * float(foe.get("dmg_k", 1.0))
-		f.speed = t.speed * 1.05
-		f.reach = maxf(0.62, t.reach + 0.22)
-		f.mass = t.mass
+		f.dmg = float(foe.dmg) * Sortie.FOE_DMG * so.ease_ * float(foe.get("dmg_k", 1.0))
+		f.speed = float(foe.speed) * 1.05
+		f.reach = maxf(0.62, float(foe.reach) + 0.22)
+		f.mass = float(foe.mass)
 		f.radius = 0.2 * f.size
 		f.pos = so.data.nearest_stand(from + Vector2((i % 3 - 1) * 0.7, (i / 3) * 0.7 - 0.5), so.data.height_at(from))
 		f.y = so.data.floor_at(f.pos, so.data.height_at(from) + 0.3) - 0.55

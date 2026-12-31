@@ -4,7 +4,7 @@ extends RefCounted
 
 
 static func text(kind: String, v: int) -> String:
-	return Siege.SKY_TITLE[v] if kind == "sky" else "%d%%" % v if kind == "%" else "×%d" % v if kind == "x" else str(v)
+	return "%d%%" % v if kind == "%" else "×%d" % v if kind == "x" else str(v)
 
 
 ## Регуляторы по таблице [key, название, от, до, шаг, обычное, подпись]. Возвращает ползунки по ключам.

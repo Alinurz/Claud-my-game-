@@ -7,7 +7,6 @@
 | Шум assets/maps/noise.png | Создан в проекте, tools/art/extras.py | наш |
 | Звук моря и чаек assets/audio/sea.ogg | Синтезирован в проекте, tools/art/extras.py | наш |
 | Звуки боя assets/audio/*.wav | Синтезированы в проекте, tools/art/sounds.py | наши |
-| Миниатюры assets/thumbs | Кадры из игры, tests/shots.gd | наши |
 | Значок игры | Кадр из игры | наш |
 | Шрифт Philosopher | github.com/google/fonts | SIL OFL 1.1, текст в assets/fonts/OFL.txt |
 | Движок Godot 4.8 | godotengine.org | MIT |

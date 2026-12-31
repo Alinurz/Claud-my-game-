@@ -14,6 +14,7 @@ var paused := false
 var follow := true
 var chosen: Array = []
 var danger := false              ## следующее касание отметит опасное место
+static var haptics := true     ## вибрация в бою, настройка из прогулки
 var demo := false              ## замер скорости: ничего не сохранять
 var _root: MarginContainer
 var _cards: Dictionary = {}
@@ -42,6 +43,8 @@ func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, lev
 	if not saved.is_empty():
 		SortieSave.unpack(so, saved)
 	w.add_child(view)
+	if not demo:   # замер меряет телефон как есть
+		add_child(AutoQuality.new())
 	view.setup(so, w)
 	view.shaken.connect(w.camera.shake)
 	so.said.connect(_on_said)
@@ -268,7 +271,7 @@ func _on_event(kind: String, _at: Vector3, who: Variant) -> void:
 			Sfx.play("coin", -16.0)
 		"down", "death":
 			chosen.erase(who)
-			if BattleScreen.haptics:
+			if haptics:
 				Input.vibrate_handheld(60 if kind == "down" else 180)
 
 

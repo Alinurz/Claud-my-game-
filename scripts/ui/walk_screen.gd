@@ -22,7 +22,7 @@ func setup(a: Node) -> void:
 		w.camera.reset_view()
 		marker.hide_marker())
 	hud.setting_changed.connect(a.set_setting)
-	for k: String in ["sound", "fps60", "shadows", "buzz", "own", "fps"]:
+	for k: String in ["sound", "fps60", "shadows", "buzz", "fps"]:
 		hud.set_switch(k, a.settings[k])
 	hud.benchmark_pressed.connect(a.measure)
 	w.camera.tapped.connect(_on_tap)

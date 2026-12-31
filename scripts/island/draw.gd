@@ -1,6 +1,6 @@
 class_name Draw
 extends RefCounted
-## Общее для картинки вылазки и картинки осады: много одинаковых предметов и метки на земле.
+## Общие помощники картинки боя: много одинаковых предметов и метки на земле.
 
 
 static func multi(at: Node, mesh: Mesh, mat: Material, n: int, colors := false, custom := false, shadow := true) -> MultiMesh:

@@ -74,12 +74,13 @@ static func problems() -> Array[String]:
 			bad.append("ремесло %s: меньше трёх историй" % t)
 		if not camp.work.has(t):
 			bad.append("ремесло %s: нет работы в лагере" % t)
+	for b: String in camp.builds:
+		if not ResourceLoader.exists("res://assets/models/%s.glb" % camp.builds[b].model):
+			bad.append("постройка %s: нет модели %s" % [b, camp.builds[b].model])
 	for c: String in foes:
-		for k: String in ["name", "one", "max", "style", "craft", "wit", "look"]:
+		for k: String in ["name", "one", "max", "style", "hp", "speed", "dmg", "reach", "mass", "size", "craft", "wit", "look"]:
 			if not foes[c].has(k):
 				bad.append("враг %s: нет поля %s" % [c, k])
-		if not UnitTypes.T.has(c):
-			bad.append("враг %s: нет боевых чисел" % c)
 		if not combat.combo.has(foes[c].get("style", "")):
 			bad.append("враг %s: нет серии ударов для оружия" % c)
 	for t: String in trades:
