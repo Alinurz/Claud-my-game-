@@ -476,7 +476,10 @@ func _heroes() -> void:
 	b.so.rng.seed = 5
 	main.world.camera.view(0.0, 0.7, 6.0, foe.v3())
 	await _frames(1)
+	b.set_process(false)   # на медленной машине враг успевает уйти из-под пальца, пока касание дойдёт
 	await _tap(cam.unproject_position(foe.v3(0.35 * foe.size)))
+	b.set_process(true)
+	await _frames(2)   # надписи на кнопках обновляются в кадре
 	print("ok знак бить принят" if b.so.heroes.any(func(o: Body) -> bool: return o.ordered == "kill") else "FAIL знак бить")
 	b.set_process(false)
 	while b.so.result == 0 and not b.so.boat_in:
