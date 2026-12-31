@@ -5,6 +5,7 @@ extends Node3D
 static var ORDER: Array = Content.weather.order          ## по кругу в прогулке
 static var PRESETS: Dictionary = _presets()
 var current := "clear"
+var reach := 1.0              ## дымка, туман и дождь раздвигаются под размер острова
 var sun := DirectionalLight3D.new()
 var surfaces: Array[ShaderMaterial] = []
 var _env := Environment.new()
@@ -79,7 +80,7 @@ func _push() -> void:
 	_env.background_color = _state.haze
 	for p: Array in [["tide_haze", "haze"], ["tide_haze_range", "range"], ["tide_mist", "mist"], ["tide_cloud", "cloud"],
 			["tide_wind", "wind"], ["tide_wet", "wet"], ["tide_glow", "glow"], ["tide_sea_deep", "deep"], ["tide_sea_shallow", "shallow"]]:
-		RenderingServer.global_shader_parameter_set(p[0], _state[p[1]])
+		RenderingServer.global_shader_parameter_set(p[0], _state[p[1]] * reach if p[1] == "range" else _state[p[1]])
 	for m in surfaces:
 		m.set_shader_parameter("shade_color", _state.shade)
 	_mist.set_shader_parameter("amount", _state.fogbank)
@@ -97,8 +98,8 @@ func _make_mist() -> void:
 	mm.instance_count = 9
 	for i in 9:
 		var a := i * TAU / 9.0
-		var p := Vector3(cos(a) * 29.0, 0.9 + 0.25 * (i % 3), sin(a) * 25.0)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -a).scaled_local(Vector3(17, 1, 24)), p))
+		var p := Vector3(cos(a) * 29.0 * reach, 0.9 + 0.25 * (i % 3), sin(a) * 25.0 * reach)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -a).scaled_local(Vector3(17, 1, 24) * reach), p))
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
 	n.material_override = _mist
@@ -114,15 +115,15 @@ func _make_rain() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = q
-	mm.instance_count = 1500
+	mm.instance_count = int(1500 * reach * reach)
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
 	for i in mm.instance_count:
-		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(r.randf_range(-32, 32), r.randf() * 16.0, r.randf_range(-32, 32))))
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(r.randf_range(-32, 32) * reach, r.randf() * 16.0, r.randf_range(-32, 32) * reach)))
 		mm.set_instance_custom_data(i, Color(r.randf(), r.randf(), 0, 0))
 	_rain_node = MultiMeshInstance3D.new()
 	_rain_node.multimesh = mm
 	_rain_node.material_override = _rain
 	_rain_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_rain_node.custom_aabb = AABB(Vector3(-40, -2, -40), Vector3(80, 24, 80))
+	_rain_node.custom_aabb = AABB(Vector3(-40, -2, -40) * reach, Vector3(80, 24, 80) * reach)
 	add_child(_rain_node)

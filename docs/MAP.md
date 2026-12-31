@@ -8,7 +8,7 @@
 | Общая основа: остров, камера, погода, звук, кнопки, замер | `scripts/island/`, `camera/`, `weather.gd`, `world.gd`, `sfx.gd`, `ui/`, `perf/` |
 | Модели и острова | `tools/art/*.py` создают `assets/`, руками не править |
 
-Пока без дела, ждут 0.9: 28 островов `isle_*` (около 54 МБ) и генератор `island_plan.gd`, `island_maker.gd`.
+Пока без дела, ждут 0.9: 28 морских островов `isle_*` (около 54 МБ, в APK не попадают) и генератор `island_plan.gd`, `island_maker.gd`.
 
 ## Герои: четыре папки в `scripts/hero`
 | Папка | Что внутри | Знает о картинке |
@@ -31,6 +31,7 @@
 | черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
 | шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
 | враги лезут через обрыв (только картинка) | `view/climbs.gd` |
+| шесть земель и 18 островов: вид, предметы, места под задания | docs/LANDS.md: `lands.json`, `tools/art/plans/*.json`, `lands.py`, `landprops.py` |
 | остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Content.place` |
 | цвета, размеры кнопок и надписей, брызги | `look.json`, в коде `Look.color`, `Look.px`, `Look.puff` |
 | звук и случай, когда он играет, громкость | `sounds.json`, в коде `Sfx.play("случай")` |
@@ -62,7 +63,7 @@
 - Герои решают сами, знаки игрока только подсказка.
 
 ## Проверить и собрать
-Герои: `tools/check.sh`, `tools/sim.sh 48` (вылазки на четырёх ядрах), `camp_test.gd -- ЗЕРНО ВЫЛАЗОК` (бот живёт в лагере), `-- heroes`, `-- fits`. Поведение менялось нарочно: `print_test.gd -- save`. Общая основа: ещё `run_tests.gd`, `tiers_test.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
+Герои: `tools/check.sh`, `tools/sim.sh 48` (вылазки на четырёх ядрах), `camp_test.gd -- ЗЕРНО ВЫЛАЗОК` (бот живёт в лагере), `-- heroes`, `-- fits`. Поведение менялось нарочно: `print_test.gd -- save`. Общая основа: ещё `run_tests.gd`, `tiers_test.gd`, `lands_test.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
 
 ## Что читать дальше
 PROGRESS.md (где мы), GAME_DESIGN.md часть 1 (что хочет Alinur), docs/CONCEPT_REVIEW.md (порядок версий), docs/TECH_PLAN.md (технические этапы), BUGS.md. Остальное по теме.

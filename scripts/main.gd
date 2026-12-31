@@ -178,8 +178,9 @@ func _trial_fight() -> void:
 	_cover(0.0)
 
 
-func walk(told := "") -> void:
-	await open_world("island_01", "clear")
+func walk(told := "", id := "island_01") -> void:
+	var land: String = Content.lands.isles.get(id, {}).get("land", "")
+	await open_world(id, Content.lands.lands[land].sky if land else "clear")
 	var w := WalkScreen.new()
 	_set_screen(w)
 	w.setup(self)

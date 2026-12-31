@@ -13,6 +13,9 @@ func setup(a: Node) -> void:
 	w.add_child(marker)
 	add_child(hud)
 	hud.set_title(w.data.title)
+	hud.set_weather_icon(w.weather.current)
+	hud.show_isles(w.data.id)
+	hud.isle_picked.connect(func(id: String) -> void: a.walk("", id))
 	hud.exit_pressed.connect(a.menu)
 	hud.weather_pressed.connect(func() -> void:
 		var t := w.weather.next()

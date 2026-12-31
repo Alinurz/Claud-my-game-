@@ -18,6 +18,7 @@ from mathutils import Vector
 import shapely
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
+import torn, flow
 from torn import jagged, cliff, chunk, cobbles, overhang, debris, keel
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..')
@@ -80,7 +81,9 @@ BIOMES = {
 }
 BIOMES['shore'] = dict(grass=['#b3b78c', '#a5ad82', '#98a47c', '#b4c48a'], sand='#d9cdb4', rock=['#a9a3a6', '#8a8590', '#65637a'],
                       forest=['pine_c', 'tree_bare', 'pine_a'], trees=['tree_bare', 'tree_bare', 'pine_c'], bush=['bush_b', 'bush_heath'], tuft='grass_dry', tall='tall_dry', flowers=60)
-BIO = BIOMES[CFG['biome']]
+BIO = CFG.get('paint') or BIOMES[CFG['biome']]     # у шести земель (lands.py) краски приходят вместе с планом
+if CFG.get('cut'):
+    torn.recolor(CFG['cut'])
 # парящий осколок: рваный край, каменный низ клином, моря нет (только вид)
 TORN = CFG.get('torn')
 trng = np.random.default_rng(SEED * 31 + 5)
@@ -259,7 +262,8 @@ if TORN:
         N /= np.linalg.norm(N, axis=1, keepdims=True)
         terrain.add(V, F, GRASS[1][None] * (1 + k * np.array([[.55, .28, .1]])), jitter=.012, rng=trng, nrm=N)
         low = cliff(terrain, q, height_top(q[:, 0], q[:, 1], 1), GRASS[1], TORN['wall'], trng)
-        keel(terrain, q, low, trng)
+        wide = math.sqrt(Polygon(q).area / 900) if 'size' in CFG else 1      # у большого острова низ крупнее и положе, иначе он длиннее бездны
+        keel(terrain, q, low, trng, slope=1.2 / max(1, wide) ** .5, step=1.5 * max(1, wide))
     rng = keep_rng
 
 # --- дороги и проходы ---
@@ -349,7 +353,10 @@ for (c1, r1), (dc, dr), kind in LINKS:
 bridges_out = []
 for ba, bb in BRIDGES:
     pa, pb = np.array(cell_center(*ba)), np.array(cell_center(*bb)); mid = (pa + pb) / 2; LB = grid[ba[1], ba[0]]
-    ea, eb = edge_between(mid, pa, LB), edge_between(mid, pb, LB); ud = (eb - ea) / np.linalg.norm(eb - ea)
+    if sample(sdf[LB], *mid)[0] < 0:                 # мост через поток на том же ярусе: кромок нет, концы по берегам
+        ud = (pb - pa) / np.linalg.norm(pb - pa); ea, eb = mid - ud * 1.3, mid + ud * 1.3
+    else:
+        ea, eb = edge_between(mid, pa, LB), edge_between(mid, pb, LB); ud = (eb - ea) / np.linalg.norm(eb - ea)
     blen = np.linalg.norm(eb - ea) + .9; bmid = (ea + eb) / 2; byaw = -math.atan2(ud[1], ud[0])
     by = (float(sample(heights, *(ea - ud * .6), 0)[0]) + float(sample(heights, *(eb + ud * .6), 0)[0])) / 2 + .05
     put('bridge', bmid[0], bmid[1], byaw, blen / 5.0, by)
@@ -472,7 +479,7 @@ SPEC = {'chapel': (1.75, (1.5, .75)), 'house_a': (1.15, (.85, .65)), 'house_b': 
         'windmill': (1.2, (.85, .85)), 'well': (.5, (.3, .3)), 'stall': (.75, (.5, .4)), 'stall_b': (.75, (.5, .4)), 'crops': (1.5, (0, 0)), 'fence': (.4, (.4, .05)),
         'hay': (.6, (.2, .2)), 'cart': (.6, (.3, .5)), 'barrels': (.5, (.2, .2)), 'log': (.5, (.4, .1)), 'banner': (.3, (.05, .05))}
 for n, c, r, ry, k in CFG['buildings']:
-    building(n, c, r, ry, k, *SPEC[n])
+    building(n, c, r, ry, k, *SPEC.get(n, (T['room'].get(n, .7), (.4, .4))))
     if n == 'tower':
         t = props['tower'][-1]; put('pennant', t[0], t[2], 0, t[4], t[1])
 
@@ -510,6 +517,25 @@ sand = np.where(top == 1, np.clip(.5 - inl / .9, 0, 1), 0)
 foot = np.zeros(big.shape)                               # затенение у подножия скал
 for L in (2, 3, 4):
     foot = np.maximum(foot, np.where(~mask[L], np.clip(1 - sdf[L] / .9, 0, 1) ** 1.5 * .55, 0))
+
+# --- текучее: место занимается до посадки деревьев, сама вода кладётся в конце ---
+pits, streams = [], []                               # pits: круги, куда нельзя ступить
+for f in CFG.get('rivers', []):
+    q = flow.smooth([P(*c) for c in f['pts']]); streams.append(q)
+    for p in q[::2]:
+        block(*p, f['w'] * .7)
+        if f.get('deep'):
+            pits.append([*p, f['w'] * .55])
+for c, r, rx, rz in CFG.get('lakes', []):
+    x, z = P(c, r); n_ = max(1, int(round(max(rx, rz) / min(rx, rz) * 2))); lo = min(rx, rz)
+    for u in np.linspace(-1, 1, n_ * 2 + 1):
+        e = np.array([x + (rx - lo) * u, z]) if rx > rz else np.array([x, z + (rz - lo) * u]); block(*e, lo * 1.15)
+        if not CFG.get('shallow'):
+            pits.append([*e, lo * .97])
+for c, r, rad in CFG.get('pits', []):                # огромные предметы: вулкан, древо, ледяная стена
+    x, z = P(c, r); pits.append([x, z, rad]); block(x, z, rad + .6)
+for c, r, rad in CFG.get('clear', []):               # поляны под будущие события: здесь ничего не растёт выше травы
+    block(*P(c, r), rad - .9)
 
 # --- растительность ---
 def free(x, z, pad, pathpad=.5, lipd=.45):
@@ -581,13 +607,15 @@ K = float((grid > 0).sum()) / 280                    # густота завис
 scatter(BIO['forest'], len(FOREST) * 5, lambda x, z, L: infor(x, z), .52, .8, 1.15, .35, .6, .45, .75, .16)
 scatter(['rock_a', 'rock_c', 'rock_b'], len(FOREST) // 2, lambda x, z, L: deep(x, z), .5, .6, .85, .25, .75, .15, .5)
 scatter(BIO['trees'], int(CFG.get('trees', 52) * K), lambda x, z, L: not infor(x, z) and not issand(x, z) and tight(x, z, .42) and math.hypot(x - VIL[0], z - VIL[1]) > 2.4, .9, .75, 1.1, .4, .6, .5, .8, .25)
-scatter(BIO['bush'], int(70 * K), lambda x, z, L: not issand(x, z) and corner(x, z, .8) and off_links(x, z, 1.2), .4, .7, 1.25, .1, .5, .3, .42)
+scatter(BIO['bush'], int(BIO.get('bushes', 70) * K), lambda x, z, L: not issand(x, z) and corner(x, z, .8) and off_links(x, z, 1.2), .4, .7, 1.25, .1, .5, .3, .42)
 scatter(['rock_a', 'rock_b', 'rock_b'], int(34 * K), lambda x, z, L: tight(x, z), .5, .45, .72, .25, .75, .15, .5)
 scatter(['pebbles'], int(60 * K), lambda x, z, L: issand(x, z), .5, .6, 1.3, .1, .3, .3)
 scatter(['log'], 4, lambda x, z, L: issand(x, z) and tight(x, z, .3), .8, .9, 1.2, .3, .5, .6, .4)
 tn = lambda x, z: tone[int(w2p(0, z)[1]), int(w2p(x, 0)[0])]
-scatter([BIO['tuft']], int((1100 if CFG['biome'] == 'snow' else 2300) * K), lambda x, z, L: not issand(x, z) and tn(x, z) > -.9, 0, .7, 1.25, -.05, .36, .1)
-scatter([BIO['tall']], int(380 * K), lambda x, z, L: not issand(x, z) and fz(x, z) > .1, 0, .7, 1.2, .05, .5, .15)
+scatter([BIO['tuft']], int(BIO.get('tufts', 1100 if CFG['biome'] == 'snow' else 2300) * K), lambda x, z, L: not issand(x, z) and tn(x, z) > -.9, 0, .7, 1.25, -.05, .36, .1)
+for name, k_, lo_, hi_, rad_ in CFG.get('accents', []):       # приметы земли: кристаллы, базальт, сугробы
+    scatter([name], k_, lambda x, z, L: tight(x, z, .3) and not infor(x, z), 1.3, lo_, hi_, rad_, .8, .7, .8, rad_)
+scatter([BIO['tall']], int(BIO.get('talls', 380) * K), lambda x, z, L: not issand(x, z) and fz(x, z) > .1, 0, .7, 1.2, .05, .5, .15)
 if BIO['flowers']:
     scatter(['flowers'], int(BIO['flowers'] * K), lambda x, z, L: not issand(x, z) and tn(x, z) > .5, 0, .8, 1.2, .05, .4, .2)
 scatter(['reeds'], int(90 * K), lambda x, z, L: L == 1 and .3 < sample(sand, x, z)[0] < .95, 0, .7, 1.15, .1, .5, .3)
@@ -600,6 +628,7 @@ while CFG.get('meadow') and len(sheep) < 9 and tries < 3000:
         sheep.append([round(float(x), 2), round(float(z), 2)])
 
 if TORN:
+    water = Mesh()
     sand = np.zeros(big.shape)                       # пляжа нет: трава доходит до самого обрыва
     for n in ('reeds', 'pebbles'):
         props.pop(n, None)
@@ -634,10 +663,33 @@ if TORN:
         cobbles(terrain, np.array([x, z]) - d * L_ / 2, np.array([x, z]) + d * L_ / 2, lambda px, pz, y=y: y + .05 if any(g.buffer(-.25).contains(Point(px, pz)) for g in shards) else None, trng)
     for name, x, z, ry, s, y in TORN['props']:
         put(name, x, z, ry, s, y)
+    bank, wet = hexc(CFG.get('bank', '#cdbf9c')), torn.STONE; hy = lambda x, z: float(height_top(np.array([x]), np.array([z]), max((L for L in (1, 2, 3, 4) if L == 1 or sample(sdf[L], x, z)[0] < 0)))[0])
+    mouths = [flow.river(water, terrain, q, f['w'], coast, hy, bank, wet, trng, f.get('drop', 17.)) for q, f in zip(streams, CFG.get('rivers', []))]
+    for c, r, rx, rz in CFG.get('lakes', []):
+        x, z = P(c, r); flow.lake(water, terrain, x, z, rx, rz, hy(x, z), bank, wet, trng)
+    for q in coast:                                  # то, что торчит из обрыва и свисает с него
+        ring = Polygon(q).exterior
+        for kinds, step, odds in TORN.get('rim', []):
+            for a in np.arange(trng.uniform(0, step), ring.length, step):
+                p = np.array(ring.interpolate(a).coords[0]); e = np.array(ring.interpolate((a + .6) % ring.length).coords[0]) - np.array(ring.interpolate((a - .6) % ring.length).coords[0]); e /= np.linalg.norm(e) + 1e-9; o = np.array([e[1], -e[0]])
+                if trng.random() > odds or calm is not None and np.linalg.norm(p - calm) < 2.6 or any(np.linalg.norm(p - m_) < 1.5 for m_ in mouths):
+                    continue
+                k = kinds[int(trng.integers(len(kinds)))]; y = float(height_top(np.array([p[0]]), np.array([p[1]]), 1)[0])
+                if k == 'spring':                    # родник бьёт прямо из разорванной земли
+                    y -= trng.uniform(.9, 1.7); f_ = p + o * .3; flow.fall(water, (f_[0], y, f_[1]), o, trng.uniform(.4, .9), trng.uniform(7, 15), trng)
+                    for _ in range(4):
+                        V, F = rock(trng.uniform(.2, .34), trng, pos=(f_[0] + trng.normal(0, .35), y - .05 + trng.normal(0, .12), f_[1] + trng.normal(0, .35)), sub=1); terrain.add(V, F, wet, jitter=.06, rng=trng)
+                else:
+                    put(k, p[0] - o[0] * .06, p[1] - o[1] * .06, math.atan2(o[0], o[1]), trng.uniform(.9, 1.15), y)
+    for c, r in CFG.get('pave', []):                 # мостовая: плиты лежат поверх земли, их можно снять, не трогая рельеф
+        for u, v in ((-.25, -.22), (.25, -.22), (-.25, .24), (.25, .24)):
+            x, z = P(c + u, r + v)
+            if trng.random() < .86 and sample(solid, x, z)[0] > -.35 and sample(sdf[2], x, z)[0] * (1 if grid[r, c] == 1 else -1) > .35 and off_links(x, z, 1.2):
+                put(('paving_a', 'paving_b')[int(trng.integers(2))], x, z, int(trng.integers(2)) * math.pi, .62, hy(x, z) + .02)
     main_p = Polygon(main)
     # трава там, где раньше был пляж: только мелкая, она никому не мешает
     k = 0
-    while k < 420:
+    while k < 420 * (CFG['thick'] if 'thick' in CFG else 1):
         x, z = trng.uniform(OX - 1, 1 - OX), trng.uniform(OZ - 1, 1 - OZ)
         if not main_p.contains(Point(x, z)) or main_p.exterior.distance(Point(x, z)) < .25 or sample(sdf[1], x, z)[0] < -3 or sample(sdf[2], x, z)[0] < .3 or sample(pathd, x, z)[0] < .4 or sample(solid, x, z)[0] < 0:
             k += .02; continue
@@ -667,6 +719,11 @@ json.dump(dict(
     links_cells=[dict(low=[b[0] - 2 * d[0], b[1] - 2 * d[1]], high=list(b), foot=[b[0] - d[0], b[1] - d[1]]) for b, d, _ in LINKS] + [dict(low=list(a), high=list(b)) for a, b in BRIDGES],
     map_origin=[X0, Z0], map_size=[NX * S, NZ * S],
     height_cols=hm.shape[1], height_rows=hm.shape[0], height_step=S * step, height=[round(float(v), 2) for v in hm.ravel()],
-    props=props, sheep=sheep, **({'sea': TORN['sea'], 'abyss': True, 'rim': np.round(main, 2).tolist()} if TORN else {})), open(f'{ROOT}/assets/maps/{ID}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
-n = save(f'{ROOT}/assets/models/{ID}.glb', {'terrain': terrain}, 1.6, False, 24)
+    props=props, sheep=sheep, **({'pits': np.round(pits, 2).tolist()} if pits else {}),
+    **({'land': CFG['land'], 'size': CFG['size'], 'spots': [dict(kind=k, at=np.round(P(c, r), 2).tolist(), room=rad) for k, c, r, rad in CFG['spots']]} if 'land' in CFG else {}),
+    **({'sea': TORN['sea'], 'abyss': True, 'rim': np.round(main, 2).tolist()} if TORN else {})), open(f'{ROOT}/assets/maps/{ID}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+path = f'{ROOT}/assets/models/{ID}.glb'
+n = save(path, {'terrain': terrain}, 1.6, False, 24)
+if TORN and water.tri:
+    save(path.replace('.glb', '_water.glb'), {'water': water}, 0)
 print('рельеф', n, 'треугольников;', {k: len(v) for k, v in props.items()})

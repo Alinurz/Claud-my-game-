@@ -1,0 +1,61 @@
+{
+	"sizes": {
+		"s": "малый",
+		"m": "средний",
+		"l": "большой"
+	},
+	"lands": {
+		"falls": {
+			"name": "Земля водопадов",
+			"sky": "clear",
+			"flow": {"deep_color": "5fb9c9", "light_color": "93dbe0", "foam_color": "f2fbf9", "speed": 1.0, "glow": 0.0}
+		},
+		"elder": {
+			"name": "Земля древа",
+			"sky": "clear",
+			"flow": {"deep_color": "62b3a8", "light_color": "9ad9c6", "foam_color": "eef9f1", "speed": 0.6, "glow": 0.0}
+		},
+		"town": {
+			"name": "Осколки города",
+			"sky": "clear",
+			"flow": {"deep_color": "6fbcc6", "light_color": "a5dfe2", "foam_color": "f2fbf9", "speed": 1.2, "glow": 0.0}
+		},
+		"gems": {
+			"name": "Земля кристаллов",
+			"sky": "sunset",
+			"flow": {"deep_color": "8a78e0", "light_color": "c3a8f5", "foam_color": "f3e6ff", "speed": 0.5, "glow": 0.5}
+		},
+		"frost": {
+			"name": "Ледяная земля",
+			"sky": "clear",
+			"flow": {"deep_color": "9fd2e6", "light_color": "c9ecf5", "foam_color": "f5fcff", "speed": 0.0, "glow": 0.0}
+		},
+		"ember": {
+			"name": "Огненная земля",
+			"sky": "sunset",
+			"flow": {"deep_color": "e8481c", "light_color": "ff9a35", "foam_color": "ffd873", "speed": 0.22, "glow": 1.0}
+		}
+	},
+	"heaviest": "town_l",
+	"before": {"island_01": "Тихая гавань", "shore_01": "Пустой берег"},
+	"isles": {
+		"falls_s": {"name": "Родник", "land": "falls", "size": "s"},
+		"falls_m": {"name": "Мельничная река", "land": "falls", "size": "m"},
+		"falls_l": {"name": "Тысяча ручьёв", "land": "falls", "size": "l"},
+		"elder_s": {"name": "Росток", "land": "elder", "size": "s"},
+		"elder_m": {"name": "Древо-великан", "land": "elder", "size": "m"},
+		"elder_l": {"name": "Корни мира", "land": "elder", "size": "l"},
+		"town_s": {"name": "Обломок улицы", "land": "town", "size": "s"},
+		"town_m": {"name": "Рыночная площадь", "land": "town", "size": "m"},
+		"town_l": {"name": "Верхний город", "land": "town", "size": "l"},
+		"gems_s": {"name": "Друза", "land": "gems", "size": "s"},
+		"gems_m": {"name": "Звенящий разлом", "land": "gems", "size": "m"},
+		"gems_l": {"name": "Сердце осколка", "land": "gems", "size": "l"},
+		"frost_s": {"name": "Льдинка", "land": "frost", "size": "s"},
+		"frost_m": {"name": "Замёрзшее озеро", "land": "frost", "size": "m"},
+		"frost_l": {"name": "Спящий ледник", "land": "frost", "size": "l"},
+		"ember_s": {"name": "Уголёк", "land": "ember", "size": "s"},
+		"ember_m": {"name": "Огненный брод", "land": "ember", "size": "m"},
+		"ember_l": {"name": "Старый вулкан", "land": "ember", "size": "l"}
+	}
+}

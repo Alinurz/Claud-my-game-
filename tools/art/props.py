@@ -565,6 +565,7 @@ MODELS = {
     'grass': lambda: blades(31, 7, .24, '#8aa663', '#c3d08a'), 'grass_tall': lambda: blades(32, 9, .42, '#93a765', '#dcd898', .16),
     'flowers': lambda: blades(33, 8, .24, '#8aa663', '#a9bf77', .2, ['#f6efe0', '#eab7bd', '#f0cd78']),
     'tree_red': lambda: leafy(16, 2.0, '#b5604c', '#e59a6c', .58), 'tree_bare': lambda: bare(17), 'pine_snow': lambda: pine(4, 2.6, '#5d8489', '#f4f8fa'),
+    'pine_violet': lambda: pine(5, 2.5, '#5d5a92', '#b79bd6'), 'tree_violet': lambda: leafy(18, 1.9, '#8a6fb5', '#dcb8ea', .56),
     'bush_gold': lambda: bush(23, '#b98a4e', '#e3c077'), 'bush_snow': lambda: bush(24, '#9db1b8', '#f3f7f9'), 'bush_heath': lambda: bush(25, '#8d6a94', '#cba3c6'),
     'grass_dry': lambda: blades(35, 7, .24, '#b39a55', '#e2cf8d'), 'tall_dry': lambda: blades(36, 9, .42, '#b09452', '#e6d59a', .16),
     'grass_snow': lambda: blades(37, 5, .2, '#b9c4c6', '#e9eef0'), 'grass_heath': lambda: blades(38, 8, .22, '#8f7a8c', '#cfa5c4'),

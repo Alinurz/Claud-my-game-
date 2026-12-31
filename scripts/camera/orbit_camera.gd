@@ -21,6 +21,7 @@ var yaw := 0.62
 var pitch := deg_to_rad(37)
 var size := HOME_SIZE
 var focus := Vector3.ZERO
+var reach := 1.0                ## размер острова: большой виден целиком и по нему можно дальше ходить
 var lift := LIFT                ## высота точки, вокруг которой крутится камера
 
 var cam := Camera3D.new()
@@ -168,7 +169,7 @@ func _seat(y: float) -> void:
 
 func reset_view() -> void:
 	_seat(LIFT)
-	_size_t = HOME_SIZE
+	_size_t = HOME_SIZE * reach
 	_focus_t = Vector3.ZERO
 	_pitch_t = deg_to_rad(37)
 
@@ -179,7 +180,7 @@ func fly_to(at: Vector3, y: float, p: float, s: float) -> void:
 	_spin = 0.0
 	_yaw_t = yaw + angle_difference(yaw, y)
 	_pitch_t = clampf(p, PITCH_MIN, PITCH_MAX)
-	_size_t = clampf(s, SIZE_MIN, SIZE_MAX)
+	_size_t = clampf(s, SIZE_MIN, SIZE_MAX * reach)
 	var k := (2.2 - at.y) / tan(_pitch_t)
 	_focus_t = _limit(Vector3(at.x + sin(y) * k, 0, at.z + cos(y) * k))
 
@@ -216,7 +217,7 @@ func touched(p: Vector2) -> Vector3:
 
 
 func _zoom_at(k: float, p: Vector2) -> void:
-	var s := clampf(_size_t * k, SIZE_MIN, SIZE_MAX)
+	var s := clampf(_size_t * k, SIZE_MIN, SIZE_MAX * reach)
 	var at := touched(p)
 	var axis := Vector3(sin(yaw), 0, cos(yaw)) * ((at.y - lift) / tan(pitch))  # где ось камеры проходит на этой высоте
 	var shift := (at - focus - axis) * (1.0 - s / _size_t)
@@ -235,8 +236,8 @@ func _pan(d: Vector2) -> void:
 
 ## Чем дальше камера, тем ближе к центру держится остров - потерять его нельзя.
 func _limit(f: Vector3) -> Vector3:
-	var r := lerpf(20.0, 5.0, clampf(inverse_lerp(9.0, SIZE_MAX, _size_t), 0.0, 1.0))
-	return Vector3(f.x, 0, f.z).limit_length(r)
+	var r := lerpf(20.0, 5.0, clampf(inverse_lerp(9.0, SIZE_MAX * reach, _size_t), 0.0, 1.0))
+	return Vector3(f.x, 0, f.z).limit_length(r * reach)
 
 
 func _process(dt: float) -> void:
