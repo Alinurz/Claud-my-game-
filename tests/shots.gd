@@ -395,15 +395,15 @@ func _heroes() -> void:
 		if not s.roam: break
 		await _frames(2)
 	print("ok касание человека открыло карточку" if not s.roam and s.picked == last.h.id else "FAIL касание в лагере")
-	s.picked = s.store.team[0]
+	s.picked = s.store.team[0]   # считать пятёрку по числу нельзя: кто-то вправе отказаться плыть
 	s.refresh()
 	await _frames(3)
 	await _press("Убрать из пятёрки")
 	await _frames(3)
-	print("ok убран" if s.store.team.size() == 4 else "FAIL убрать")
+	print("ok убран" if not s.store.team.has(s.picked) else "FAIL убрать")
 	await _press("Взять в пятёрку")
 	await _frames(3)
-	print("ok взят обратно" if s.store.team.size() == 5 else "FAIL взять")
+	print("ok взят обратно" if s.store.team.has(s.picked) else "FAIL взять")
 	await _press("На «Пустой берег»")
 	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка")
 	var b: SortieScreen = main.screen
