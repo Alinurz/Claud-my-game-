@@ -22,6 +22,7 @@
 - 0.6.1: замыслы врага видны по поведению, «Засада» и «Ждать сигнала», расчёт боя по частям.
 - 0.6.2: ровный путь в плане боя, план двумя касаниями, пехота и стрелки действуют парой.
 - 0.6.3: самостоятельность своих отрядов, прямые маршруты, плашка стычки с камерой сбоку.
+- 0.8.4: суставы воинов осады: метки предплечья, голени и оружия в UV.y (`Q`, `GRIP` в soldiers.py), позы в soldier.gdshader (`cut_arm`), смотр поз `res://tests/lineup.tscn -- ФАЙЛ.png [x]`.
 - 0.8.3: `HeroRules`, `Knobs`, `Lab`, `Report`, `ReportCard`, `HeroStore.use/lab`, `Sortie.tape/start/steps/again`, `Siege.OWN/FOES`, `Benchmark` по экранам; `Trails` (дороги вылазки), `Roll` в ui.gd (прокрутка), `HeroLook.foe`, `Body.wit`, `Sortie._gather/_gap/_open`; проверки walk_test, stuck_test, lab_test.gd, `-- lab`, повтор replay.gd. Поход, поселение и арена из меню удалены (`Arena` остался стендом тестов).
 - 0.8.2: `Absence` (часы ухода), `Routine` (дела, стройка, походы без игрока, рассказ), `assets/content/camp.json`, `Camp.catch_up`, `HeroesScreen._camp/_raise/returned`, проверки away_test.gd и `-- away`. В подземелья с игроком пока войти нельзя.
 - 0.8.1: `Body.craft`, `Sortie._choose/_daring/_warn/_scheme/_act_role/_warned`, `Mind.wary`, `HeroStore.level/depth`, `HeroesScreen._roam`, проверки flex_test и horde_test, кадры движений `sortie_shots.gd -- ПАПКА fight moves`.
@@ -35,6 +36,5 @@
 - 0.6.4: упругие удары, разлёт строя, глухие звуки, воины крупнее, лучники слушаются приказа.
 
 ## Дальше
-1. Бой отрядов в осаде без взмаха всем телом (soldier.gdshader), обещано Alinur отдельно после 0.8.3.
-2. 0.9 «Осколки» по docs/CONCEPT_REVIEW.md, сначала правки по отзыву о 0.8.1-0.8.3. Новые острова, четыре монстра (рисунки показать Alinur до модели в игре), бестиарий, отчёт ботов с графиками.
-3. Дальше по таблице версий в docs/CONCEPT_REVIEW.md.
+1. 0.9 «Осколки» по docs/CONCEPT_REVIEW.md, сначала правки по отзыву о 0.8.1-0.8.3. Новые острова, четыре монстра (рисунки показать Alinur до модели в игре), бестиарий, отчёт ботов с графиками.
+2. Дальше по таблице версий в docs/CONCEPT_REVIEW.md.
