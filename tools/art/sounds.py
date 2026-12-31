@@ -46,9 +46,7 @@ def voice(f0, f1, d, s, form=((640, 1), (1150, .6), (2500, .25)), rough=.5):
 if __name__ == '__main__':
     for i in range(6): save(f'clash_{i}', mix(.34, (.02, 1, steel(100 + i * 9)), (0, .25, swish(i, .12)), (.05 + .02 * (i % 3), .4 if i % 2 else 0, scrape(200 + i))), .5)
     for i in range(4): save(f'block_{i}', mix(.24, (0, 1, wood(300 + i * 5)), (0, .18 * (i % 2), steel(340 + i, .2))), .55)
-    for i in range(4): save(f'hit_{i}', mix(.24, (0, .5, swish(400 + i, .1)), (.05, 1, thud(82 + 9 * i, .18, 410 + i)), (.05, .9, noise(.12, 450, 2300, 420 + i) * env(.12, .002, 45))), .6)
     for i in range(4): save(f'arrow_{i}', mix(.3, (0, 1, swish(500 + i, .26, 1100 + 200 * i, 5200)), (0, .5, thud(170 + 20 * i, .1, 510 + i))), .34)
-    for i in range(3): save(f'stuck_{i}', mix(.16, (0, 1, wood(530 + i, .14)), (0, .4, noise(.05, 900, 4000, 540 + i) * env(.05, .001, 90))), .4)
     for i, (a, b) in enumerate(((168, 104), (142, 92), (190, 120), (128, 86))): save(f'fall_{i}', mix(.52, (0, 1, voice(a, b, .3, 600 + i)), (.26, .7, thud(70, .22, 620 + i)), (.27, .25, noise(.2, 300, 2500, 630 + i) * env(.2, .004, 26))), .42)
     # глухой удар по телу: низкий толчок, плотный шлепок, без верхов; укол копьём короче и мягче; крик раненого; строй валится
     for i in range(6): save(f'thump_{i}', mix(.3, (.0, 1, thud(58 + 6 * i, .28, 1200 + i)), (.0, .8, noise(.1, 160, 900, 1210 + i) * env(.1, .001, 42)), (.02, .3, noise(.14, 500, 1700, 1220 + i) * env(.14, .006, 34))), .75)
@@ -56,18 +54,15 @@ if __name__ == '__main__':
     for i, (a, b) in enumerate(((205, 120), (176, 98), (228, 150), (150, 84), (190, 88))): save(f'cry_{i}', mix(.62, (0, 1, voice(a, b, .42 + .03 * i, 1260 + i, ((760, 1), (1220, .55), (2300, .12)), .7))), .38)
     for i in range(3): save(f'crash_{i}', mix(.7, (0, 1, thud(48 + 5 * i, .4, 1280 + i)), *[(.05 + .07 * k, .6 - .06 * k, wood(1290 + i * 9 + k)) for k in range(6)], (.02, .5, noise(.5, 120, 1100, 1330 + i) * env(.5, .004, 9)), (.08, .3, voice(150 + 20 * i, 105, .35, 1340 + i))), .8)
     crowd = [(np.random.default_rng(700 + i).uniform(0, .09), .8, voice(120 + 13 * (i % 6), 170 + 11 * (i % 5), .62 + .04 * (i % 4), 710 + i, ((720, 1), (1180, .7), (2600, .3)))) for i in range(11)]
-    save('shout_0', mix(.95, *crowd), .5)
     save('charge_0', mix(1.1, *crowd, *[(.12 * k, .55, thud(66 + k % 2 * 8, .16, 740 + k)) for k in range(8)]), .6)
     d = 1.9; x = t(d); f = 146 * (1 + .012 * np.sin(2 * np.pi * 5 * x)) * (1 - .06 * np.exp(-x * 9)); p = 2 * np.pi * np.cumsum(f) / SR
     save('horn_0', sum(np.sin(p * m) / m ** 1.1 for m in range(1, 9)) * np.minimum(1, x / .12) * np.clip((d - x) / .5, 0, 1), .55)
-    d = 2.6; x = t(d); f = 73 * (1 + .015 * np.sin(2 * np.pi * 4 * x)) * (1 - .1 * np.exp(-x * 5)); p = 2 * np.pi * np.cumsum(f) / SR
-    save('boss_0', sum(np.sin(p * m + m) / m ** .8 for m in range(1, 14)) * np.minimum(1, x / .2) * np.clip((d - x) / .9, 0, 1) + noise(d, 40, 300, 760) * env(d, .1, 1.5) * .6, .65)
     r = np.random.default_rng(6); c = noise(2.2, 100, 700, 60) * .35
     for _ in range(60): i = r.integers(0, len(c) - 500); c[i:i + 400] += noise(.02, 800, 6000, int(i))[:400] * np.exp(-np.arange(400) / 70) * r.uniform(.3, 1)
     save('fire_0', c * np.clip(t(2.2) * 4, 0, 1) * np.clip((2.2 - t(2.2)) * 1.5, 0, 1), .5)
     save('slam_0', mix(.8, (0, 1, thud(46, .7, 70)), (0, .8, noise(.8, 40, 500, 71) * env(.8, .002, 8)), (.03, .3, noise(.6, 500, 2500, 72) * env(.6, .02, 9))), .85)
-    save('splash_0', noise(.7, 400, 5000, 80) * env(.7, .05, 6), .45); save('trap_0', mix(.4, (0, .8, steel(810, .25)), (.02, 1, wood(820)), (.06, .7, thud(80, .2, 830))), .6)
-    save('build_0', mix(.75, (0, 1, wood(840)), (.24, .8, wood(850)), (.46, 1, wood(860))), .5); save('coin_0', mix(.5, *[(.055 * i + .01 * (i % 2), .9 - .13 * i, modes(.16, 2300, 8200, 12, 40, 90, 870 + i)) for i in range(5)]), .32)
+    save('splash_0', noise(.7, 400, 5000, 80) * env(.7, .05, 6), .45)
+    save('coin_0', mix(.5, *[(.055 * i + .01 * (i % 2), .9 - .13 * i, modes(.16, 2300, 8200, 12, 40, 90, 870 + i)) for i in range(5)]), .32)
     save('tap_0', mix(.07, (0, 1, modes(.07, 240, 900, 7, 90, 150, 880)), (0, .3, noise(.03, 800, 2500, 881) * env(.03, .0005, 160))), .22)
     save('order_0', mix(.3, (0, .8, thud(105, .14, 890)), (.1, 1, thud(88, .18, 891)), (0, .12, noise(.2, 900, 3000, 892) * env(.2, .001, 60))), .5)
     def tone(d, f, k, part=((1, 1),)): x = t(d); return sum(a * np.sin(2 * np.pi * f * m * x) * np.exp(-x * k * m ** .5) for m, a in part)

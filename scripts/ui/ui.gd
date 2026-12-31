@@ -6,6 +6,9 @@ const INK := Color("4a5560")
 const SOFT := Color("7b858c")
 const TEAL := Color("6f9fa3")
 const CORAL := Color("cf6f5e")
+const GOOD := Color("5fae69")     ## удача, здоровье, готовность
+const DEEP := Color("3f6f78")     ## второстепенная кнопка
+const GOLD := Color("d8a03c")     ## звёзды и награды
 const PAPER := Color(1, 0.99, 0.96, 0.94)
 const FONT := preload("res://assets/fonts/Philosopher-Regular.ttf")
 const BOLD := preload("res://assets/fonts/Philosopher-Bold.ttf")
@@ -34,6 +37,14 @@ static func label(text: String, size := 21, bold := false, color := INK) -> Labe
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## Подпись в несколько строк, по ширине места.
+static func wrap(text: String, color := INK) -> Label:
+	var l := label(text, 19, false, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
 
 

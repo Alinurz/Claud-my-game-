@@ -1,53 +1,55 @@
 # Карта проекта (читать первой, 1 минута)
 
-В репозитории две игры с общей основой. **Развиваем только «Героев».**
+Одна игра: герои, их лагерь и вылазки. Битвы отрядами (осада, арена, походы) удалены после 0.8.4; последний код с ними в истории git: коммит b240fd5.
 
-| Часть | Где | Статус |
+| Часть | Где |
+|---|---|
+| Герои: призыв, лагерь, вылазка пятёрки | `scripts/hero/` |
+| Общая основа: остров, камера, погода, звук, кнопки, замер | `scripts/island/`, `camera/`, `weather.gd`, `world.gd`, `sfx.gd`, `ui/`, `perf/` |
+| Модели и острова | `tools/art/*.py` создают `assets/`, руками не править |
+
+Пока без дела, ждут 0.9: 28 островов `isle_*` (около 54 МБ) и генератор `island_plan.gd`, `island_maker.gd`.
+
+## Герои: четыре папки в `scripts/hero`
+| Папка | Что внутри | Знает о картинке |
 |---|---|---|
-| Герои: призыв, лагерь, вылазка пятёрки | `scripts/hero/` | развиваем |
-| Большие битвы отрядами: осада (поход, арена и вторжение удалены в 0.8.3) | `scripts/battle/`, `scripts/meta/`, часть `scripts/ui/` | работает, заморожено, чинить только поломки |
-| Общая основа: остров, камера, погода, звук, кнопки | `scripts/island/`, `camera/`, `weather.gd`, `world.gd`, `sfx.gd`, `ui/ui.gd` | трогать осторожно, нужна обеим |
-| Модели и острова | `tools/art/*.py` создают `assets/` | руками assets не править |
+| `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская | нет |
+| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `SortieStrike`, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
+| `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence` | нет |
+| `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `HeroLook` | это она и есть |
 
-## Герои: кто за что отвечает
-`HeroMaker` придумывает человека → `HeroStore` хранит людей, кристаллы, погибших (`user://heroes.json`) → `HeroesScreen` лагерь и призыв → `Sortie` считает вылазку без окна (`Body` один человек, `Mind` его решения, `SortieSave` снимок посреди вылазки) → `SortieView` рисует, `SortieScreen` принимает касания → `SortieResult` итог → `Camp` вечер в лагере (связывает `HeroStore` и `Life`).
-Внешность: `HeroLook` собирает и красит, `HeroRig` ставит позы, `Portrait` лицо для карточек. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
+Порядок людей: `HeroMaker` → `HeroStore` (`user://heroes.json`) → `HeroesScreen` → `Sortie` → `SortieView`. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
+`tests/arch_test.gd` следит: расчёт не обращается к картинке, названий врагов и ремёсел в коде нет, файлы не длиннее 600 строк.
 
 ## Где менять
 | Хочу поменять | Файл |
 |---|---|
-| ремесло, черты, страхи, мечты, имена, прошлое, шансы, цены, волны | `assets/content/*.json`, читает `content.gd` |
-| как собирается человек, перевод старых сохранений | `hero_maker.gd` (`make`, `upgrade`) |
-| чувства, дружба, горе, отказы, отставка, Горнило без графики | `life.gd`, `person.gd`, `assets/content/life.json` |
-| решения героя | `mind.gd`, `think`; в `sortie.gd` `_pick` (кого бить), `_skill` (приёмы) |
-| чем и как бьёт, промахи, уклонение | `sortie.gd`, `MOVES`, `_choose`, `_warn`; умение `craft` в `trades.json`; позы `hero_rig.gd`, `_bake` |
-| замыслы высадки | `sortie.gd`, `_scheme`, `_assign`, `_act_role` |
-| опасное место | `Mind.wary`, `Sortie._warned` |
-| слушает ли герой знак, слова отказа | `mind.gd`, `heed`, `words`; знаки `Sortie.sign_to` |
-| события вечера, готовность плыть, просьбы | `camp.gd` |
-| регуляторы, мастерская, рассказ для повтора | `hero_rules.gd`, `lab.gd`, `report.gd`, `report_card.gd`, `HeroStore.use` |
-| дела людей, стройка, походы без игрока, рассказ о них | `routine.gd`, `assets/content/camp.json` |
-| сколько игрока не было | `absence.gd` (user://away.json) |
-| награды, цена призыва, сила врага по ступеням опасности | `economy.json`, `HeroStore.threat` |
-| поведение врага на вылазке | `sortie.gd`, `_foe_mind`, `_warn` |
-| силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG`; `economy.json` `foe_first`, `foe_per_level` |
-| ум врага | `sortie.gd`, `Body.wit`, `_gather`, `_gap`, `_open`, `_foe_do`; регулятор `wits` |
-| дороги на вылазке, застревание | `trails.gd`, `Body.wedge` |
-| тело врага | `HeroLook.foe`, модели `tools/art/heroes.py` `raider` |
-| сохранение, итог вылазки | `hero_store.gd` |
-| позы и удары | `hero_rig.gd` |
-| остров вылазки | `tools/art/shores.py`; рваный край, слои земли, корни, обломки: `torn.py`, ключ `torn` в плане (только вид, клетки и высоты не меняет; вода на `sea`) |
-| остров, создаваемый телефоном | `island_plan.gd` (план), `island_maker.gd` (рельеф) |
+| нового врага вылазки или его нрав, вид, предел в мастерской | `assets/content/foes.json` |
+| удары, серии, длину оружия, общие числа боя | `assets/content/combat.json` |
+| ремесло: приём, кто лечит, кто жжёт, внешность | `assets/content/trades.json` (`special`, `heals`, `casts`, `prey`, `beards`, `hat`) |
+| черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
+| шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
+| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Sortie.PLACE` |
+| чувства, дружба, горе, отставка | `camp/life.gd`, `person.gd`, `life.json` |
+| дела людей, стройка, походы без игрока | `camp/routine.gd`, `camp.json` |
+| решения героя, слушает ли знак | `sortie/mind.gd` (`think`, `heed`, `words`) |
+| кого бить, приёмы ремёсел, спасение | `sortie/sortie_hero.gd` |
+| поведение врага, замыслы высадки | `sortie/sortie_foe.gd` |
+| удары, защита, стрелы | `sortie/sortie_strike.gd` |
+| раны и смерть | `sortie/sortie_hurt.gd` |
+| ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |
+| позы и удары на экране | `view/hero_rig.gd`, модели `tools/art/heroes.py` |
+| рваный край острова: обрыв, слои земли, корни, обломки | `tools/art/torn.py`, ключ `torn` в `shores.py` (только вид, клетки и высоты не меняет; вода на высоте `sea`) |
 
 ## Неочевидное
 - Одно зерно даёт одну и ту же вылазку до мелочей: `Sortie` берёт случай только из своего `rng`, шаг всегда 1/60 с. Не ломать, на этом держатся проверки.
 - `Sortie` не трогает узлы сцены. Одна вылазка без окна считается примерно за 1 с.
 - JSON возвращает все числа дробными, целые надо приводить (`HeroStore.load_saved`).
 - Изменение `island_plan.gd` или `island_maker.gd` меняет все острова, созданные по номеру.
-- Приказ отрядам в больших битвах важнее всего. Герои по новой концепции решают сами.
+- Герои решают сами, знаки игрока только подсказка.
 
 ## Проверить и собрать
-Герои: `tools/check.sh`, `tools/sim.sh 48` (вылазки на четырёх ядрах), `camp_test.gd -- ЗЕРНО ВЫЛАЗОК` (бот живёт в лагере), `-- heroes`, `-- fits`. Поведение менялось нарочно: `print_test.gd -- save`. Общая основа: ещё `run_tests.gd`, `battle_tests.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
+Герои: `tools/check.sh`, `tools/sim.sh 48` (вылазки на четырёх ядрах), `camp_test.gd -- ЗЕРНО ВЫЛАЗОК` (бот живёт в лагере), `-- heroes`, `-- fits`. Поведение менялось нарочно: `print_test.gd -- save`. Общая основа: ещё `run_tests.gd`, `tiers_test.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
 
 ## Что читать дальше
 PROGRESS.md (где мы), GAME_DESIGN.md часть 1 (что хочет Alinur), docs/CONCEPT_REVIEW.md (порядок версий), docs/TECH_PLAN.md (технические этапы), BUGS.md. Остальное по теме.

@@ -1,0 +1,318 @@
+class_name SortieFoe
+extends RefCounted
+## Враги: высадка и её замысел, кого бить, когда ждать своих, окружать и отходить.
+## Состояние вылазки лежит в Sortie (so), здесь только правила.
+
+
+## Чёрный прилив выносит врагов из воды.
+static func land(so: Sortie, side: String, list: Array) -> void:
+	var from := Content.v2(so.isle.sides[side])
+	var at := Vector3.ZERO
+	so._party += 1
+	list = list.duplicate()
+	for k in (so.level - 1) / 2:   # чем опаснее, тем многочисленнее и пестрее
+		var extra: Array = Content.combat.reinforce
+		list.append(extra[(so._party + k) % extra.size()])
+	var plan := SortieFoe.scheme(so, list)
+	var mid := so.data.nearest_stand(from.lerp(so.camp, 0.45), so.data.height_at(from.lerp(so.camp, 0.45)) + 0.1)
+	for i in list.size():
+		var c: String = list[i]
+		var f := Body.new()
+		so._id += 1
+		f.id = so._id
+		f.team = 1
+		f.cls = c
+		var foe: Dictionary = Content.foes[c]
+		f.style = foe.style
+		f.size = float(foe.size) * (1.15 if float(foe.size) < 1.25 else 1.07)   # на экране враг крупнее модели, великаны чуть меньше
+		f.max_hp = float(foe.hp) * Sortie.FOE_HP * so.ease_
+		f.hp = f.max_hp
+		f.dmg = float(foe.dmg) * Sortie.FOE_DMG * so.ease_ * float(foe.get("dmg_k", 1.0))
+		f.speed = float(foe.speed) * 1.05
+		f.reach = maxf(0.62, float(foe.reach) + 0.22)
+		f.mass = float(foe.mass)
+		f.radius = 0.2 * f.size
+		f.pos = so.data.nearest_stand(from + Vector2((i % 3 - 1) * 0.7, (i / 3) * 0.7 - 0.5), so.data.height_at(from))
+		f.y = so.data.floor_at(f.pos, so.data.height_at(from) + 0.3) - 0.55
+		f.vy = 1.2
+		f.air = true
+		f.face = atan2(so.camp.x - f.pos.x, so.camp.y - f.pos.y)
+		f.spot = so.rng.randf() * TAU
+		f.party = so._party
+		f.craft = clampf(float(foe.craft) + 0.07 * (so.level - 1) + so.rng.randf_range(-0.06, 0.1), 0.05, 0.95)
+		f.wit = clampf((0.3 + 0.06 * (so.level - 1) + float(foe.wit) + 0.1 * sin(so._id * 2.4)) * HeroRules.k("wits"), 0.0, 1.0)
+		f.nerve = so.rng.randf() + (1.0 if foe.get("big", false) else 0.0)
+		SortieFoe.assign(so, f, plan, i, list, from, mid)
+		f.think = i * 0.05
+		f.show_t = so.rng.randf() * 5.0
+		at = f.v3()
+		so.foes.append(f)
+	so.event.emit("tide", at, side)
+	so.event.emit("scheme", at, plan)
+	for h in so.heroes:
+		if h.up() and h.hero.weak == "water":
+			Mind.scare(so, h, Content.people.weak.water.jolt)
+	var eye := so.nearest(so.heroes, from, 60.0)
+	if eye:
+		so.say(eye, "alarm", "%s видит врага" % eye.hero.name)
+
+
+# ---------- враги ----------
+## Замысел высадки. Чем опаснее место, тем реже прут напролом.
+static func scheme(so: Sortie, list: Array) -> String:
+	if list.size() < 4 or so.rng.randf() > 0.3 + 0.14 * so.level:
+		return "rush"
+	var can := ["split", "bait"]
+	if list.any(Content.foe.bind("wall")) and list.any(Content.foe.bind("archer")):
+		can.append("wall")
+	return can[so.rng.randi() % can.size()]
+
+
+static func assign(so: Sortie, f: Body, plan: String, i: int, list: Array, from: Vector2, mid: Vector2) -> void:
+	if Content.foe(f.cls, "big"):
+		return
+	match plan:
+		"split":   # половина заходит сбоку
+			if i % 2 == 1:
+				var side := (so.camp - from).normalized().orthogonal() * (4.5 if so._party % 2 else -4.5)
+				f.role = "flank"
+				f.role_at = so.data.nearest_stand(so.camp + side, so.data.height_at(so.camp + side) + 0.1)
+				f.role_t = 16.0
+		"bait":    # двое дразнят и отбегают, остальные ждут
+			f.role = "bait" if i < 2 else "lurk"
+			f.role_at = so.data.nearest_stand(mid + Vector2.from_angle(i * 1.7) * 0.9, so.data.height_at(mid) + 0.1)
+			f.role_t = 26.0
+		"wall":    # щиты впереди, остальные за ними
+			if not Content.foe(f.cls, "wall"):
+				f.role = "behind"
+				f.role_t = 22.0
+
+
+## Замыслы врага: true, если он занят своим делом и в драку пока не лезет.
+static func act_role(so: Sortie, b: Body, h: Body, dt: float) -> bool:
+	if b.role == "":
+		return false
+	b.role_t -= dt
+	var l := h.pos.distance_to(b.pos)
+	if b.role_t <= 0.0 or b.jolt_t < 0.5 and b.role != "back":
+		b.role = ""
+		return false
+	match b.role:
+		"flank":
+			if b.pos.distance_to(b.role_at) < 1.0 or l < 1.7:
+				b.role = ""
+				return false
+			SortieMove.walk(so, b, b.role_at, dt, 1.2)
+		"bait":
+			if b.role_at != Vector2.INF and b.ran:   # отбегает к засаде
+				if b.pos.distance_to(b.role_at) > 0.9:
+					SortieMove.walk(so, b, b.role_at, dt, 1.25)
+					return true
+				b.ran = false
+				if l < 4.5:
+					b.role = ""
+				return true
+			if l < 2.3:
+				b.ran = true
+				so.event.emit("jeer", b.v3(), b)
+				return true
+			SortieMove.walk(so, b, h.pos, dt, 1.1)
+		"lurk":
+			if l < 3.6 or so.foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
+				for f in so.foes:   # все разом
+					if f.party == b.party:
+						f.role = ""
+				return false
+			if b.pos.distance_to(b.role_at) > 0.5:
+				SortieMove.walk(so, b, b.role_at, dt, 1.0)
+			else:
+				SortieMove.turn(b, h.pos, dt)
+				SortieMove.body(so, b, Vector2.ZERO, dt)
+		"behind":
+			var s: Body = null
+			for f in so.foes:
+				if not f.dead and Content.foe(f.cls, "wall") and f.party == b.party and (s == null or f.pos.distance_to(b.pos) < s.pos.distance_to(b.pos)):
+					s = f
+			if s == null or l < 2.4 or s.foe and s.pos.distance_to(s.foe.pos) < 1.4 or Content.foe(b.cls, "archer") and l < 5.5:
+				b.role = ""
+				return false
+			SortieMove.walk(so, b, s.pos - (h.pos - s.pos).normalized() * 0.9 + Vector2.from_angle(b.spot) * 0.3, dt, 1.0)
+		"back":   # ранен или остался один: отходит к своим
+			var o := SortieFoe.comrade(so, b)
+			var to: Vector2 = o.pos + (o.pos - h.pos).normalized() * 0.9 if o else b.pos + (b.pos - h.pos).normalized() * 2.0
+			if l > 4.5 and (o == null or o.pos.distance_to(b.pos) < 1.4):
+				SortieMove.turn(b, h.pos, dt)
+				SortieMove.body(so, b, Vector2.ZERO, dt)
+				return true
+			SortieMove.walk(so, b, so.data.nearest_stand(to, b.y), dt, 1.2)
+	return true
+
+
+static func comrade(so: Sortie, b: Body) -> Body:
+	var best: Body = null
+	for f in so.foes:
+		if f != b and not f.dead and f.role != "back" and (best == null or f.pos.distance_squared_to(b.pos) < best.pos.distance_squared_to(b.pos)):
+			best = f
+	return best
+
+
+static func think(so: Sortie, b: Body) -> void:
+	# раненый и нестойкий один раз отходит к своим, одиночка ждёт подмоги
+	if b.role == "" and not b.ran and b.mass < 4.0:
+		var o := SortieFoe.comrade(so, b)
+		var weak := b.hp < b.max_hp * 0.32 and b.nerve < 0.45
+		var alone := b.nerve < 0.35 + 0.05 * so.level and o != null and o.pos.distance_to(b.pos) > 4.0 and so.count(so.heroes, b.pos, 3.0) >= 2
+		if weak or alone:
+			b.ran = true
+			b.role = "back"
+			b.role_t = 4.0
+			so.event.emit("fled", b.v3(), b)
+	var best: Body = null
+	var best_v := -INF
+	for h in so.heroes:
+		if h.dead or h.aboard or h.carrier or h.board > 0.0:
+			continue
+		var d := h.pos.distance_to(b.pos)
+		var v := -d + (1.0 if h == b.foe else 0.0)
+		if h.down:
+			# лежачего добивают, только если рядом никто не держит оборону
+			if so.count(so.heroes.filter(func(q: Body) -> bool: return q.up()), h.pos, 2.2) > 0:
+				continue
+			v -= 4.0
+		if h.carried:
+			v += 1.5
+		if Content.foe(b.cls, "stalker") and Content.job(h.trade, "prey"):
+			v += 3.5
+		v -= 0.55 * SortieFoe.attackers(so, h, b)
+		# умелый враг ищет слабое место: раненого, отставшего, стоящего спиной
+		v += b.craft * (1.6 * (1.0 - h.hp / h.max_hp) + (1.2 if so.count(so.heroes, h.pos, 2.5) <= 1 else 0.0) + (0.8 if h.foe and h.foe != b else 0.0))
+		if v > best_v:
+			best_v = v
+			best = h
+		if Content.foe(b.cls, "archer"):   # стрелок с головой бьёт по раненым и по тем, кто лечит
+			v += b.wit * (2.0 * (1.0 - h.hp / h.max_hp) + (1.5 if Content.job(h.trade, "support") else 0.0))
+			if v > best_v:
+				best_v = v
+				best = h
+	b.foe = best
+
+
+## Враг подставился: оглушён, лежит, промахнулся с размаху или стоит спиной.
+static func open(h: Body, from: Vector2) -> bool:
+	return h.stun > 0.1 or h.lying > 0.0 or h.act != "" and h.struck and h.act_t > h.act_len * 0.5 and h.act_t < h.act_len * 0.85 or absf(angle_difference(h.face, atan2(from.x - h.pos.x, from.y - h.pos.y))) > 1.9
+
+
+## Ждёт отставших своих, чтобы навалиться вместе. Под стрелами не ждёт.
+static func gather(so: Sortie, b: Body, h: Body, l: float, dt: float) -> bool:
+	if b.wit < 0.35 or l < 3.4 or l > 5.5 or b.wait_t > 4.5 or b.jolt_t < 1.5 or b.mass > 4.0:
+		return false
+	var late := 0
+	var here := 0
+	for f in so.foes:
+		if f != b and not f.dead and f.party == b.party and f.role == "":
+			var d := f.pos.distance_to(h.pos)
+			late += 1 if d > l + 2.0 and d < 16.0 else 0
+			here += 1 if d <= l + 2.0 else 0
+	if late <= here:
+		return false
+	b.wait_t += dt
+	SortieMove.turn(b, h.pos, dt)
+	SortieMove.body(so, b, Vector2.ZERO, dt)
+	return true
+
+
+## В какую сторону обходить: туда, где своих меньше, тогда героя берут в кольцо.
+static func gap(so: Sortie, b: Body, h: Body) -> float:
+	var me := (b.pos - h.pos).angle()
+	var pull := 0.0
+	for f in so.foes:
+		if f != b and not f.dead and f.foe == h and f.pos.distance_to(h.pos) < 3.0:
+			var a := angle_difference((f.pos - h.pos).angle(), me)
+			pull += signf(a) * maxf(0.0, 1.0 - absf(a) / 2.2)
+	return pull
+
+
+static func attackers(so: Sortie, h: Body, but: Body) -> int:
+	var n := 0
+	for f in so.foes:
+		if f != but and not f.dead and f.foe == h:
+			n += 1
+	return n
+
+
+static func do_turn(so: Sortie, b: Body, dt: float) -> void:
+	var h := b.foe
+	if h == null or h.dead or h.aboard:
+		SortieMove.body(so, b, Vector2.ZERO, dt)
+		return
+	if SortieFoe.act_role(so, b, h, dt):
+		return
+	var d := h.pos - b.pos
+	var l := d.length()
+	SortieMove.turn(b, h.pos, dt)
+	if Content.foe(b.cls, "archer"):
+		if l < 6.0 and l > 1.4 and so.sight(b, h):
+			if b.cool <= 0.0:
+				b.cool = 2.6 + so.rng.randf()
+				SortieStrike.begin(b, "shoot", 1.0)
+			elif l < 2.2 + 1.4 * b.wit:   # отходит, а сообразительный ещё и за спины своих
+				var o := SortieFoe.comrade(so, b) if b.wit > 0.4 else null
+				if o and not Content.foe(o.cls, "archer") and o.pos.distance_to(b.pos) < 6.0:
+					SortieMove.walk(so, b, so.data.nearest_stand(o.pos + (o.pos - h.pos).normalized() * 1.6, b.y), dt, 1.0)
+				else:
+					SortieMove.body(so, b, -d.normalized() * b.speed * 0.6, dt)
+			else:
+				SortieMove.body(so, b, Vector2.ZERO, dt)
+			return
+		if l > 1.4:
+			SortieMove.walk(so, b, h.pos, dt, 1.0)
+			return
+	var need := b.reach + 0.2
+	if SortieFoe.gather(so, b, h, l, dt):
+		return
+	if l > 2.6:
+		SortieMove.walk(so, b, h.pos + Vector2.from_angle(b.spot) * 0.7, dt, 1.12)
+		return
+	# бьют не больше двоих сразу, остальные ходят кругом и ждут
+	var busy := 0
+	for f in so.foes:
+		if f != b and not f.dead and f.foe == h and f.turn_t > 0.0:
+			busy += 1
+	if b.turn_t <= 0.0 and b.cool <= 0.0 and busy < Sortie.CROWD + (1 if b.wit > 0.6 else 0):
+		b.turn_t = 2.4
+	elif b.turn_t <= 0.0 and l < 2.0 and b.act == "" and b.wit > 0.15 and SortieFoe.open(h, b.pos) and so.rng.randf() < dt * 5.0 * b.wit:
+		b.turn_t = 1.2   # поймал на ошибке: бьёт вне очереди
+		b.cool = 0.0
+	if b.turn_t > 0.0 or h.down:
+		if l < need and b.cool <= 0.0:
+			var brute := Content.foe(b.cls, "big")
+			var n := SortieStrike.choose(so, b, h, l)
+			SortieStrike.begin(b, n, 1.35 if brute else 0.76 if Content.foe(b.cls, "stalker") else lerpf(1.05, 0.82, b.craft))
+			b.cool = b.act_len + so.rng.randf_range(0.3, 1.1) * (1.15 - 0.5 * b.craft)
+			b.turn_t = b.act_len
+			SortieStrike.warn(so, b, h)
+			return
+		if b.cool <= 0.0 and l > 1.2 and l < 2.0 and b.mass < 4.0 and absf(h.y - b.y) < 0.3 and not h.down and so.rng.randf() < dt * SortieHero.daring(b):
+			SortieStrike.begin(b, "leap" if Content.foe(b.cls, "stalker") else "tackle", 0.85)
+			b.breath -= 0.4
+			b.cool = b.act_len + 0.8
+			b.turn_t = b.act_len
+			SortieStrike.warn(so, b, h)
+			return
+		SortieMove.walk(so, b, h.pos, dt, 1.05)
+		return
+	# ударил и сразу назад, пока не ответили
+	if b.wit > 0.2 and l < 1.15 and b.cool > 0.25 and b.breath > 0.35 and b.mass < 4.0 and h.foe == b and h.ready() and so.facing(h, b) and so.rng.randf() < dt * 3.0 * b.wit * (1.8 if Content.foe(b.cls, "stalker") else 1.0):
+		SortieStrike.begin(b, "hop", 0.42)
+		b.run = -d.normalized() * 2.6
+		b.breath -= 0.3
+		return
+	var ring := 1.55 + 0.12 * (b.id % 4)
+	var turn := 1.0 if b.id % 2 == 0 else -1.0
+	var gap := SortieFoe.gap(so, b, h) if b.wit > 0.3 else 0.0
+	if absf(gap) > 0.15:
+		turn = -signf(gap) * 1.6
+	elif b.craft > 0.25 and h.foe != b:   # пока герой занят другим, заходит за спину
+		turn = signf(angle_difference(atan2(-d.x, -d.y), h.face + PI))
+	var v := d.normalized() * clampf(l - ring, -0.8, 0.8) * 1.4 + d.orthogonal().normalized() * turn * 0.5
+	SortieMove.body(so, b, v * b.speed * 0.6, dt)

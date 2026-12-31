@@ -1,0 +1,314 @@
+class_name HeroesScreen
+extends CanvasLayer
+## Лагерь на берегу: что случилось за вечер, кто готов плыть, призыв по одному человеку и память о погибших.
+
+signal left
+signal go(team: Array)
+
+const CAMP := Vector2(-1.0, 3.6)
+const YARD := Vector2(1.0, 2.3)     ## здесь тренируются
+var store: HeroStore
+var world: World
+var camp: Camp
+var news: Array = []           ## записи прошедшего вечера
+var tab := "people"           ## evening, camp, people, summon, memory, rules, lab
+var picked := 0
+var rng := RandomNumberGenerator.new()
+var _root: MarginContainer
+var _rigs: Array[HeroRig] = []
+var _clock := 0.0
+var _newcomer: HeroRig
+var _light: MeshInstance3D
+var _light_k := 0.0
+var _queue: Array = []
+var _busy := false
+var _free_l: Label
+var _keep := 0
+var _keep_lab := 0
+var roam := false              ## панели убраны, камерой можно летать по лагерю
+var _builds: Array[Node3D] = []
+var _folk: Array[Dictionary] = []   ## кто сейчас в лагере: {h, rig, pos, to, wait, walk, amp}
+
+
+func setup(s: HeroStore, w: World, evening := []) -> void:
+	store = s
+	camp = Camp.new(s)
+	camp.catch_up()
+	mark_doing()
+	news = s.camp.get("evening", [])
+	settle_team()
+	world = w
+	rng.randomize()
+	_root = Ui.root(self)
+	_light = MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.42
+	tube.bottom_radius = 0.5
+	tube.height = 7.0
+	tube.cap_top = false
+	tube.cap_bottom = false
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/beam.gdshader")
+	tube.material = m
+	_light.mesh = tube
+	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_light.visible = false
+	world.add_child(_light)
+	if HeroStore.lab and news.is_empty():
+		tab = "lab"
+	elif store.list.is_empty():
+		tab = "summon"
+	elif not evening.is_empty() or s.camp.get("unread", false):
+		tab = "evening"
+	CampScene.gather(self)
+	refresh()
+
+
+## Игра снова на экране: лагерь рассказывает, что было без игрока.
+func returned() -> void:
+	if _busy or camp.catch_up() < 1:
+		return
+	news = store.camp.get("evening", [])
+	tab = "evening"
+	roam = false
+	world.camera.input_enabled = false
+	settle_team()
+	mark_doing()
+	CampScene.gather(self)
+	refresh()
+
+
+## Чем каждый занят прямо сейчас.
+func mark_doing() -> void:
+	for p in camp.life.here():
+		p.hero["doing"] = camp.routine.decide(p)
+
+
+## Кто не готов плыть, в пятёрку не входит.
+func settle_team() -> void:
+	store.team = store.team.filter(func(i: int) -> bool: return camp.ready(i).go)
+
+
+## Летать по лагерю: панели прячутся, камера свободна. Касание человека открывает его карточку.
+func set_roam(on: bool) -> void:
+	roam = on
+	world.camera.input_enabled = on
+	if on:
+		if not world.camera.tapped.is_connected(on_tap):
+			world.camera.tapped.connect(on_tap)
+	refresh()
+	aim()
+
+
+func on_tap(at: Vector2) -> void:
+	if not roam:
+		return
+	var best := {}
+	var far := 60.0
+	for f in _folk:
+		var d := world.camera.cam.unproject_position((f.rig as HeroRig).position + Vector3(0, 0.35, 0)).distance_to(at)
+		if d < far:
+			far = d
+			best = f
+	if best.is_empty():
+		return
+	Sfx.play("tap", -6.0)
+	picked = best.h.id
+	tab = "people"
+	set_roam(false)
+
+
+func aim() -> void:
+	if roam:
+		return
+	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9, "camp": -1.9, "rules": -1.9, "lab": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
+
+
+func refresh() -> void:
+	for c in _root.get_children():
+		c.queue_free()
+	var all := Control.new()
+	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(all)
+	var top := Ui.row(12)
+	all.add_child(top)
+	var back := RoundButton.new("back", 58)
+	back.pressed.connect(func() -> void:
+		if roam: set_roam(false)
+		else: left.emit())
+	top.add_child(back)
+	if roam:
+		var hint := Ui.label("Водите пальцем, сводите два. Коснитесь человека", 20)
+		var plate := Ui.panel(hint)
+		plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
+		top.add_child(plate)
+		return
+	for t: Array in [["lab", "Мастерская"] if HeroStore.lab else ["summon", "Призыв"], ["evening", "Вечер"], ["camp", "Лагерь"], ["people", "Люди"], ["memory", "Память"]]:
+		top.add_child(Ui.button(t[1], func() -> void:
+			tab = t[0]
+			aim()
+			refresh(), Ui.CORAL if tab == t[0] else Ui.TEAL, 160.0 if t[0] == "lab" else 130.0))
+	var cr := Ui.row(8)
+	cr.add_child(Ui.Icon.new("star", 26.0, Color("6fb0d8")))
+	cr.add_child(Ui.label("%d" % store.crystals, 24, true))
+	var purse := Ui.panel(cr)
+	purse.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
+	purse.visible = not HeroStore.lab
+	top.add_child(purse)
+	var tune := RoundButton.new("sliders", 58)
+	tune.name = "tune"
+	tune.active = tab == "rules"
+	tune.pressed.connect(func() -> void:
+		tab = "people" if tab == "rules" else "rules"
+		aim()
+		refresh())
+	top.add_child(tune)
+	var eye := RoundButton.new("eye", 58)
+	eye.name = "roam"
+	eye.pressed.connect(set_roam.bind(true))
+	top.add_child(eye)
+	if tab != "summon":
+		_free_l = null
+	match tab:
+		"evening":
+			TabNews.evening(self, all)
+		"camp":
+			TabNews.builds(self, all)
+		"people":
+			TabPeople.show(self, all)
+		"summon":
+			_summon(all)
+		"memory":
+			TabNews.memory(self, all)
+		"rules":
+			TabTune.rules(self, all)
+		"lab":
+			TabTune.lab(self, all)
+
+
+func side(all: Control, v: Control, right := false, width := 470.0) -> void:
+	var p := Ui.panel(v)
+	p.anchor_top = 0.0
+	p.anchor_bottom = 1.0
+	p.offset_top = 70
+	if right:
+		p.anchor_left = 1.0
+		p.anchor_right = 1.0
+		p.offset_left = -width
+		p.offset_right = 0
+	else:
+		p.offset_right = width
+	all.add_child(p)
+
+
+func _summon(all: Control) -> void:
+	var v := Ui.column(9)
+	v.add_child(Ui.label("Призыв", 28, true))
+	v.add_child(Ui.wrap("Маяк возвращает по одному человеку. Звёзды говорят, сколько он помнит о прошлом, а не сколько в нём силы."))
+	var odds: Array = Content.economy.stars
+	var s := ""
+	for i in odds.size():
+		s += "%s  %d%%%s" % ["★".repeat(i + 1), odds[i], "" if i == odds.size() - 1 else "\n" if i == 2 else "    "]
+	v.add_child(Ui.wrap(s, Color("b07d24")))
+	v.add_child(Ui.wrap("Следующий придёт не ниже ★★" if store.dry >= HeroStore.PITY or store.lost >= 3 else "Не ниже ★★ через %d" % (HeroStore.PITY - store.dry) + " или после трёх неудачных вылазок", Ui.SOFT))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(gap)
+	_free_l = Ui.label("", 19)
+	v.add_child(_free_l)
+	var fr := Ui.button("Призвать бесплатно", call_up.bind(1, true), Ui.CORAL, 380.0)
+	fr.name = "free"
+	fr.visible = store.free_in() == 0
+	v.add_child(fr)
+	for n: int in [5] if fr.visible else [1, 5]:
+		var b := Ui.button("%s за %d" % ["Призвать одного" if n == 1 else "Призвать пятерых", n * HeroStore.PRICE], call_up.bind(n, false), Ui.TEAL if fr.visible or n == 1 else Ui.CORAL, 380.0)
+		b.disabled = store.crystals < n * HeroStore.PRICE
+		v.add_child(b)
+	side(all, v, true, 420.0)
+
+
+func call_up(n: int, free: bool) -> void:
+	if _busy:
+		return
+	_queue.clear()
+	for i in n:
+		var h := store.summon(rng, free)
+		if not h.is_empty():
+			_queue.append(h)
+	camp = Camp.new(store)
+	camp.keep()
+	settle_team()
+	next_newcomer()
+
+
+## Столб света, из него выходит один человек. Остальные ждут своей очереди.
+func next_newcomer() -> void:
+	if _newcomer:
+		_newcomer.queue_free()
+		_newcomer = null
+	if _queue.is_empty():
+		_busy = false
+		_light.visible = false
+		CampScene.gather(self)
+		refresh()
+		return
+	_busy = true
+	for c in _root.get_children():
+		c.queue_free()
+	var h: Dictionary = _queue.pop_front()
+	for f in _folk:
+		f.rig.visible = false
+	var p := CAMP + Vector2(0.2, 1.7)
+	var at := Vector3(p.x, world.data.height_at(p), p.y)
+	world.camera.fly_to(at + Vector3(0.55, 0.42, 0), 0.0, deg_to_rad(16), 3.2)
+	_light.position = at + Vector3(0, 3.3, 0)
+	_light.visible = true
+	_light_k = 0.0
+	(_light.mesh as CylinderMesh).material.set_shader_parameter("tint", [Color("dfe8ea"), Color("dfe8ea"), Color("8fd0f0"), Color("c79af0"), Color("ffcf6a"), Color("ff9a6a")][h.stars])
+	Sfx.play("charge", -12.0)
+	await get_tree().create_timer(0.9).timeout
+	if not is_inside_tree():
+		return
+	_newcomer = HeroRig.create(h.look, HeroMaker.style(h))
+	world.add_child(_newcomer)
+	world.weather.add_surface(_newcomer.mat)
+	_newcomer.position = at
+	_newcomer.pose[HeroRig.ROOT] = Vector3(0, 0.5, 0)
+	_newcomer.pose[HeroRig.CHEST] = Vector3(0.9, 0, 0)
+	Sfx.play("coin" if h.stars < 3 else "win", -10.0)
+	var all := Control.new()
+	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(all)
+	var v := Ui.column(10)
+	v.add_child(TabPeople.about(self, h))
+	v.add_child(Ui.button("Дальше" if _queue.is_empty() else "Следующий, ещё %d" % _queue.size(), next_newcomer, Ui.CORAL, 380.0))
+	side(all, v, true, 420.0)
+
+
+func _process(dt: float) -> void:
+	_clock += dt
+	for i in _rigs.size():
+		var r := _rigs[i]
+		var g := HeroRig.rest(r.style)
+		r.gait(g, 0.0, false)
+		if fmod(_clock + i * 2.3, 11.0) < 1.6:
+			g[HeroRig.HEAD] += Vector3(0, 0.6 if i % 2 else -0.6, 0)
+			g[HeroRig.HAND_L] = Vector3(0.15, 0.33 + 0.05 * sin(_clock * 6.0), 0.13)
+		r.goal = g
+		r.settle(dt)
+	for f in _folk:
+		if not f.still:
+			CampScene.stroll(self, f, dt)
+	if _newcomer:
+		var g := HeroRig.rest(_newcomer.style)
+		_newcomer.gait(g, 0.0, false)
+		_newcomer.stiff = 120.0
+		_newcomer.damp = 13.0
+		_newcomer.goal = g
+		_newcomer.settle(dt)
+	if _light.visible:
+		_light_k = _light_k + dt
+		(_light.mesh as CylinderMesh).material.set_shader_parameter("power", smoothstep(0.0, 0.5, _light_k) * (1.0 - 0.92 * smoothstep(1.0, 2.0, _light_k)))
+	if _free_l and is_instance_valid(_free_l):
+		var t := store.free_in()
+		_free_l.text = "" if t == 0 else "Бесплатный призыв через %d:%02d:%02d" % [t / 3600, t / 60 % 60, t % 60]

@@ -1,0 +1,126 @@
+class_name Content
+extends RefCounted
+## Содержимое игры про героев: таблицы из assets/content/*.json. Числа и тексты там, действия в коде.
+## Новое ремесло, черта, страх или мечта добавляются в таблицу. Ошибки в таблицах ловит problems().
+
+static var trades: Dictionary = _read("trades")
+static var usual: Dictionary = _read("traits").usual       ## человек без особых черт
+static var traits: Dictionary = _read("traits").list
+static var people: Dictionary = _read("people")
+static var isles: Dictionary = _read("isles")
+static var economy: Dictionary = _read("economy")
+static var life: Dictionary = _read("life")
+static var camp: Dictionary = _read("camp")
+static var foes: Dictionary = _read("foes")     ## враги вылазки: ум, умение, оружие, вид
+static var combat: Dictionary = _read("combat") ## удары, серии и общие числа боя
+static var _forms := RegEx.create_from_string("\\[([^|\\]]*)\\|([^\\]]*)\\]")
+
+
+static func _read(file: String) -> Dictionary:
+	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/content/%s.json" % file))
+	if j is Dictionary:
+		return j
+	push_error("Не читается assets/content/%s.json" % file)
+	return {}
+
+
+## Текст в нужном роде: «[Знал|Знала] каждый замок».
+static func say(text: String, fem: bool) -> String:
+	return _forms.sub(text, "$2" if fem else "$1", true)
+
+
+static func v2(a: Array) -> Vector2:
+	return Vector2(a[0], a[1])
+
+
+## Есть ли у ремесла или у вида врага такое свойство. Код спрашивает о свойстве, а не о названии.
+static func job(trade: String, flag: String) -> bool:
+	return trades.get(trade, {}).has(flag)
+
+
+static func foe(cls: String, flag: String) -> bool:
+	return foes.get(cls, {}).has(flag)
+
+
+## Числа характера: обычный человек плюс отличия каждой черты и мечты.
+static func soul(h: Dictionary) -> Dictionary:
+	var s := usual.duplicate()
+	var first := true
+	for t: String in h.traits:
+		var do: Dictionary = traits[t].do
+		for k: String in do:
+			# первая черта задаёт число как есть, следующие добавляют своё отличие от обычного
+			s[k] = do[k] if first else s[k] + do[k] - usual[k]
+		first = false
+	var dream: Dictionary = people.dreams.get(h.get("dream", ""), {}).get("do", {})
+	for k: String in dream:
+		s[k] += dream[k]
+	s.rest = clampf(s.rest, 0.05, 0.6)
+	s.leash = clampf(s.leash, 4.0, 9.0)
+	s.save = maxf(s.save, 0.2)
+	s.pause = maxf(s.pause, 0.2)
+	s.alarm = maxf(s.alarm, 0.0)
+	return s
+
+
+## Ошибки в таблицах: пустой список, если всё в порядке.
+static func problems() -> Array[String]:
+	var bad: Array[String] = []
+	for t: String in trades:
+		for k: String in ["title", "fem", "rank", "weight", "style", "weapon", "hp", "dmg", "skill", "cloth", "trim", "speed", "mass", "dodge", "craft"]:
+			if not trades[t].has(k):
+				bad.append("ремесло %s: нет поля %s" % [t, k])
+		if people.past.get(t, []).size() < 3:
+			bad.append("ремесло %s: меньше трёх историй" % t)
+		if not camp.work.has(t):
+			bad.append("ремесло %s: нет работы в лагере" % t)
+	for b: String in camp.builds:
+		if not ResourceLoader.exists("res://assets/models/%s.glb" % camp.builds[b].model):
+			bad.append("постройка %s: нет модели %s" % [b, camp.builds[b].model])
+	for c: String in foes:
+		for k: String in ["name", "one", "max", "style", "hp", "speed", "dmg", "reach", "mass", "size", "craft", "wit", "look"]:
+			if not foes[c].has(k):
+				bad.append("враг %s: нет поля %s" % [c, k])
+		if not combat.combo.has(foes[c].get("style", "")):
+			bad.append("враг %s: нет серии ударов для оружия" % c)
+	for t: String in trades:
+		if not combat.reach.has(trades[t].style) or not combat.combo.has(trades[t].style):
+			bad.append("ремесло %s: оружие %s не описано в combat.json" % [t, trades[t].style])
+	for style: String in combat.combo:
+		for m: String in combat.combo[style]:
+			if not combat.moves.has(m):
+				bad.append("серия %s: нет удара %s" % [style, m])
+	for c: String in combat.reinforce:
+		if not foes.has(c):
+			bad.append("подкрепление: нет врага %s" % c)
+	for t: String in traits:
+		var o: Dictionary = traits[t]
+		for k: String in ["name", "fem", "about", "do", "anti", "brow", "weight"]:
+			if not o.has(k):
+				bad.append("черта %s: нет поля %s" % [t, k])
+		for k: String in o.do:
+			if not usual.has(k):
+				bad.append("черта %s: неизвестное число %s" % [t, k])
+		for k: String in o.anti:
+			if not traits.has(k):
+				bad.append("черта %s: нет черты %s" % [t, k])
+			elif not traits[k].anti.has(t):
+				bad.append("черта %s не дружит с %s, а обратно не записано" % [t, k])
+	for d: String in people.dreams:
+		for k: String in people.dreams[d].do:
+			if not usual.has(k):
+				bad.append("мечта %s: неизвестное число %s" % [d, k])
+	if economy.stars.reduce(func(a: float, b: float) -> float: return a + b) != 100:
+		bad.append("шансы звёзд не дают 100")
+	if people.memory.size() != economy.stars.size():
+		bad.append("описаний памяти не столько же, сколько звёзд")
+	for i: String in isles:
+		var t := -1.0
+		for w: Array in isles[i].waves:
+			if w[0] < t or not isles[i].sides.has(w[1]):
+				bad.append("остров %s: волна на %s с" % [i, w[0]])
+			t = w[0]
+			for c: String in w[2]:
+				if not foes.has(c):
+					bad.append("остров %s: нет врага %s" % [i, c])
+	return bad

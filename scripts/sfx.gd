@@ -3,7 +3,7 @@ extends Node
 ## Звуки боя. Не больше двенадцати сразу, одинаковые звуки прореживаются, дальние тише.
 ## Частые удары не звенят поодиночке: общий гул схватки играет одной петлёй, отдельные удары редки.
 
-const FILES := {"thump": 6, "stab": 4, "cry": 5, "crash": 3, "clash": 6, "arrow": 4, "stuck": 3, "hit": 4, "block": 4, "horn": 1, "boss": 1, "fall": 4, "shout": 1, "charge": 1, "fire": 1, "slam": 1, "trap": 1, "build": 1, "coin": 1,
+const FILES := {"thump": 6, "stab": 4, "cry": 5, "crash": 3, "clash": 6, "arrow": 4, "block": 4, "horn": 1, "fall": 4, "charge": 1, "fire": 1, "slam": 1, "coin": 1,
 	"tap": 1, "win": 1, "lose": 1, "order": 1, "splash": 1}
 static var me: Sfx
 static var enabled := true
@@ -70,6 +70,6 @@ static func play(kind: String, volume := 0.0, gap := 0.05) -> void:
 			me._last[kind] = now + randf() * gap * 0.7
 			p.stream = me._bank[kind].pick_random()
 			p.volume_db = volume
-			p.pitch_scale = randf_range(0.88, 1.12) if not kind in ["win", "lose", "horn", "tap", "boss", "coin"] else 1.0
+			p.pitch_scale = randf_range(0.88, 1.12) if not kind in ["win", "lose", "horn", "tap", "coin"] else 1.0
 			p.play()
 			return

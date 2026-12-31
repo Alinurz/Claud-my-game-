@@ -173,13 +173,6 @@ func reset_view() -> void:
 	_pitch_t = deg_to_rad(37)
 
 
-func look_to(p: Vector3, s := 0.0) -> void:
-	_seat(LIFT)
-	if s > 0.0:
-		_size_t = s
-	_focus_t = _limit(p)
-
-
 ## Плавно встаёт так, чтобы точка at оказалась в середине экрана.
 func fly_to(at: Vector3, y: float, p: float, s: float) -> void:
 	_seat(LIFT)

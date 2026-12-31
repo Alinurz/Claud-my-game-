@@ -1,11 +1,11 @@
 extends Node
-## Приложение: переходы между меню, картой похода, боем и прогулкой; настройки и звук моря.
+## Приложение: переходы между меню, лагерем, вылазкой и прогулкой; настройки и звук моря.
 
 const SETTINGS := "user://settings.cfg"
 
 var world: World
 var screen: Node
-var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "own": true, "fps": false, "record": 0, "siege": {}}
+var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "fps": false}
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
 var _hint: Label
@@ -87,15 +87,13 @@ func menu() -> void:
 	world.camera.input_enabled = false
 	var m := MenuScreen.new()
 	_set_screen(m)
-	m.setup(int(settings.record), BattleSave.load_saved().get("info", {}).get("mode", ""))
+	m.setup()
 	m.picked.connect(_on_menu)
 	_cover(0.0)
 
 
 func _on_menu(what: String) -> void:
 	match what:
-		"endless":
-			endless(BattleSave.load_saved("siege"))
 		"walk":
 			walk()
 		"heroes":
@@ -108,45 +106,6 @@ func _on_menu(what: String) -> void:
 			menu()
 
 
-func endless(saved := {}) -> void:
-	var info: Dictionary = saved.get("info", {"mode": "siege", "island": "new_%d" % (randi() % 1000000), "sky": _siege_sky()})  # каждая осада на новом острове
-	await open_world(info.island, info.sky)
-	var b := BattleScreen.new()
-	b.endless = true
-	b.difficulty = 1.5
-	b.supplies = 6
-	b.info = info
-	b.state = saved.get("state", {})
-	b.rules = Siege.clean(settings.siege)
-	b.rules_changed.connect(func() -> void:
-		settings.siege = b.rules.duplicate(true)
-		save_settings())
-	b.left.connect(menu)
-	_set_screen(b)
-	var team: Array = []
-	for cls: String in Siege.team(b.rules):
-		team.append({"cls": cls, "level": 1, "title": UnitTypes.T[cls].title})
-	b.setup(world, team, WaveMaker.make(1.5, randi(), 3), randi())
-	_cover(0.0)
-	var r: Dictionary = await b.finished
-	BattleSave.erase()
-	var best: bool = not r.tuned and r.wave > int(settings.record)
-	if best:
-		settings.record = r.wave
-		save_settings()
-	var res := ResultScreen.new()
-	add_child(res)
-	res.setup("Новый рекорд" if best else "Осада окончена", [["ship", Ui.INK, "Волн отбито: %d. %s" % [r.wave - 1, "Свои правила, в рекорд не идёт" if r.tuned else "Лучший результат: %d" % int(settings.record)]], ["skull", Ui.INK, "Повержено налётчиков: %d" % r.kills]], "В меню")
-	await res.closed
-	res.queue_free()
-	menu()
-
-
-func _siege_sky() -> String:
-	var id: String = Siege.SKY[Siege.clean(settings.siege).sky]
-	return id if Weather.PRESETS.has(id) else ["clear", "sunset"].pick_random()
-
-
 ## Лагерь героев: люди, призыв, память.
 func heroes(store: HeroStore = null, news := []) -> void:
 	if store == null:
@@ -157,7 +116,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 		if not saved.is_empty():   # игру закрыли посреди вылазки
 			sortie(store, [], saved)
 			return
-	await open_world("shore_01", "tide")
+	await open_world(Sortie.PLACE, "tide")
 	world.camera.input_enabled = false
 	var s := HeroesScreen.new()
 	_set_screen(s)
@@ -169,7 +128,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 
 ## Вылазка пятёрки. Погибшие погибают навсегда, итог пишется сразу.
 func sortie(store: HeroStore, team: Array, saved := {}) -> void:
-	await open_world("shore_01", "tide")
+	await open_world(Sortie.PLACE, "tide")
 	var b := SortieScreen.new()
 	_set_screen(b)
 	b.setup(world, team, randi(), store.threat(), saved, store.level)
@@ -180,8 +139,8 @@ func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	b.keep()
 	_cover(0.0)
 	var so: Sortie = await b.finished
-	var got := store.settle(so, "shore_01")
-	var news := Camp.new(store).evening(so, "shore_01")
+	var got := store.settle(so, Sortie.PLACE)
+	var news := Camp.new(store).evening(so, Sortie.PLACE)
 	SortieSave.clear()
 	var res := SortieResult.new()
 	add_child(res)
@@ -201,7 +160,7 @@ func walk(told := "") -> void:
 	_cover(0.0)
 
 
-## Замер скорости в том, во что играют: вылазка, лагерь, осада.
+## Замер скорости в том, во что играют: вылазка и лагерь.
 func measure(sec := 8.0) -> void:
 	var b := Benchmark.new()
 	b.app = self
@@ -230,8 +189,7 @@ func save_settings() -> void:
 func apply_settings() -> void:
 	Engine.max_fps = 60 if settings.fps60 else 30
 	Sfx.enabled = settings.sound
-	BattleScreen.haptics = settings.buzz
-	BattleScreen.self_rule = settings.own
+	SortieScreen.haptics = settings.buzz
 	if world:
 		world.weather.sun.shadow_enabled = settings.shadows
 	if settings.sound and not sound.playing:
@@ -249,10 +207,6 @@ func _notification(what: int) -> void:
 			if not screen.paused:
 				screen.toggle_pause()
 			screen.keep()
-		if screen is BattleScreen and not screen.paused:
-			screen.toggle_pause()  # звонок не должен стоить острова
-		if screen is BattleScreen:
-			screen.save()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		Absence.back()
 		if screen is HeroesScreen:
@@ -260,9 +214,7 @@ func _notification(what: int) -> void:
 		sound.stream_paused = false
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and fade.color.a < 0.05:
 		# системная кнопка «назад»: из боя без вопроса не выходим
-		if screen is BattleScreen:
-			screen.hud.toggle_menu()
-		elif screen is SortieScreen:
+		if screen is SortieScreen:
 			screen.toggle_menu()
 		elif screen is MenuScreen:
 			get_tree().quit()
