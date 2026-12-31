@@ -5,6 +5,7 @@ extends Node3D
 const MODELS := "res://assets/models/%s.glb"
 static var NO_SHADOW: Array = Content.props.no_shadow
 static var FINE: Array = Content.props.fine              ## травинки и цветы, издали не видны
+static var BUSHES: Array = Content.props.bushes
 static var GROUND: Dictionary = Content.land.ground
 static var CHIMNEYS: Dictionary = Content.props.chimneys      ## откуда идёт дым
 
@@ -21,6 +22,8 @@ var _fine_on := true
 var _leaf: ShaderMaterial
 var data: IslandData
 var surface := ShaderMaterial.new()
+var low := ShaderMaterial.new()  ## трава и кусты: их приминают
+var wear := Wear.new()           ## вытоптанное и выжженное
 var cloth := ShaderMaterial.new()
 var sea: MeshInstance3D
 var water: ShaderMaterial        ## реки, озёра и лава, есть не на каждом острове
@@ -33,6 +36,12 @@ func build(d: IslandData) -> void:
 	data = d
 	surface.shader = preload("res://shaders/surface.gdshader")
 	cloth.shader = preload("res://shaders/cloth.gdshader")
+	wear.setup(d)
+	low.shader = surface.shader
+	low.set_shader_parameter("soft", 1.0)
+	low.set_shader_parameter("worn_map", wear.texture)
+	low.set_shader_parameter("map_origin", d.map_origin)
+	low.set_shader_parameter("map_size", d.map_size)
 	_terrain()
 	_water()
 	if data.abyss:
@@ -60,6 +69,7 @@ func _terrain() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/ground.gdshader")
 	m.set_shader_parameter("ground_map", _map("ground", data.ground_image))
+	m.set_shader_parameter("worn_map", wear.texture)
 	m.set_shader_parameter("map_origin", data.map_origin)
 	m.set_shader_parameter("map_size", data.map_size)
 	for k: String in GROUND[data.biome]:
@@ -184,7 +194,7 @@ func _place(model: String, items: Array) -> void:
 					mi.set_script(preload("res://scripts/life/bobbing.gd"))
 				add_child(mi)
 		_:
-			_multi(model, mesh_of(model), xf, surface)
+			_multi(model, mesh_of(model), xf, low if model in FINE or model in BUSHES else surface)
 
 
 ## Высокие предметы между камерой и бойцами просвечивают, чтобы схватку было видно. Зовут несколько раз в секунду.
@@ -361,6 +371,12 @@ func burn(model: String, index: int) -> void:
 		mm.set_instance_transform(index, Transform3D(t.basis * Basis.from_scale(Vector3(1.0, 1.0 - 0.38 * k, 1.0)), t.origin)), 0.0, 1.0, 3.0)
 
 
+## Цвет голой почвы этой земли.
+func soil() -> Color:
+	return Color(GROUND[data.biome].soil_color)
+
+
 func _process(dt: float) -> void:
+	wear.present(dt)
 	for b in _blades:
 		b.rotate_z(-dt * 0.55)

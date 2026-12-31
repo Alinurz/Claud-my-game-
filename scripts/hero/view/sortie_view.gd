@@ -22,6 +22,7 @@ var _arrow: MultiMesh
 var _boat: Node3D
 var _climbs := Climbs.new()
 var fx := StrikeFx.new()           ## следы ударов, кровь, пыль
+var ground := GroundFx.new()       ## следы, борозды, пыль и комья
 var _boat_k := 0.0
 var _sail := 0.0
 var _slow_t := 0.0
@@ -46,6 +47,8 @@ func setup(s: Sortie, w: World) -> void:
 	_rings = Draw.marks(self, 1.0, 0.9, 12, 0.3)
 	add_child(fx)
 	fx.setup(so.data)
+	add_child(ground)
+	ground.setup(world.island)
 	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), world.island.surface, 80)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.022, 0.022, 0.6)
@@ -92,6 +95,7 @@ func present(dt: float) -> void:
 		_hero(b, rigs[b], dt * slow)
 	_foes(dt * slow)
 	fx.present(dt * slow)
+	ground.present(dt * slow)
 	_uncover_t -= dt
 	if _uncover_t <= 0.0:
 		_uncover_t = 0.15
@@ -224,6 +228,11 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		var beat := Duel.beat(b)
 		if beat > 0.72 and beat < 1.4:
 			fx.sweep(b, r)
+			ground.scrape(b, r.blade()[1])
+		else:
+			ground.lift(b)
+	if b.up() and b.board <= 0.0:
+		ground.tread(b)
 	if b.team == 0 and b.dead and b.dead_t > 5.0:
 		_bury(b, r)
 
@@ -238,7 +247,7 @@ func _bury(b: Body, r: HeroRig) -> void:
 	m.rotation.y = b.face
 	add_child(m)
 	_graves[b] = m
-	fx.puff(b.v3(0.2), "grave")
+	ground.leave("grave", b.v3())
 
 
 ## Враг сделан из тех же костей, что и герой, поэтому замахивается рукой, а не всем телом.
@@ -394,7 +403,7 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			fx.puff(at, "sparks", Vector3(0, 0.6, 0) + (who[1] as Body).v3().direction_to((who[0] as Body).v3()))
 			Sfx.at(kind, at)
 			if who[2]:
-				fx.puff((who[1] as Body).v3(0.05), "land")
+				ground.leave("skid", (who[1] as Body).v3(), (who[1] as Body).push)
 				shaken.emit(0.2)
 		"broken":
 			fx.puff(at, "clash")
@@ -402,7 +411,7 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 		"miss":
 			fx.missed(who)
 			if Duel.MOVES[(who as Body).act].kind == "chop":   # тяжёлое ушло в землю
-				fx.puff((who as Body).v3() + Vector3(sin(who.face), 0.1, cos(who.face)) * 0.7, "land")
+				ground.leave("chop", (who as Body).v3() + Vector3(sin(who.face), 0, cos(who.face)) * (who as Body).reach)
 		"kill":
 			Sfx.at("kill", at)
 		"many":
@@ -410,11 +419,12 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			shaken.emit(0.5)
 			Sfx.at("many", at)
 		"slam":
-			fx.puff(at + Vector3(0, 0.1, 0), "slam")
+			ground.leave("slam", at)
 			shaken.emit(0.7)
 			Sfx.at("slam", at)
 		"blast":
 			fx.puff(at, "blast")
+			ground.leave("burn", at)
 			fx.puff(at + Vector3(0, 0.2, 0), "blast_core")
 			shaken.emit(0.45)
 			Sfx.at("blast", at)
@@ -427,12 +437,12 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 				add_child(u)
 				_bubbles[who] = u
 		"stumble", "bowl":
-			fx.puff(at + Vector3(0, 0.06, 0), "fall")
+			ground.leave("fall", at)
 			Sfx.at("stumble", at)
 		"jeer":
 			Sfx.at("jeer", at)
 		"roll", "land":
-			fx.puff(at + Vector3(0, 0.06, 0), "land")
+			ground.leave("fall" if kind == "land" else "land", at)
 			if kind == "land":
 				Sfx.at("land", at)
 		"heal", "raise":

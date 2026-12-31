@@ -5,23 +5,23 @@
 	"biomes": ["meadow", "autumn", "snow", "heath"],
 	"houses": ["house_a", "house_b", "house_c", "house_d"],
 	"paint": {
-		"meadow": {"grass": ["b9c987", "a6c07c", "9ab877", "b4c48a"], "sand": "ecdcb6", "rock": ["c3b5ac", "a4979c", "7f7689"], "forest": ["pine_a", "pine_b", "pine_c"], "trees": ["tree_a", "tree_b", "tree_a", "birch", "tree_pink"], "bush": ["bush_a", "bush_b"], "tuft": "grass", "tall": "grass_tall", "flowers": 260},
-		"autumn": {"grass": ["d6c27c", "c9b56c", "bfa964", "cdb878"], "sand": "e6d2ac", "rock": ["bfae9f", "a08f8d", "7d7079"], "forest": ["tree_gold", "tree_red", "pine_b"], "trees": ["tree_gold", "tree_red", "birch", "tree_bare"], "bush": ["bush_gold", "bush_b"], "tuft": "grass_dry", "tall": "tall_dry", "flowers": 60},
-		"snow": {"grass": ["dfe6ea", "e8edf0", "eef2f4", "f5f7f8"], "sand": "cfc9bf", "rock": ["aeb4c2", "8f95a8", "6f748c"], "forest": ["pine_snow", "pine_snow", "pine_c"], "trees": ["pine_snow", "tree_bare"], "bush": ["bush_snow"], "tuft": "grass_snow", "tall": "grass_snow", "flowers": 0},
-		"heath": {"grass": ["b9b58a", "b39fae", "a78fa8", "b8a6a8"], "sand": "e3d4bd", "rock": ["aba3a6", "8c8591", "6c667c"], "forest": ["pine_c", "tree_bare", "pine_a"], "trees": ["tree_bare", "birch", "pine_b"], "bush": ["bush_heath", "bush_heath", "bush_a"], "tuft": "grass_heath", "tall": "tall_dry", "flowers": 120}
+		"meadow": {"soil_color": "8a6a46", "grass": ["b9c987", "a6c07c", "9ab877", "b4c48a"], "sand": "ecdcb6", "rock": ["c3b5ac", "a4979c", "7f7689"], "forest": ["pine_a", "pine_b", "pine_c"], "trees": ["tree_a", "tree_b", "tree_a", "birch", "tree_pink"], "bush": ["bush_a", "bush_b"], "tuft": "grass", "tall": "grass_tall", "flowers": 260},
+		"autumn": {"soil_color": "7d5f40", "grass": ["d6c27c", "c9b56c", "bfa964", "cdb878"], "sand": "e6d2ac", "rock": ["bfae9f", "a08f8d", "7d7079"], "forest": ["tree_gold", "tree_red", "pine_b"], "trees": ["tree_gold", "tree_red", "birch", "tree_bare"], "bush": ["bush_gold", "bush_b"], "tuft": "grass_dry", "tall": "tall_dry", "flowers": 60},
+		"snow": {"soil_color": "84746a", "grass": ["dfe6ea", "e8edf0", "eef2f4", "f5f7f8"], "sand": "cfc9bf", "rock": ["aeb4c2", "8f95a8", "6f748c"], "forest": ["pine_snow", "pine_snow", "pine_c"], "trees": ["pine_snow", "tree_bare"], "bush": ["bush_snow"], "tuft": "grass_snow", "tall": "grass_snow", "flowers": 0},
+		"heath": {"soil_color": "75604f", "grass": ["b9b58a", "b39fae", "a78fa8", "b8a6a8"], "sand": "e3d4bd", "rock": ["aba3a6", "8c8591", "6c667c"], "forest": ["pine_c", "tree_bare", "pine_a"], "trees": ["tree_bare", "birch", "pine_b"], "bush": ["bush_heath", "bush_heath", "bush_a"], "tuft": "grass_heath", "tall": "tall_dry", "flowers": 120}
 	},
 	"ground": {
 		"meadow": {},
 		"autumn": {"path_color": "cdb48e", "path_edge": "a8905c", "sand_color": "e6d2ac"},
 		"snow": {"path_color": "b9aea6", "path_edge": "d3d5d8", "sand_color": "cfc9bf", "wet_sand": "9fa09f"},
-		"shore": {"path_color": "b8ab96", "path_edge": "8f8a72", "sand_color": "d9cdb4", "wet_sand": "9a9488"},
+		"shore": {"soil_color": "6f5f4b", "path_color": "b8ab96", "path_edge": "8f8a72", "sand_color": "d9cdb4", "wet_sand": "9a9488"},
 		"heath": {"path_color": "cbb9a4", "path_edge": "97887f", "sand_color": "e3d4bd"},
-		"falls": {"path_color": "d3c39c", "path_edge": "93a468"},
-		"elder": {"path_color": "bda782", "path_edge": "7f8f55"},
-		"town": {"path_color": "cfc2ac", "path_edge": "a39a80"},
-		"gems": {"path_color": "b9a6bd", "path_edge": "8f7fa3"},
-		"frost": {"path_color": "c3cbd6", "path_edge": "d9e2ea"},
-		"ember": {"path_color": "8c7a74", "path_edge": "5f5350"}
+		"falls": {"soil_color": "7c6342", "path_color": "d3c39c", "path_edge": "93a468"},
+		"elder": {"soil_color": "66503a", "path_color": "bda782", "path_edge": "7f8f55"},
+		"town": {"soil_color": "7b6850", "path_color": "cfc2ac", "path_edge": "a39a80"},
+		"gems": {"soil_color": "6c566c", "path_color": "b9a6bd", "path_edge": "8f7fa3"},
+		"frost": {"soil_color": "7f8390", "path_color": "c3cbd6", "path_edge": "d9e2ea"},
+		"ember": {"soil_color": "4a3d3b", "path_color": "8c7a74", "path_edge": "5f5350"}
 	},
 	"first": ["Туманный", "Забытый", "Безымянный", "Дальний", "Соляной", "Медвежий", "Лунный", "Горький", "Ястребиный", "Поющий", "Кривой", "Тёмный", "Золотой", "Седой", "Одинокий", "Рыбачий", "Гулкий", "Тихий", "Вороний", "Китовый"],
 	"last": ["мыс", "берег", "утёс", "остров", "причал", "холм", "камень", "залив", "гребень", "порог", "дол", "предел"]

@@ -72,5 +72,6 @@
 		"house_d": [-0.39, 1.9, -0.23]
 	},
 	"fine": ["grass", "grass_tall", "flowers", "grass_dry", "tall_dry", "grass_snow", "grass_heath"],
+	"bushes": ["bush_a", "bush_b", "bush_snow", "bush_heath", "bush_gold", "reeds"],
 	"no_shadow": ["grass", "grass_tall", "flowers", "reeds", "pebbles", "grass_dry", "tall_dry", "grass_snow", "grass_heath", "paving_a", "paving_b", "crack_a_rim", "crack_b_rim", "icicle_a_rim", "icicle_b_rim"]
 }
