@@ -60,6 +60,11 @@ static func _read(file: String) -> Dictionary:
 	return j if j is Dictionary and j.has("list") else {}
 
 
+## Когда лагерь видели последний раз, 0 если никогда.
+static func seen() -> int:
+	return int(_read(path).get("camp", {}).get("seen", 0))
+
+
 func save() -> void:
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if f == null:
@@ -170,16 +175,24 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 		h.runs += 1
 		# на слишком лёгком месте учиться почти нечему
 		var use: float = (1.0 + eco.exp_per_level * (so.level - 1)) * pow(0.6, maxi(0, int(h.level) - so.level - 2))
-		h.exp += roundi((int(eco.exp_run) + b.kills * int(eco.exp_kill) + b.saves * int(eco.exp_save)) * use)
-		while h.level < MAX_LEVEL and h.exp >= need(h.level):
-			h.exp -= need(h.level)
-			h.level += 1
+		for i in grow(h, roundi((int(eco.exp_run) + b.kills * int(eco.exp_kill) + b.saves * int(eco.exp_save)) * use)):
 			got.ups.append(h.id)
 		b.hero = h
 		got.safe.append(b)
 	crystals += got.crystals
 	save()
 	return got
+
+
+## Опыт превращается в уровни. Возвращает, сколько уровней прибавилось.
+static func grow(h: Dictionary, x: int) -> int:
+	var n := 0
+	h.exp += x
+	while h.level < MAX_LEVEL and h.exp >= need(h.level):
+		h.exp -= need(h.level)
+		h.level += 1
+		n += 1
+	return n
 
 
 ## Что вылазка узнала о человеке: связи, раскрытые черты, слабость.

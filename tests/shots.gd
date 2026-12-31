@@ -33,6 +33,8 @@ func _ready() -> void:
 		return
 	if args[0] == "flow":
 		await _flow()
+	elif args[0] == "away":
+		await _away()
 	elif args[0] == "heroes":
 		await _heroes()
 	elif args[0] == "near":
@@ -1091,6 +1093,67 @@ func _blow() -> void:
 
 
 ## Весь путь пятёрки касаниями: призыв, выбор, вылазка с приказами, лодка, итог, память.
+## Жизнь без игрока касаниями: свернул игру, прошли сутки, вернулся, прочитал, выбрал стройку.
+func _away() -> void:
+	HeroStore.path = "user://test_heroes.json"
+	SortieSave.path = "user://test_sortie.dat"
+	Absence.path = "user://test_away.json"
+	SortieSave.clear()
+	HeroStore.wipe()
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	var st := HeroStore.load_saved()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	st.crystals = 180
+	for i in 9:
+		st.summon(rng)
+	st.depth = 3
+	st.save()
+	Camp.new(st).keep()
+	Absence._write({"at": 0, "sum": 0})
+	main.heroes()
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "лагерь")
+	var s: HeroesScreen = main.screen
+	print("ok без ухода рассказа нет" if s.tab == "people" and not s.store.camp.get("unread", false) else "FAIL рассказ без ухода")
+	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	var d := Absence._read()
+	print("ok уход записан" if d.at > 0 else "FAIL уход не записан")
+	Absence._write({"at": int(d.at) - 86400, "sum": 0})
+	main.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	await _frames(4)
+	print("ok вернулся через сутки: дней в лагере %.1f" % s.store.camp.report.days if s.tab == "evening" and absf(s.store.camp.report.days - 4.0) < 0.1 else "FAIL рассказ после суток")
+	await _check_fit("пока Голос молчал")
+	await get_tree().create_timer(1.6).timeout
+	await _snap("/tmp/shots/a_told.png")
+	s.store.camp.merge({"paid": false, "plan": "", "labour": 0.0}, true)
+	await _press("Лагерь")
+	await _frames(3)
+	await _check_fit("постройки")
+	await _snap("/tmp/shots/a_camp.png")
+	var plan := s._root.find_children("plan_*", "Button", true, false)
+	if not plan.is_empty():
+		await _tap((plan[0] as Control).get_global_rect().get_center())
+		await _frames(3)
+		print("ok стройку выбирает игрок: %s" % s.store.camp.plan if s.store.camp.plan != "" else "FAIL выбор стройки")
+	await _press("Люди")
+	await _frames(2)
+	s.picked = s.store.list[6].id
+	s._show()
+	await _frames(3)
+	await _check_fit("занятие человека")
+	await _snap("/tmp/shots/a_people.png")
+	for k: String in Content.camp.builds:
+		s.store.camp.built[k] = 1 + k.length() % 3
+	s._ring()
+	s._roam(true)
+	world_cam()._size_t = 10.0
+	await get_tree().create_timer(1.5).timeout
+	await _snap("/tmp/shots/a_roam.png")
+	print("ok рассказ прочитан" if not s.store.camp.get("unread", true) else "FAIL рассказ остался непрочитанным")
+	HeroStore.wipe()
+	DirAccess.remove_absolute(Absence.path)
+
+
 func _heroes() -> void:
 	HeroStore.path = "user://test_heroes.json"
 	SortieSave.path = "user://test_sortie.dat"

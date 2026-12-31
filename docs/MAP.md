@@ -25,6 +25,8 @@
 | опасное место | `Mind.wary`, `Sortie._warned` |
 | слушает ли герой знак, слова отказа | `mind.gd`, `heed`, `words`; знаки `Sortie.sign_to` |
 | события вечера, готовность плыть, просьбы | `camp.gd` |
+| дела людей, стройка, походы без игрока, рассказ о них | `routine.gd`, `assets/content/camp.json` |
+| сколько игрока не было | `absence.gd` (user://away.json) |
 | награды, цена призыва, сила врага по ступеням опасности | `economy.json`, `HeroStore.threat` |
 | поведение врага на вылазке | `sortie.gd`, `_foe_mind`, `_warn` |
 | силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG` |

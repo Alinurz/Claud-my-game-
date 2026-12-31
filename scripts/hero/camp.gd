@@ -4,14 +4,16 @@ extends RefCounted
 ## Настоящие события вылазки становятся памятью и чувствами, потом проходит несколько дней.
 
 const DAYS := 3               ## дней между вылазками
-const AWAY := 20 * 3600       ## столько секунд без игрока: ещё один день в лагере, не больше трёх
+const QUARTER := 86400 / Routine.PARTS / Absence.SPEED   ## столько секунд без игрока: четверть дня в лагере
+const MOST := 8 * Routine.PARTS                         ## дальше восьми дней (двое суток) лагерь ждёт
 const KEPT := 80              ## записей общей хроники
 const LOG := 40               ## записей в летописи одного человека
 ## Что остаётся в летописи человека и что показывать вечером: чем больше, тем важнее.
-const WORTH := {"fallen": 11, "stone": 8, "death": 10, "retire": 9, "grief": 8, "return": 8, "friend": 6, "foe": 6, "thanks": 7, "ask": 5, "comfort": 4, "dead": 4, "quarrel": 3, "memory_talk": 3, "voice_good": 2, "voice_bad": 3, "meet": 1}
+const WORTH := {"fallen": 11, "stone": 8, "death": 10, "retire": 9, "grief": 8, "return": 8, "friend": 6, "foe": 6, "thanks": 7, "ask": 5, "comfort": 4, "dead": 4, "quarrel": 3, "memory_talk": 3, "voice_good": 2, "voice_bad": 3, "meet": 1, "built": 6}
 
 var store: HeroStore
 var life := Life.new()
+var routine: Routine
 var _of: Dictionary = {}
 
 
@@ -25,6 +27,7 @@ func _init(s: HeroStore) -> void:
 	life.rng.seed = hash("%d %d" % [life.day, s.runs])
 	for h: Dictionary in s.list:
 		_add(h)
+	routine = Routine.new(self)
 
 
 func _add(h: Dictionary) -> Person:
@@ -50,6 +53,9 @@ func keep() -> void:
 
 ## Вылазка кончилась. so: что было на самом деле. Возвращает записи вечера, самые важные первыми.
 func evening(so: Sortie, place: String) -> Array:
+	# игру сворачивали посреди вылазки: остальные в лагере тем временем жили
+	store.camp.report = {}
+	catch_up(so.heroes.map(func(b: Body) -> int: return b.hero.id))
 	var from := life.journal.size()
 	var team: Array[Person] = []
 	for b in so.heroes:
@@ -134,26 +140,49 @@ func _tell(list: Array) -> Array:
 	return top
 
 
+## Обычные дни при игроке: работают, тренируются, строят, но сами за добычей не ходят.
 func pass_days(n: int) -> void:
 	# просьба одна за вечер: остаётся последняя, прежняя без ответа забывается
 	store.camp.ask = {}
-	for i in n:
-		life.pass_day()
-		for a in life.asks:
-			var said := life.journal.filter(func(e: Dictionary) -> bool: return e.kind == "ask")
-			store.camp.ask = {"id": a.who.id(), "why": said[-1].why}
+	routine.fresh()
+	for i in n * Routine.PARTS:
+		routine.quarter(false)
 
 
-## Игрока долго не было: лагерь жил сам. Никто не умер и не ушёл на покой.
-func catch_up(now := int(Time.get_unix_time_from_system())) -> int:
-	var seen := int(store.camp.get("seen", now))
-	var n := clampi((now - seen) / AWAY, 0, 3)
-	if n > 0 and life.people.size() > 1:
-		life._quit_day = life.day + n
+## Ночь: разговоры, раздумья, просьбы.
+func night() -> void:
+	life.pass_day()
+	for a in life.asks:
+		var said := life.journal.filter(func(e: Dictionary) -> bool: return e.kind == "ask")
+		store.camp.ask = {"id": a.who.id(), "why": said[-1].why}
+
+
+## Игрока не было: лагерь жил сам. Никто не умер и не ушёл на покой. busy: кто в это время на вылазке.
+## Возвращает, сколько четвертей дня прошло. Рассказ лежит в store.camp.report.
+func catch_up(busy: Array = []) -> int:
+	var sec := Absence.gone()
+	var n := mini(sec / QUARTER, MOST)
+	if n < 1:
+		return 0
+	Absence.spend(sec if n == MOST else n * QUARTER)
+	var off := life.people.filter(func(p: Person) -> bool: return busy.has(p.id()) and p.here())
+	var was := off.map(func(p: Person) -> String: return p.state)
+	for p: Person in off:
+		p.state = "out"
+	if not life.here().is_empty():
+		var quit := life._quit_day
 		var from := life.journal.size()
-		pass_days(n)
-		_tell(life.journal.slice(from))
-		keep()
+		routine.fresh()
+		for i in n:
+			life._quit_day = life.day + 1
+			routine.quarter(true)
+		life._quit_day = quit
+		_tell(life.journal.slice(from).filter(func(e: Dictionary) -> bool: return e.kind != "built"))   # о стройке скажет рассказ
+		store.camp.report = routine.rep
+		store.camp.unread = true
+	for i in off.size():
+		off[i].state = was[i]
+	keep()
 	return n
 
 

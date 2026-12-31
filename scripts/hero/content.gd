@@ -10,6 +10,7 @@ static var people: Dictionary = _read("people")
 static var isles: Dictionary = _read("isles")
 static var economy: Dictionary = _read("economy")
 static var life: Dictionary = _read("life")
+static var camp: Dictionary = _read("camp")
 static var _forms := RegEx.create_from_string("\\[([^|\\]]*)\\|([^\\]]*)\\]")
 
 
@@ -60,6 +61,8 @@ static func problems() -> Array[String]:
 				bad.append("ремесло %s: нет поля %s" % [t, k])
 		if people.past.get(t, []).size() < 3:
 			bad.append("ремесло %s: меньше трёх историй" % t)
+		if not camp.work.has(t):
+			bad.append("ремесло %s: нет работы в лагере" % t)
 	for t: String in traits:
 		var o: Dictionary = traits[t]
 		for k: String in ["name", "fem", "about", "do", "anti", "brow", "weight"]:

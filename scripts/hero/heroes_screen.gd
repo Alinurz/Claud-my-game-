@@ -6,6 +6,7 @@ signal left
 signal go(team: Array)
 
 const CAMP := Vector2(-1.0, 3.6)
+const YARD := Vector2(1.0, 2.3)     ## здесь тренируются
 var store: HeroStore
 var world: World
 var camp: Camp
@@ -24,6 +25,7 @@ var _busy := false
 var _free_l: Label
 var _keep := 0
 var roam := false              ## панели убраны, камерой можно летать по лагерю
+var _builds: Array[Node3D] = []
 var _folk: Array[Dictionary] = []   ## кто сейчас в лагере: {h, rig, pos, to, wait, walk, amp}
 
 
@@ -31,6 +33,7 @@ func setup(s: HeroStore, w: World, evening := []) -> void:
 	store = s
 	camp = Camp.new(s)
 	camp.catch_up()
+	_now()
 	news = s.camp.get("evening", [])
 	_settle_team()
 	world = w
@@ -52,10 +55,30 @@ func setup(s: HeroStore, w: World, evening := []) -> void:
 	world.add_child(_light)
 	if store.list.is_empty():
 		tab = "summon"
-	elif not evening.is_empty():
+	elif not evening.is_empty() or s.camp.get("unread", false):
 		tab = "evening"
 	_ring()
 	_show()
+
+
+## Игра снова на экране: лагерь рассказывает, что было без игрока.
+func returned() -> void:
+	if _busy or camp.catch_up() < 1:
+		return
+	news = store.camp.get("evening", [])
+	tab = "evening"
+	roam = false
+	world.camera.input_enabled = false
+	_settle_team()
+	_now()
+	_ring()
+	_show()
+
+
+## Чем каждый занят прямо сейчас.
+func _now() -> void:
+	for p in camp.life.here():
+		p.hero["doing"] = camp.routine.decide(p)
 
 
 ## Кто не готов плыть, в пятёрку не входит.
@@ -72,6 +95,7 @@ func _ring() -> void:
 		if not f.still:
 			f.rig.queue_free()
 	_folk.clear()
+	_raise()
 	var crew := store.crew()
 	for i in crew.size():
 		var h: Dictionary = crew[i]
@@ -85,19 +109,40 @@ func _ring() -> void:
 		r.snap()
 		_rigs.append(r)
 		_folk.append({"h": h, "rig": r, "pos": p, "still": true})
-	# остальные бродят по лагерю
+	# остальные заняты своими делами вокруг костра
 	var rest := store.list.filter(func(h: Dictionary) -> bool: return not store.team.has(h.id))
 	for i in mini(rest.size(), 7):
 		var h: Dictionary = rest[i]
 		var r := HeroRig.create(h.look, HeroMaker.style(h))
 		world.add_child(r)
 		world.weather.add_surface(r.mat)
-		var p := _spot(i)
+		var p := YARD + Vector2.from_angle(i * 1.3) * 0.55 if h.get("doing", {}).get("what", "") == "train" else _spot(i)
 		r.position = Vector3(p.x, world.data.height_at(p), p.y)
 		r.rotation.y = i * 1.9
 		r.snap()
-		_folk.append({"h": h, "rig": r, "pos": p, "to": p, "wait": 1.5 + i, "walk": 0.0, "amp": 0.0, "still": false})
+		_folk.append({"h": h, "rig": r, "pos": p, "to": p, "wait": 1.5 + i, "walk": 0.0, "amp": 0.0, "still": false, "do": h.get("doing", {}).get("what", "")})
 	_view()
+
+
+## Построенное людьми стоит вокруг костра, чем выше ступень, тем больше.
+func _raise() -> void:
+	for b in _builds:
+		b.queue_free()
+	_builds.clear()
+	var spots := {"tents": [Vector2(-4.4, 0.4), 0.9], "kitchen": [Vector2(3.1, 2.8), -0.9], "hospital": [Vector2(-4.6, 3.0), 1.3], "yard": [Vector2(1.6, 1.4), -0.6]}
+	for k: String in spots:
+		var at := camp.routine.built(k)
+		if at < 1:
+			continue
+		var m := MeshInstance3D.new()
+		m.mesh = IslandView.mesh_of(Content.camp.builds[k].model)
+		m.material_override = world.island.surface
+		var p: Vector2 = spots[k][0]
+		m.position = Vector3(p.x, world.data.height_at(p) - 0.02, p.y)
+		m.rotation.y = spots[k][1]
+		m.scale = Vector3.ONE * (0.55 + 0.15 * at)
+		world.add_child(m)
+		_builds.append(m)
 
 
 ## Место для прогулки: вокруг костра, но не на пятёрке.
@@ -129,6 +174,12 @@ func _stroll(f: Dictionary, dt: float) -> void:
 			if world.data.clear_line(f.pos, r.position.y, to):
 				f.to = to
 	r.phase = f.walk
+	if f.do == "train":   # отрабатывает удар раз в пару секунд и никуда не ходит
+		f.wait = 9.0
+		f.walk += dt
+		var k := fmod(f.walk, 2.2)
+		g = r.clip({"bow": "shoot", "staff": "cast", "spear": "thrust"}.get(r.style, "chop" if int(f.walk / 2.2) % 3 == 0 else "slash"), k / 0.9) if k < 0.9 else HeroRig.guard(r.style)
+		r.phase = 0.0
 	r.gait(g, f.amp, false)
 	r.goal = g
 	r.settle(dt)
@@ -166,7 +217,7 @@ func _on_tap(at: Vector2) -> void:
 func _view() -> void:
 	if roam:
 		return
-	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
+	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9, "camp": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
 
 
 func _show() -> void:
@@ -188,7 +239,7 @@ func _show() -> void:
 		plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
 		top.add_child(plate)
 		return
-	for t: Array in [["evening", "Вечер"], ["people", "Люди"], ["summon", "Призыв"], ["memory", "Память"]]:
+	for t: Array in [["evening", "Вечер"], ["camp", "Лагерь"], ["people", "Люди"], ["summon", "Призыв"], ["memory", "Память"]]:
 		top.add_child(Ui.button(t[1], func() -> void:
 			tab = t[0]
 			_view()
@@ -208,6 +259,8 @@ func _show() -> void:
 	match tab:
 		"evening":
 			_evening(all)
+		"camp":
+			_camp(all)
 		"people":
 			_people(all)
 		"summon":
@@ -234,7 +287,8 @@ func _side(all: Control, v: Control, right := false, width := 470.0) -> void:
 ## Что было в лагере после вылазки и почему. Просьба, если кто-то просит.
 func _evening(all: Control) -> void:
 	var v := Ui.column(10)
-	v.add_child(Ui.label("Вечер в лагере", 28, true))
+	var told: bool = not store.camp.get("report", {}).is_empty()
+	v.add_child(Ui.label("Пока Голос молчал" if told else "Вечер в лагере", 28, true, Color("8a6fa8") if told else Ui.INK))
 	var a: Dictionary = store.camp.get("ask", {})
 	var h := store.by_id(int(a.get("id", 0)))
 	if not h.is_empty():
@@ -252,6 +306,14 @@ func _evening(all: Control) -> void:
 		q.add_child(two)
 		v.add_child(Ui.framed(q))
 	var body := Ui.column(9)
+	if told:
+		if store.camp.get("unread", false):
+			store.camp.unread = false
+			store.save()
+		for t: Array in Routine.told(store.camp.report, store):
+			body.add_child(Ui.label(t[0], 21, true) if t[1] == "head" else _wrap(t[0], {"good": Color("4d9a58"), "bad": Ui.CORAL, "soft": Ui.SOFT}.get(t[1], Ui.INK)))
+		if not news.is_empty():
+			body.add_child(Ui.label("О чём говорят", 21, true))
 	for e: Dictionary in news:
 		var c := Ui.column(1)
 		c.add_child(_wrap(e.text))
@@ -260,6 +322,40 @@ func _evening(all: Control) -> void:
 		body.add_child(c)
 	if news.is_empty():
 		body.add_child(_wrap("Пока тихо. Люди только присматриваются друг к другу."))
+	v.add_child(Ui.scroll(body))
+	_side(all, v, false, 560.0)
+
+
+## Кладовая и постройки. Игрок советует, что строить, а строят люди сами.
+func _camp(all: Control) -> void:
+	var c := Content.camp
+	var v := Ui.column(10)
+	v.add_child(Ui.label("Лагерь, день %d" % (camp.life.day + 1), 28, true))
+	v.add_child(_wrap("Еда: %d. Дерево: %d. Люди сами работают, строят и пируют, а без вас ходят за добычей туда, где вы уже победили." % [store.camp.food, store.camp.wood]))
+	var body := Ui.column(9)
+	var on := camp.routine.project()
+	for k: String in c.builds:
+		var at := camp.routine.built(k)
+		var q := Ui.column(3)
+		q.add_child(Ui.label("%s, ступень %d из %d" % [c.builds[k].name, at, Routine.BUILD_MAX], 22, true))
+		q.add_child(_wrap(c.builds[k].about + ".", Ui.SOFT))
+		if at < Routine.BUILD_MAX:
+			var paid: bool = store.camp.get("paid", false) and store.camp.plan == k
+			var r := Ui.row(10)
+			r.add_child(_wrap("Строят: %d%%" % int(100.0 * float(store.camp.labour) / float(c.labour[at])) if paid else "Нужно дерева: %d" % c.wood[at], Color("4d9a58") if paid else Ui.INK))
+			if not store.camp.get("paid", false):
+				var chosen: bool = store.camp.plan == k
+				var b := Ui.button("Начнут с этого" if chosen else "Строить это", func() -> void:
+					store.camp.plan = "" if chosen else k
+					store.save()
+					_now()
+					_show(), Ui.CORAL if chosen else Ui.TEAL, 200.0)
+				b.name = "plan_" + k
+				r.add_child(b)
+			q.add_child(r)
+		body.add_child(Ui.framed(q))
+	if on == "":
+		body.add_child(_wrap("Сейчас стройка стоит: не хватает дерева.", Ui.SOFT))
 	v.add_child(Ui.scroll(body))
 	_side(all, v, false, 560.0)
 
@@ -370,6 +466,9 @@ func _facts(h: Dictionary) -> Array:
 	if camp.of(h.id):
 		out.append([camp.ready(h.id).text + ".", Color("5fae69") if camp.ready(h.id).go else Ui.CORAL])
 		out.append([(camp.feeling(h.id) + " " + camp.aim(h.id)).strip_edges(), Color("8a6fa8")])
+		var now := camp.routine.now(camp.of(h.id))
+		if now != "" and not store.team.has(h.id):   # пятёрка собралась у костра и ждёт
+			out.append([now + ".", Color("4f8a8e")])
 	for t: String in h.known:
 		out.append(["%s. %s" % [HeroMaker.trait_name(h, t), HeroMaker.trait_about(h, t)], Ui.INK])
 	if h.known.size() < h.traits.size():

@@ -13,6 +13,7 @@ var _hint: Label
 
 
 func _ready() -> void:
+	Absence.back(int(Time.get_unix_time_from_system()), HeroStore.seen())
 	add_child(Sfx.new())
 	sound.stream = preload("res://assets/audio/sea.ogg")
 	(sound.stream as AudioStreamOggVorbis).loop = true
@@ -341,6 +342,8 @@ func apply_settings() -> void:
 
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_EXIT_TREE]:
+		Absence.leave()
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		sound.stream_paused = true
 		if screen is SortieScreen:
@@ -352,6 +355,9 @@ func _notification(what: int) -> void:
 		if screen is BattleScreen:
 			screen.save()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		Absence.back()
+		if screen is HeroesScreen:
+			screen.returned()
 		sound.stream_paused = false
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and fade.color.a < 0.05:
 		# системная кнопка «назад»: из боя без вопроса не выходим
