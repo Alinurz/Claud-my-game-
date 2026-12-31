@@ -9,6 +9,7 @@ static var traits: Dictionary = _read("traits").list
 static var people: Dictionary = _read("people")
 static var isles: Dictionary = _read("isles")
 static var economy: Dictionary = _read("economy")
+static var life: Dictionary = _read("life")
 static var _forms := RegEx.create_from_string("\\[([^|\\]]*)\\|([^\\]]*)\\]")
 
 

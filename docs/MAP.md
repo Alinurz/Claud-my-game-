@@ -16,11 +16,13 @@
 ## Где менять
 | Хочу поменять | Файл |
 |---|---|
-| ремесло, характер, имена, прошлое, шансы | `hero_maker.gd` |
+| ремесло, черты, страхи, мечты, имена, прошлое, шансы, цены, волны | `assets/content/*.json`, читает `content.gd` |
+| как собирается человек, перевод старых сохранений | `hero_maker.gd` (`make`, `upgrade`) |
+| чувства, дружба, горе, отказы, отставка, Горнило без графики | `life.gd`, `person.gd`, `assets/content/life.json` |
 | решения героя | `sortie.gd`, `_mind` (сам), `_pick` (кого бить), `_skill` (приёмы) |
 | поведение врага на вылазке | `sortie.gd`, `_foe_mind`, `_warn` |
-| волны, время лодки, силу врага | `sortie.gd`, `SHORE_01`, `BOAT_AT`, `FOE_HP`, `FOE_DMG` |
-| цены, награды, бесплатный призыв | `hero_store.gd` |
+| силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG` |
+| сохранение, итог вылазки | `hero_store.gd` |
 | позы и удары | `hero_rig.gd` |
 | остров вылазки | `tools/art/shores.py` |
 | остров, создаваемый телефоном | `island_plan.gd` (план), `island_maker.gd` (рельеф) |
@@ -33,7 +35,7 @@
 - Приказ отрядам в больших битвах важнее всего. Герои по новой концепции решают сами.
 
 ## Проверить и собрать
-Герои: `parse_all.gd`, `sortie_sim.gd -- 16`, `-- heroes`, `-- fits`. Общая основа: ещё `run_tests.gd`, `battle_tests.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
+Герои: `tools/check.sh`, `sortie_sim.gd -- 16`, `-- heroes`, `-- fits`. Поведение менялось нарочно: `print_test.gd -- save`. Общая основа: ещё `run_tests.gd`, `battle_tests.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
 
 ## Что читать дальше
 PROGRESS.md (где мы), GAME_DESIGN.md часть 1 (что хочет Alinur), docs/CONCEPT_REVIEW.md (порядок версий), docs/TECH_PLAN.md (технические этапы), BUGS.md. Остальное по теме.

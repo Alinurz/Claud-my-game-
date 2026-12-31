@@ -7,7 +7,7 @@ t() { local n=$1; shift; timeout 560 godot --headless --path . --script "$@" >"$
 w() { XDG_DATA_HOME=$OUT/xdg_$1 timeout 400 xvfb-run -a -s "-screen 0 1560x720x24" godot --path . --audio-driver Dummy --resolution 1560x720 -- "$1" >"$OUT/$1.log" 2>&1; echo $? >"$OUT/$1.code"; }
 [ -d .godot ] || godot --headless --path . --import >"$OUT/import.log" 2>&1
 (t parse tests/parse_all.gd; t print0 tests/print_test.gd -- 0 4) &
-(t hero tests/hero_test.gd; t print1 tests/print_test.gd -- 1 4) &
+(t hero tests/hero_test.gd; t life tests/life_sim.gd -- check; t print1 tests/print_test.gd -- 1 4) &
 (t print2 tests/print_test.gd -- 2 4) &
 (t print3 tests/print_test.gd -- 3 4) &
 wait
