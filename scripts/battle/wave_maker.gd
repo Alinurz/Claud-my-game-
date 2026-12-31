@@ -51,43 +51,20 @@ static func _season(w: Dictionary, difficulty: float, part: float) -> void:
 			s.power = clampf(0.74 + difficulty * 0.06, 0.8, 1.35)
 
 
-## Последний бой похода: восемь волн со всех сторон, три вожака, в конце всё сразу.
-static func invasion(difficulty: float, seed_value: int) -> Array:
-	var r := RandomNumberGenerator.new()
-	r.seed = seed_value
-	var k := difficulty / 9.0  # на «Обычном» примерно 1,15
-	var men := func(n: int) -> int: return clampi(roundi(n * k), 3, 16)
-	var few := func(n: int) -> int: return clampi(roundi(n * k), 1, 4)
-	var plan := [
-		[["e_grunt", 10], ["e_grunt", 10], ["e_runner", 8]],
-		[["e_shield", 9], ["e_grunt", 12], ["e_bow", 8], ["e_leaper", 5]],
-		[["b_sigga", 0], ["e_leaper", 6], ["e_runner", 10], ["e_grunt", 10]],
-		[["e_giant", -1], ["e_shield", 10], ["e_bow", 9], ["e_brute", -2]],
-		[["b_iron", 0], ["e_shield", 12], ["e_grunt", 12], ["e_hurler", -2]],
-		[["e_jarl", -2], ["e_runner", 12], ["e_leaper", 7], ["e_grunt", 14], ["e_bow", 8]],
-		[["b_frost", 0], ["e_shield", 12], ["e_giant", -1], ["e_bow", 10]],
-		[["e_jarl", -2], ["e_giant", -2], ["e_brute", -2], ["e_leaper", 8], ["e_shield", 12], ["e_grunt", 14], ["e_runner", 12]],
-	]
-	var out: Array = []
-	for w: Array in plan:
-		var ships: Array = []
-		var turn := r.randi_range(0, 7)
-		var boss := ""
-		for i in w.size():
-			var cls: String = w[i][0]
-			var n: int = 1 if w[i][1] == 0 else few.call(-w[i][1]) if w[i][1] < 0 else men.call(w[i][1])
-			var squads: Array = [[cls, n]]
-			if w[i][1] == 0:
-				boss = cls
-				squads.append(["e_shield", men.call(6)])
-			# корабли расходятся по всему берегу
-			ships.append({"model": "ship_l" if n > 14 or w[i][1] == 0 else "ship_m" if n > 8 or w[i][1] < 0 else "ship_s", "squads": squads, "side": (turn + i * 8 / w.size()) % 8})
-		var wave := {"ships": ships, "pause": 44.0, "invasion": true, "plan": ["front", "burn", "hunt", "front"][out.size() % 4]}
-		if boss != "":
-			wave.boss = boss
-		_season(wave, difficulty, (out.size() + 1) / 8.0)
-		out.append(wave)
-	return out
+## Волна из того, что выбрал игрок: them[класс] = сколько. Числа точные, корабли и берег подбирает игра.
+static func chosen(them: Dictionary, r: RandomNumberGenerator) -> Dictionary:
+	var ships: Array = []
+	for cls: String in them:
+		var n := int(them[cls])
+		var big := float(UnitTypes.T[cls].cost) >= 6.0
+		var fit := 1 if cls.begins_with("b_") else 4 if big else 20
+		while n > 0:
+			var men := mini(n, fit)
+			n -= men
+			ships.append({"model": "ship_l" if men > 16 or cls.begins_with("b_") else "ship_m" if men > 10 or big else "ship_s", "squads": [[cls, men]], "side": r.randi_range(0, 7)})
+	# вожаки первыми, их видно сразу
+	ships.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return UnitTypes.T[a.squads[0][0]].cost > UnitTypes.T[b.squads[0][0]].cost)
+	return {"ships": ships, "exact": true, "plan": ["front", "burn", "hunt", "flank"][r.randi() % 4], "pause": clampf(33.0 + ships.size() * 3.0, 30.0, 60.0)}
 
 
 static func one(difficulty: float, i: int, r: RandomNumberGenerator, last := false, force := 1.0) -> Dictionary:

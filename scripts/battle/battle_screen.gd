@@ -19,7 +19,6 @@ var paused := false
 var selected: Squad
 var aiming := false
 var covering := false        ## стрелкам выбирают, кого прикрывать
-var arena := -1              ## номер боя из Arena.LIST, -1 - обычный бой
 var _men := 0
 var endless := false
 var rules := Siege.fresh()   ## регуляторы осады
@@ -85,13 +84,8 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 		if state.is_empty():
 			for s in battle.player_squads():
 				battle.resize_squad(s, rules.men)
-	if arena >= 0:
-		Arena.fill(battle, arena)
-		var own := battle.player_squads()
-		for i in own.size():
-			own[i].color = Color(COLORS[i % COLORS.size()])
-			own[i].dye = i % COLORS.size() + 1
-		_men = battle.count(0)
+			if not rules.them.is_empty():
+				_rewave()
 	if free_tower:
 		_gift_tower()
 	add_child(view)
@@ -132,13 +126,6 @@ func setup(w: World, team: Array, waves: Array, seed_value: int) -> void:
 	view.free_place = true
 	hud.show_prep(true)
 	_prep_hint()
-	if arena >= 0:
-		start()
-		hud.note(Arena.LIST[arena][0], 2.6)
-		var mid := Vector2.ZERO
-		for s in battle.squads:
-			mid += s.center / battle.squads.size()
-		camera.view(camera.yaw, deg_to_rad(36), 20.0, Vector3(mid.x, battle.data.height_at(mid), mid.y))
 	if not state.is_empty():
 		for h in battle.houses:
 			if h.burnt:
@@ -300,7 +287,23 @@ func _listen() -> void:
 ## В осаде волны не кончаются: следующая готовится заранее.
 func _endless_more() -> void:
 	if endless and battle.wave >= battle.waves.size() - 1:
-		battle.waves.append(WaveMaker.one(difficulty + battle.waves.size() * 0.55, battle.waves.size() % 4, _endless_rng, battle.waves.size() % 5 == 4))
+		battle.waves.append(_wave_next())
+
+
+## Следующая волна: выбранная игроком или составленная игрой.
+func _wave_next() -> Dictionary:
+	if not rules.them.is_empty():
+		return WaveMaker.chosen(rules.them, _endless_rng)
+	var n := battle.waves.size()
+	return WaveMaker.one(difficulty + n * 0.55, n % 4, _endless_rng, n % 5 == 4)
+
+
+## Игрок сменил нападающих: те, кто ещё не отплыл, составляются заново.
+func _rewave() -> void:
+	clock._join()
+	battle.waves.resize(mini(battle.wave, battle.waves.size()))
+	for i in 3:
+		battle.waves.append(_wave_next())
 
 
 # ---------- регуляторы осады ----------
@@ -318,16 +321,16 @@ func toggle_rules() -> void:
 	select(null)
 	var low := {}
 	if not prep:
-		low.own = maxi(1, battle.player_squads().size())
+		low.mine = Siege.count(battle.player_squads().map(func(s: Squad) -> String: return s.cls))
 		low.men = clampi(battle.player_squads().map(func(s: Squad) -> int: return s.men.size()).max() if not battle.player_squads().is_empty() else 4, 4, 24)
-		rules.own = low.own
+		rules.mine = low.mine.duplicate()   # погибшие отряды из правил выбыли
 	_panel = SiegePanel.new(rules, low)
 	_panel.changed.connect(_on_rule)
 	_panel.closed.connect(toggle_rules)
 	hud.sheet(_panel)
 
 
-func _on_rule(key: String, v: int) -> void:
+func _on_rule(key: String, v: Variant) -> void:
 	rules[key] = v
 	tuned = tuned or Siege.tuned(rules)
 	if prep:
@@ -336,8 +339,10 @@ func _on_rule(key: String, v: int) -> void:
 	match key:
 		"sky":
 			_sky()
-		"own", "men":
+		"mine", "men":
 			_muster()
+		"them":
+			_rewave()
 
 
 ## Погода по регулятору. «Случайная» оставляет ту, что есть, «Меняется» переключает её с каждой волной.
@@ -364,11 +369,14 @@ func _muster() -> void:
 		battle.finish()
 		battle.commit()
 	var own := battle.player_squads()
-	while prep and own.size() > int(rules.own):
-		var s: Squad = own.pop_back()
-		hud.drop_card(s)
-		battle.squads.erase(s)
-	while own.size() < int(rules.own):
+	var need: Dictionary = rules.mine.duplicate()
+	for s: Squad in own.duplicate():
+		need[s.cls] = int(need.get(s.cls, 0)) - 1
+		if prep and need[s.cls] < 0:
+			hud.drop_card(s)
+			battle.squads.erase(s)
+			own.erase(s)
+	for cls: String in Siege.team({"mine": need}):
 		var c := battle.muster_cell()
 		if c.x < 0:
 			hud.note("Для нового отряда нет места", 2.0)
@@ -377,7 +385,6 @@ func _muster() -> void:
 		var i := 0
 		while i + 1 in dyes and i < COLORS.size() - 1:
 			i += 1
-		var cls: String = Siege.TEAM[i]
 		var s := battle.add_squad_hero({"cls": cls, "level": 1, "title": UnitTypes.T[cls].title}, c)
 		s.color = Color(COLORS[i])
 		s.dye = i + 1
@@ -814,6 +821,6 @@ func _finish(result: int) -> void:
 	Sfx.play("win" if result > 0 else "lose")
 	if result > 0:
 		Sfx.play("horn", -2.0)
-	hud.note(("Победа" if result > 0 else "Поражение") if arena >= 0 else ("Рассвет! Враг уходит" if battle.hold > 0.0 else "Море спокойно") if result > 0 else "Войско ушло морем, остров оставлен" if battle.player_squads().is_empty() and not battle.away.is_empty() else "Остров потерян", 3.0)
+	hud.note(("Рассвет! Враг уходит" if battle.hold > 0.0 else "Море спокойно") if result > 0 else "Войско ушло морем, остров оставлен" if battle.player_squads().is_empty() and not battle.away.is_empty() else "Остров потерян", 3.0)
 	await get_tree().create_timer(2.6).timeout
 	finished.emit(out)

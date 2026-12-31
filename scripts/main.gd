@@ -5,7 +5,6 @@ const SETTINGS := "user://settings.cfg"
 
 var world: World
 var screen: Node
-var camp: Campaign
 var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "own": true, "fps": false, "record": 0, "siege": {}}
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
@@ -34,7 +33,6 @@ func _ready() -> void:
 	if f.load(SETTINGS) == OK:
 		for k: String in settings:
 			settings[k] = f.get_value("main", k, settings[k])
-	camp = Campaign.load_saved()
 	var args := OS.get_cmdline_user_args()
 	if not args.is_empty() and OS.has_feature("pc"):
 		add_child(load("res://tests/shots.gd").new(self, args))
@@ -89,24 +87,13 @@ func menu() -> void:
 	world.camera.input_enabled = false
 	var m := MenuScreen.new()
 	_set_screen(m)
-	m.setup(camp != null and camp.finished == 0, int(settings.record), BattleSave.load_saved().get("info", {}).get("mode", ""))
+	m.setup(int(settings.record), BattleSave.load_saved().get("info", {}).get("mode", ""))
 	m.picked.connect(_on_menu)
 	_cover(0.0)
 
 
 func _on_menu(what: String) -> void:
 	match what:
-		"new0", "new1", "new2":
-			camp = Campaign.start(randi(), int(what.right(1)), Settlement.saved())
-			camp.save()
-			BattleSave.erase()
-			map()
-		"continue":
-			var d := BattleSave.load_saved("camp")
-			if d.is_empty() or d.info.node >= camp.nodes.size() or camp.nodes[d.info.node].state != "open":
-				map()
-			else:
-				fight(camp.nodes[d.info.node], d.info.ids, d.state)
 		"endless":
 			endless(BattleSave.load_saved("siege"))
 		"walk":
@@ -115,96 +102,6 @@ func _on_menu(what: String) -> void:
 			heroes()
 		"menu":
 			menu()
-		_:
-			if what.begins_with("arena"):
-				arena(int(what.trim_prefix("arena")))
-
-
-func map() -> void:
-	await _cover(1.0)
-	_drop()
-	var s := CampaignScreen.new()
-	_set_screen(s)
-	s.setup(camp)
-	s.left.connect(menu)
-	s.battle_chosen.connect(fight)
-	s.settlement.connect(settlement)
-	_cover(0.0)
-
-
-## Поселение на своём острове. После покупки остров собирается заново, уже с новой постройкой.
-func settlement(what := "") -> void:
-	await _cover(1.0)
-	_drop()
-	world = World.create("island_01", "sunset" if camp.battles % 3 == 2 else "clear")
-	Settlement.prune(world.data, camp.built)
-	add_child(world)
-	apply_settings()
-	var s := SettlementScreen.new()
-	_set_screen(s)
-	world.camera.view(0.62, deg_to_rad(38), 27.0, Vector3(3, 0, 1))
-	s.setup(camp, world, what)
-	if what != "":
-		s.just_built = true
-		s._show()
-		s._look()
-	s.left.connect(map)
-	s.rebuilt.connect(func() -> void: settlement(s.chosen))
-	_cover(0.0)
-
-
-func fight(node: Dictionary, ids: Array, state := {}) -> void:
-	await open_world(node.island, node.weather)
-	var b := BattleScreen.new()
-	b.tutorial = camp.battles == 0
-	b.supplies = camp.supplies(node)
-	b.lighthouse = camp.level_of("light")
-	b.free_tower = b.lighthouse >= 3
-	b.hold = node.get("hold", 0.0)
-	b.info = {"mode": "camp", "node": node.id, "ids": ids}
-	b.state = state
-	b.left.connect(menu)
-	_set_screen(b)
-	b.setup(world, camp.team(ids), camp.waves(node), camp.seed_value + node.id)
-	_cover(0.0)
-	var r: Dictionary = await b.finished
-	var got := camp.settle(node, ids, r)
-	camp.save()
-	BattleSave.erase()
-	var lines: Array = [["house", Ui.INK, "Уцелело домов: %d из %d" % [r.houses, r.total]], ["skull", Ui.INK, "Повержено налётчиков: %d" % r.kills]]
-	if got.coins > 0:
-		lines.append(["coin", Color("d8a03c"), "Получено монет: %d" % got.coins])
-	if got.recruit:
-		lines.append(["recruit", Color("d8a03c"), "К походу примыкает %s, %s" % [got.recruit.name, String(UnitTypes.T[got.recruit.cls].title).to_lower()]])
-	if got.relic != "":
-		lines.append(["relic", Color("d8a03c"), "%s. %s" % Roster.RELICS[got.relic]])
-	if not got.saved_by.is_empty():
-		lines.append(["recruit", Color("5fae69"), "Пришли добровольцы: %s" % ", ".join(got.saved_by)])
-	if not got.saved.is_empty():
-		lines.append(["house", Color("5fae69"), "Лечебница выходила: %s" % ", ".join(got.saved)])
-	if not got.fallen.is_empty():
-		lines.append(["skull", Ui.CORAL, "Погибшие командиры: %s" % ", ".join(got.fallen)])
-	var res := ResultScreen.new()
-	add_child(res)
-	res.setup("Остров спасён" if r.result > 0 else "Остров потерян", lines)
-	await res.closed
-	res.queue_free()
-	if camp.finished != 0:
-		await _ending()
-	else:
-		map()
-
-
-func _ending() -> void:
-	var res := ResultScreen.new()
-	add_child(res)
-	var won := camp.finished > 0
-	res.setup("Вторжение отбито. Прилив отступил" if won else "Поход окончен", [["star" if won else "skull", Color("d8a03c") if won else Ui.CORAL, "Боёв: %d. Погибших командиров: %d" % [camp.battles, camp.fallen.size()]], ["house", Color("5fae69"), "Поселение остаётся с вами и поможет в новом походе"]], "В меню")
-	await res.closed
-	res.queue_free()
-	Campaign.erase()
-	camp = null
-	menu()
 
 
 func endless(saved := {}) -> void:
@@ -218,12 +115,12 @@ func endless(saved := {}) -> void:
 	b.state = saved.get("state", {})
 	b.rules = Siege.clean(settings.siege)
 	b.rules_changed.connect(func() -> void:
-		settings.siege = b.rules.duplicate()
+		settings.siege = b.rules.duplicate(true)
 		save_settings())
 	b.left.connect(menu)
 	_set_screen(b)
 	var team: Array = []
-	for cls: String in Siege.TEAM.slice(0, b.rules.own):
+	for cls: String in Siege.team(b.rules):
 		team.append({"cls": cls, "level": 1, "title": UnitTypes.T[cls].title})
 	b.setup(world, team, WaveMaker.make(1.5, randi(), 3), randi())
 	_cover(0.0)
@@ -244,24 +141,6 @@ func endless(saved := {}) -> void:
 func _siege_sky() -> String:
 	var id: String = Siege.SKY[Siege.clean(settings.siege).sky]
 	return id if Weather.PRESETS.has(id) else ["clear", "sunset"].pick_random()
-
-
-func arena(n: int) -> void:
-	await open_world(Arena.ISLAND, "clear")
-	var b := BattleScreen.new()
-	b.arena = n
-	b.left.connect(menu)
-	_set_screen(b)
-	b.setup(world, [], [], randi())
-	_cover(0.0)
-	var r: Dictionary = await b.finished
-	var res := ResultScreen.new()
-	add_child(res)
-	res.setup("Победа" if r.result > 0 else "Поражение", [["recruit", Color("5fae69"), "Своих уцелело: %d из %d" % [b.battle.count(0), r.men]], ["skull", Ui.INK, "Врагов повержено: %d" % r.kills], ["sword", Ui.INK, "Бой длился %d с" % r.time]], "К арене")
-	await res.closed
-	res.queue_free()
-	await menu()
-	(screen as MenuScreen).arena()
 
 
 ## Лагерь героев: люди, призыв, память.
@@ -361,12 +240,8 @@ func _notification(what: int) -> void:
 		sound.stream_paused = false
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and fade.color.a < 0.05:
 		# системная кнопка «назад»: из боя без вопроса не выходим
-		if screen is SettlementScreen:
-			map()
-		elif screen is BattleScreen:
+		if screen is BattleScreen:
 			screen.hud.toggle_menu()
-		elif screen is CampaignScreen:
-			screen.go_back()
 		elif screen is SortieScreen:
 			screen.toggle_menu()
 		elif screen is MenuScreen:

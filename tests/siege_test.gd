@@ -10,18 +10,20 @@ func _initialize() -> void:
 		if mode == 1:
 			for k: Array in Siege.KNOBS:
 				r[k[0]] = k[3]
+			r.mine = {"berserk": 2, "cavalry": 2, "engineer": 2, "veteran": 2}
 		elif mode == 0:
 			for k: Array in Siege.KNOBS:
 				r[k[0]] = k[2]
+			r.mine = {"sword": 1}
 		var b := Battle.new(IslandData.open(id), 5)
 		b.self_rule = true
 		Siege.apply(b, r)
 		b.waves = WaveMaker.make(6.0, 5, 4)
 		b.wave_timer = 1.0
-		for i in int(r.own):
-			var s := b.add_squad_hero({"cls": Siege.TEAM[i], "level": 1}, b.muster_cell())
+		for cls: String in Siege.team(r):
+			var s := b.add_squad_hero({"cls": cls, "level": 1}, b.muster_cell())
 			b.resize_squad(s, r.men)
-		if b.player_squads().size() != int(r.own) or b.player_squads().any(func(s: Squad) -> bool: return s.men.size() != int(r.men)):
+		if b.player_squads().size() != Siege.sum(r.mine) or b.player_squads().any(func(s: Squad) -> bool: return s.men.size() != maxi(1, int(int(r.men) * 0.6) if s.mounted else int(r.men))):
 			bad += 1
 			print("FAIL своих не столько")
 		var most := 0
@@ -49,5 +51,28 @@ func _initialize() -> void:
 				for s in b.player_squads():
 					b.resize_squad(s, s.men.size() + 3)
 		print("%s: волн %d, врагов сразу до %d, своих %d, итог %d, самый долгий шаг %.0f мс" % [["минимум", "максимум", "обычные"][mode], b.wave, most, b.count(0), b.over, step / 1000.0])
+	# выбранные игроком волны: приплывают ровно те и столько
+	var them := {"e_grunt": 35, "e_bow": 10, "e_giant": 5, "b_frost": 1}
+	var rng := RandomNumberGenerator.new()
+	var b := Battle.new(IslandData.open(id), 7)
+	b.waves = [WaveMaker.chosen(them, rng), WaveMaker.chosen(them, rng)]
+	b.wave_timer = 0.1
+	b.add_squad(0, "cavalry", 8, b.muster_cell())
+	b.wave = 1   # на второй волне игра обычно меняет состав против всадников
+	for i in 30:
+		b.tick()
+	var got := {}
+	for s in b.squads:
+		if s.team == 1:
+			got[s.cls] = int(got.get(s.cls, 0)) + s.men.size()
+	var ok := got.size() == them.size() and them.keys().all(func(k: String) -> bool: return got.get(k, 0) == them[k])
+	print("%s приплыли выбранные: %s" % ["ok" if ok else "FAIL", got])
+	bad += 0 if ok else 1
+	# настройки: старые, испорченные, слишком большие
+	var old := Siege.clean({"own": 3, "men": 20})
+	var wild := Siege.clean(JSON.parse_string('{"mine": {"sword": 50, "нет": 3}, "them": {"e_grunt": 999, "e_shield": 999, "e_bow": 40, "b_iron": 7}}'))
+	ok = Siege.team(old) == ["sword", "spear", "archer"] and old.men == 20 and Siege.sum(wild.mine) == 8 and Siege.sum(wild.them) <= Siege.MOST_FOES and not Siege.tuned(Siege.fresh()) and Siege.tuned(wild)
+	print("%s настройки читаются: %s" % ["ok" if ok else "FAIL", wild])
+	bad += 0 if ok else 1
 	print("Провалено: %d" % bad)
 	quit(bad)

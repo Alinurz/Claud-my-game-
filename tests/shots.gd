@@ -83,7 +83,7 @@ func _check_fit(what: String) -> void:
 	var out: Array = []
 	for n: Node in main.find_children("*", "Control", true, false):
 		var c := n as Control
-		if not c.is_visible_in_tree() or not (c is BaseButton or c is BuyButton or c is RoundButton or c is BattleHud.SquadCard):
+		if not c.is_visible_in_tree() or not (c is BaseButton or c is RoundButton or c is BattleHud.SquadCard):
 			continue
 		var p := c.get_parent()
 		while p and not p is ScrollContainer:
@@ -99,47 +99,8 @@ func _check_fit(what: String) -> void:
 
 
 func _fits() -> void:
-	for lv in [0, 1, 3]:
-		main.camp = Campaign.start(4)
-		main.camp.coins = 60
-		for k: String in Settlement.B:
-			main.camp.built[k] = lv
-		main.camp.stock()
-		for k: String in [""] + Settlement.B.keys():
-			await main.settlement(k)
-			await _check_fit("поселение %s, ступень %d" % [k, lv])
-			if k == "market" and lv > 0:
-				for i in main.camp.shop.size():
-					main.screen.ware = i
-					main.screen._show()
-					await _check_fit("лавка, товар %d из %d" % [i + 1, main.camp.shop.size()])
-				if lv == 3:
-					await _snap("/tmp/shots/fit_market.png")
 	await main.menu()
-	main.screen.arena()
-	await _check_fit("список арены")
-	await _snap("/tmp/shots/fit_arena.png")
-	await _map()
-	while main.camp.heroes.size() < 12:
-		main.camp.heroes.append(main.camp.heroes[main.camp.heroes.size() % 3].duplicate())
-	for n: Dictionary in main.camp.nodes:
-		n.state = "open"
-		if n.has("boss") or n.has("invasion") or n.has("hold") or n.has("big") or n.id % 5 == 0:
-			main.screen.choose(n)
-			await _check_fit("остров %d %s" % [n.id, "вторжение" if n.has("invasion") else ""])
-			if n.has("invasion"):
-				await _snap("/tmp/shots/fit_invasion.png")
-	main.camp.relics = Roster.RELICS.keys()
-	main.screen._camp_mode = true
-	main.screen._show()
-	var p: CampPanel = main.screen._side.get_child(0)
-	for h: Dictionary in main.camp.heroes.slice(0, 5):
-		p.hero = h
-		p.pick = "phoenix"
-		p.plan = {"weapon": 1, "level": 1}
-		p.show_all()
-		await _check_fit("отряд %s" % h.cls)
-	await _snap("/tmp/shots/fit_camp.png")
+	await _check_fit("меню")
 	await _result()
 	await _check_fit("итог боя")
 	await _snap("/tmp/shots/fit_result.png")
@@ -153,7 +114,9 @@ func _fits() -> void:
 		await _check_fit("бой, выбран %s" % s.cls)
 	await _snap("/tmp/shots/fit_battle.png")
 	b.toggle_rules()
-	await _check_fit("регуляторы осады в бою")
+	for t: String in ["Правила", "Защищают", "Нападают"]:
+		await _press(t)
+		await _check_fit("регуляторы осады в бою, " + t)
 	b.toggle_rules()
 
 
@@ -232,33 +195,6 @@ func _home_rest() -> void:
 	main.world.camera.view(0.5, deg_to_rad(38), 17.0, Vector3(q[2].center.x, 0, q[2].center.y))
 
 
-## Карта в конце похода: великое вторжение.
-func _finale() -> void:
-	main.camp = Campaign.start(4, 1, {"hall": 1})
-	var last: Dictionary = main.camp.nodes[-1]
-	for n: Dictionary in main.camp.nodes:
-		n.state = "open" if n == last else "closed" if n.col < last.col and n.y > 0.4 else "won"
-	main.camp.col = last.col - 1
-	main._drop()
-	var sc := CampaignScreen.new()
-	main._set_screen(sc)
-	sc.setup(main.camp)
-	await _frames(4)
-
-
-func _invasion() -> void:
-	await _start_battle("island_01", "sunset", 2.0, "")
-	var b: BattleScreen = main.screen
-	b.start()
-	b.battle.waves = WaveMaker.invasion(9.0, 3).slice(6)
-	var bot := BattleBot.new(b.battle)
-	while b.battle.time < 75.0:
-		b.battle.tick()
-		bot.think(Battle.TICK)
-	b.toggle_pause()
-	main.world.camera.view(0.5, deg_to_rad(38), 27.0)
-
-
 ## Расстановка перед боем.
 func _prep() -> void:
 	await _start_battle("isle_05", "clear", 4.0, "")
@@ -323,15 +259,6 @@ func _boss() -> void:
 		b.battle.tick()
 	main.world.camera.view(0.45, deg_to_rad(36), 10.0, Vector3(-3.5, 0, 6.5))
 	await _frames(8)
-
-
-func _settle() -> void:
-	main.camp = Campaign.start(4)
-	main.camp.coins = 60
-	main.camp.built = {"hall": 2, "forge": 1, "barracks": 1, "market": 2, "light": 1}
-	main.camp.stock()
-	await main.settlement("market")
-	await _frames(60)
 
 
 func _fight() -> void:
@@ -408,33 +335,6 @@ func _war() -> void:
 	await _battle_at("isle_03", "clear", 6.0, 90, 24.0)
 
 
-## Арена: снимки посреди боя. Номер боя в переменной ARENA.
-func _arena() -> void:
-	await _world(Arena.ISLAND, "clear")
-	var b := BattleScreen.new()
-	b.arena = int(OS.get_environment("ARENA"))
-	main._set_screen(b)
-	b.setup(main.world, [], [], 3)
-	b.toggle_pause()
-	while not _clash(b.battle) and b.battle.time < 40.0:
-		b.battle.tick()
-	for k in 4:
-		var p := Vector2.ZERO
-		var n := 0
-		for s in b.battle.squads:
-			if s.fighting:
-				p += s.center
-				n += 1
-		p /= maxi(n, 1)
-		main.world.camera.view(0.4, deg_to_rad(38), 5.5 if OS.has_environment("NEAR") else 11.0, Vector3(p.x, 0, p.y))
-		for i in 12:
-			b.battle.tick()
-			b.view.sync(1.0)
-		await _snap("/tmp/shots/arena_%d.png" % k)
-		for i in 36:
-			b.battle.tick()
-
-
 func _orders() -> void:
 	var b := await _battle_at("island_01", "clear", 3.0, 24, 24.0)
 	var s := b.battle.player_squads()[2]
@@ -449,36 +349,11 @@ func _menu() -> void:
 	await _frames(30)
 
 
-func _map() -> void:
-	main.camp = Campaign.start(11)
-	var c: Campaign = main.camp
-	for i in 2:
-		var n: Dictionary = c.open_nodes()[0]
-		c.settle(n, [], {"result": 1, "houses": 6, "alive": []})
-	await main.map()
-	await _frames(30)
-
-
-func _camp() -> void:
-	await _map()
-	main.camp.coins = 40
-	main.camp.relics = ["phoenix", "drum", "embers", "drum"]
-	main.camp.heroes[1].relic = "mail"
-	main.camp.heroes[1].weapon = 1
-	main.screen._camp_mode = true
-	main.screen._show()
-	var p: CampPanel = main.screen._side.get_child(0)
-	p.hero = main.camp.heroes[1]
-	p.plan = {"weapon": 1, "level": 1}
-	p.pick = "phoenix"
-	p.show_all()
-
-
 func _result() -> void:
 	await _battle_at("isle_02", "sunset", 2.0, 30, 28.0)
 	var r := ResultScreen.new()
 	main.add_child(r)
-	r.setup("Остров спасён", [["house", Ui.INK, "Уцелело домов: 6 из 7"], ["coin", Color("d8a03c"), "Получено монет: 14"], ["skull", Ui.CORAL, "Погибшие командиры: Бажен"]])
+	r.setup("Осада окончена", [["house", Ui.INK, "Уцелело домов: 6 из 7"], ["coin", Color("d8a03c"), "Получено монет: 14"], ["skull", Ui.CORAL, "Погибшие командиры: Бажен"]])
 
 
 ## Сквозная проверка настоящими касаниями: меню, карта, бой, итог, снова карта, продолжение после перезапуска.
@@ -517,71 +392,24 @@ func _until(ok: Callable, what: String) -> void:
 
 
 func _flow() -> void:
-	Campaign.erase()
-	Settlement.forget()  # иначе остаются постройки прошлых прогонов
-	main.camp = null
+	BattleSave.erase()
+	main.settings.siege = {}
 	main.menu()
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
-	await _press("Новый поход")
-	await _frames(3)
-	await _press("Обычный")
-	await _until(func() -> bool: return main.screen is CampaignScreen and main.fade.color.a < 0.05, "карта")
-	main.camp.coins = 30
-	await _press("Отряды")
-	await _frames(3)
-	var hero: Dictionary = main.camp.heroes[0]
-	await _press("+")
-	await _frames(3)
-	print("ok выбор ступени ещё не покупка" if main.camp.coins == 30 and hero.level == 0 else "FAIL купилось само")
-	await get_tree().create_timer(0.5).timeout
-	await _press("Купить за 8")
-	await _frames(3)
-	print("ok куплено кнопкой" if main.camp.coins == 22 and hero.level == 1 else "FAIL покупка")
-	await _press("Отряды")
-	await _frames(3)
-	var side: CampaignScreen = main.screen
-	await _press("Отряды")
-	await _frames(3)
-	side._panel.get_child(1).pressed.emit()
-	await _frames(3)
-	print("ok крестик закрыл отряды" if not side._camp_mode and side._panel.visible else "FAIL крестик отрядов")
-	await _press("Отряды")
-	await _frames(3)
-	await _tap(side._root.find_children("*", "RoundButton", true, false)[0].get_global_rect().get_center())
-	await _frames(3)
-	print("ok стрелка вернула к островам" if main.screen == side and not side._camp_mode else "FAIL стрелка увела с карты")
-	await _tap(side._panel.get_child(1).get_global_rect().get_center())
-	await _frames(3)
-	print("ok крестик закрыл остров" if not side._panel.visible else "FAIL крестик острова")
-	side.choose(side.camp.open_nodes()[0])
-	await _frames(3)
-	print("ok фон панели на весь рост: %s" % side._panel.size if side._panel.visible and side._panel.size.y > side._root.size.y - 80 else "FAIL фон панели %s" % side._panel.size)
-	await _press("Поселение")
-	await _until(func() -> bool: return main.screen is SettlementScreen and main.fade.color.a < 0.05, "поселение")
-	var tiles: Array = main.screen.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c is SettlementScreen.BuildTile)
-	var spots: Array = tiles.map(func(c: Control) -> Vector2: return c.get_global_rect().get_center())
-	main.camp.coins = 200
-	for p: Vector2 in spots + [spots[0]]:
-		await _tap(p)
-		await _tap(p)
-	print("ok двойные касания плиток ничего не купили" if main.camp.coins == 200 and main.camp.built.is_empty() else "FAIL касание плитки купило: %s" % main.camp.built)
-	await get_tree().create_timer(0.5).timeout
-	var buy: Vector2 = main.screen.find_children("*", "BuyButton", true, false)[0].get_global_rect().get_center()
-	for i in 3:
-		await _tap(buy)
-	print("ok три касания «Купить» купили одну ступень" if main.camp.coins == 190 and main.camp.level_of("hall") == 1 else "FAIL куплено лишнее: %s" % main.camp.built)
-	await _until(func() -> bool: return main.screen is SettlementScreen and main.fade.color.a < 0.05 and main.camp.level_of("hall") == 1, "постройка стоит")
-	main.map()
-	await _until(func() -> bool: return main.screen is CampaignScreen and main.fade.color.a < 0.05, "карта из поселения")
-	await _press("В бой")
-	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "бой")
+	var said := main.find_children("*", "Button", true, false).map(func(x: Button) -> String: return x.text)
+	print("ok похода в меню нет" if not said.any(func(t: String) -> bool: return "поход" in t.to_lower()) else "FAIL поход в меню: %s" % [said])
+	await _press("Бесконечная осада")
+	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "осада из меню")
 	var b: BattleScreen = main.screen
+	if b._panel != null:
+		await _press("Готово")
+		await _frames(4)
 	b._on_fort("spikes")
 	var spot := b.view._reach[0]
 	b.battle.fortify("spikes", spot)
 	b._on_fort("spikes")
 	await _frames(5)
-	print("ok до боя время стоит, укрепление поставлено" if b.battle.time == 0.0 and b.battle.barriers.size() == 1 and b.battle.supplies == 2 else "FAIL расстановка: время %.2f, рогаток %d, припасов %d" % [b.battle.time, b.battle.barriers.size(), b.battle.supplies])
+	print("ok до боя время стоит, укрепление поставлено" if b.battle.time == 0.0 and b.battle.barriers.size() == 1 and b.battle.supplies == 5 else "FAIL расстановка: время %.2f, рогаток %d, припасов %d" % [b.battle.time, b.battle.barriers.size(), b.battle.supplies])
 	b._on_fort("barricade")
 	var first := b.battle.player_squads()[0]
 	await _tap(b.camera.cam.unproject_position(Vector3(first.men[0].pos.x, first.men[0].y + 0.3, first.men[0].pos.y)))
@@ -625,8 +453,7 @@ func _flow() -> void:
 	var was := [b.battle.wave, b.battle.count(0), b.battle.count(1), snappedf(b.battle.time, 1.0)]
 	await _press("В меню, бой")
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "вышли из боя в меню")
-	main.camp = Campaign.load_saved()  # как после закрытия игры
-	await _press("Продолжить бой")
+	await _press("Продолжить осаду")
 	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "вернулись в бой")
 	b = main.screen
 	var now := [b.battle.wave, b.battle.count(0), b.battle.count(1), snappedf(b.battle.time, 1.0)]
@@ -696,16 +523,11 @@ func _flow() -> void:
 	print("ok пауза" if b.paused else "FAIL пауза")
 	b.toggle_pause()
 	b.select(null)
-	var bot := BattleBot.new(b.battle)
-	while b.battle.over == 0:
-		b.battle.tick()
-		bot.think(Battle.TICK)
-	await _until(func() -> bool: return main.find_children("*", "ResultScreen", true, false).size() > 0 or main.get_children().any(func(n: Node) -> bool: return n is ResultScreen), "итог боя: %d" % b.battle.over)
+	b._finish(-1)
+	await _until(func() -> bool: return main.get_children().any(func(n: Node) -> bool: return n is ResultScreen), "итог осады")
 	await _frames(4)
-	await _press("Дальше")
-	await _until(func() -> bool: return main.screen is CampaignScreen and main.fade.color.a < 0.05, "снова карта")
-	var l := Campaign.load_saved()
-	print("ok поход сохранён: столбец %d, отрядов %d, монет %d" % [l.col, l.heroes.size(), l.coins] if l and l.col == 0 else "FAIL сохранение")
+	await _press("В меню")
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню после осады")
 	main.settings.siege = {}
 	main.endless()
 	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "осада")
@@ -719,7 +541,7 @@ func _flow() -> void:
 	Siege.apply(b.battle, b.rules)
 	main.settings.siege = {}
 	main.save_settings()
-	bot = BattleBot.new(b.battle)
+	var bot := BattleBot.new(b.battle)
 	for i in 20000:
 		if b.battle.over != 0:
 			break
@@ -731,17 +553,7 @@ func _flow() -> void:
 	main.walk()
 	await _until(func() -> bool: return main.screen is WalkScreen and main.fade.color.a < 0.05, "прогулка")
 	main.menu()
-	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню перед ареной")
-	await _press("Арена")
-	await _frames(3)
-	await _press("20 на 20")
-	await _until(func() -> bool: return main.screen is BattleScreen and main.fade.color.a < 0.05, "арена открылась")
-	await _until(func() -> bool: return main.screen.battle.squads.any(func(q: Squad) -> bool: return q.fighting), "на арене дерутся")
-	main.screen._finish(1)
-	await _until(func() -> bool: return main.get_children().any(func(q: Node) -> bool: return q is ResultScreen), "итог арены")
-	await _frames(4)
-	await _press("К арене")
-	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05 and not main.screen.find_children("*", "GridContainer", true, false).is_empty(), "снова список боёв")
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню в конце")
 
 
 ## Регуляторы осады касаниями: открыть, сдвинуть, закрыть, проверить, что бой их услышал.
@@ -750,7 +562,7 @@ func _rules(b: BattleScreen, before: bool) -> void:
 	await _until(func() -> bool: return b._panel != null, "регуляторы открыты")
 	await _frames(4)
 	var at := b.battle.time
-	var want := {"foes": 200, "sail": 200, "own": 8, "men": 20, "sky": 4} if before else {"men": 24, "sky": 3, "pause": 40}
+	var want := {"foes": 200, "sail": 200, "men": 20, "sky": 4} if before else {"men": 24, "sky": 3, "pause": 40}
 	for k: String in want:
 		var s: HSlider = b._panel._sliders[k]
 		var r := s.get_global_rect()
@@ -759,10 +571,26 @@ func _rules(b: BattleScreen, before: bool) -> void:
 		await _frames(2)
 		print(("ok " if int(b.rules[k]) == int(want[k]) else "FAIL ") + "регулятор %s: %d, ждали %d" % [k, b.rules[k], want[k]])
 	await _snap("/tmp/shots/rules_%s.png" % ("before" if before else "fight"))
+	await _press("Защищают")
+	await _frames(3)
+	for step: String in ["less_sword", "more_veteran", "more_cavalry", "more_berserk"] if before else []:
+		await _tap((b._panel.find_child(step, true, false) as Control).get_global_rect().get_center())
+		await _frames(3)
+	if not before:
+		print("ok посреди боя своих не убрать" if (b._panel.find_child("less_veteran", true, false) as Button).disabled else "FAIL отряд можно убрать посреди боя")
+	await _snap("/tmp/shots/rules_own_%s.png" % before)
+	await _press("Нападают")
+	await _frames(3)
+	for step: String in ["more_e_grunt", "more_e_grunt", "more_e_giant", "more_b_iron"] if before else ["less_b_iron"]:
+		await _tap((b._panel.find_child(step, true, false) as Control).get_global_rect().get_center())
+		await _frames(3)
+	await _snap("/tmp/shots/rules_foes_%s.png" % before)
+	var want_foes := {"e_grunt": 10, "e_giant": 1, "b_iron": 1} if before else {"e_grunt": 10, "e_giant": 1}
+	print(("ok " if b.rules.them == want_foes and b.battle.waves[-1].has("exact") else "FAIL ") + "нападающие выбраны: %s" % b.rules.them)
 	await _press("Готово")
 	await _until(func() -> bool: return b._panel == null, "регуляторы закрыты")
 	var own := b.battle.player_squads()
-	print(("ok " if own.size() == 8 and own.all(func(s: Squad) -> bool: return s.men.size() == int(want.men)) else "FAIL ") + "своих отрядов %d по %s" % [own.size(), own.map(func(s: Squad) -> int: return s.men.size())])
+	print(("ok " if own.size() == 8 and own.all(func(s: Squad) -> bool: return s.men.size() == (int(int(want.men) * 0.6) if s.mounted else int(want.men))) else "FAIL ") + "своих отрядов %d по %s" % [own.size(), own.map(func(s: Squad) -> int: return s.men.size())])
 	print(("ok " if b.battle.weather == Siege.SKY[want.sky] and b.battle.time - at < 0.6 and b.tuned else "FAIL ") + "погода %s, время стояло" % b.battle.weather)
 
 

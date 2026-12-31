@@ -3067,7 +3067,7 @@ func _arrange(w: Dictionary) -> Array:
 			else:  # пока первые шумят, остальные высаживаются с другой стороны
 				sh.side = (side + 4) % 8
 				sh.delay = 7.0
-		if riders and wave > 1:  # на всадников отвечают щитами
+		if riders and wave > 1 and not w.has("exact"):  # на всадников отвечают щитами
 			for q: Array in sh.squads:
 				if q[0] == "e_grunt" and q[1] >= 7:
 					q[0] = "e_shield"

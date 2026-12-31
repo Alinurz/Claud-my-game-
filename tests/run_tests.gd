@@ -19,8 +19,6 @@ func _run() -> void:
 	_islands()
 	_made()
 	await _gestures()
-	_campaign()
-	_bands()
 	print("Провалено: %d" % failed)
 	quit(1 if failed else 0)
 
@@ -186,85 +184,3 @@ func _drag_two(cam: OrbitCamera, c: Vector2, d: Vector2) -> void:
 	_drag(cam, 1, c + Vector2(60, 0), c + Vector2(60, 0) + d)
 	_touch(cam, 0, c, false)
 	_touch(cam, 1, c, false)
-
-
-## Поход: карта связна, потери и награды верны, сохранение возвращает то же самое.
-func _campaign() -> void:
-	var bad := 0
-	for s in 60:
-		var c := Campaign.start(s)
-		var seen := {0: true}
-		for n: Dictionary in c.nodes:
-			if seen.has(n.id):
-				for id: int in n.next:
-					seen[id] = true
-			if n.next.is_empty() and not n.has("invasion"):
-				bad += 1
-		if seen.size() != c.nodes.size():
-			bad += 1
-		var used := {}
-		for n: Dictionary in c.nodes:
-			used[n.island] = true
-		if used.size() != c.nodes.size() - 1:  # первый и последний бой дома
-			bad += 1
-	check(bad == 0, "60 карт похода: все острова достижимы и не повторяются")
-	Campaign.erase()
-	Settlement.forget()
-	var c := Campaign.start(5)
-	var first: Dictionary = c.nodes[0]
-	var got := c.settle(first, [0, 1, 2, 3, 4, 5], {"result": 1, "houses": 5, "alive": [0, 2, 3, 4, 5]})
-	check(c.heroes.size() == 6 and got.fallen.size() == 1 and got.recruit != null, "погибший командир выбыл, новый пришёл")
-	check(c.coins == 6 + got.coins and first.state == "won", "монеты начислены: %d" % got.coins)
-	c.coins = 8
-	check(c.buy_plan(c.heroes[0], {"level": 1}) and c.coins == 0 and not c.buy_plan(c.heroes[0], {"weapon": 1}), "ступень прокачки стоит монет")
-	c.coins = 100
-	var plan := {"weapon": 2, "skill": 1}
-	var price := c.plan_cost(c.heroes[1], plan)
-	var before := Roster.stats(c.heroes[1])
-	check(price == 21 and c.coins == 100, "план прокачки ничего не тратит до покупки")
-	check(c.buy_plan(c.heroes[1], plan) and c.coins == 79 and Roster.stats(c.heroes[1]).dmg > before.dmg * 1.15, "купленное усиливает отряд")
-	check(c.build("forge") and c.coins == 69 and c.step_cost(c.heroes[2], "weapon") == 5, "кузница удешевляет оружие")
-	check(c.build("market") and c.shop.size() == 1, "в лавке появился товар")
-	c.relics = ["mail", "horn"]
-	c.give_relic(c.heroes[0], "mail")
-	c.give_relic(c.heroes[0], "horn")
-	check(c.relics == ["mail"] and c.heroes[0].relic == "horn", "снаряжение меняется без потерь")
-	c.save()
-	var l := Campaign.load_saved()
-	check(JSON.stringify(l.nodes) == JSON.stringify(c.nodes) and JSON.stringify(l.heroes) == JSON.stringify(c.heroes) and l.coins == c.coins and l.col == c.col, "сохранение читается без потерь")
-	var again := Campaign.start(6, 1, Settlement.saved())
-	check(again.built == c.built and again.shop.size() == 1 and again.coins == 6, "поселение остаётся для нового похода")
-	again.built.barracks = 1
-	check(again.recruit("sword", RandomNumberGenerator.new()).level == 1, "казарма учит всех командиров")
-	var f := FileAccess.open(Campaign.PATH, FileAccess.WRITE)
-	f.store_string("{обрыв")
-	f.close()
-	check(Campaign.load_saved() == null, "испорченное сохранение не роняет игру")
-	Campaign.erase()
-
-
-## Роты: выбранный состав переживает малый остров, гибель командира, другую роту и перезапуск.
-func _bands() -> void:
-	Campaign.erase()
-	var c := Campaign.start(5)
-	var small: Dictionary = c.nodes[0]
-	var large: Dictionary = c.nodes.filter(func(n: Dictionary) -> bool: return n.has("big"))[0]
-	c.remember([5, 3, 1, 4, 2])
-	c.remember(c.lineup(small))
-	check(c.lineup(small) == [5, 3, 1] and c.lineup(large) == [5, 3, 1, 4, 2], "рота помнит состав после острова поменьше")
-	c.remember([5, 1], 3)
-	check(c.bands[0] == [5, 1, 4, 2], "убранный игроком отряд уходит из роты")
-	c.band = 1
-	check(c.lineup(small)[0] in [0, 3], "новая рота начинает с тех, кто не занят в первой")
-	c.remember([2, 0, 3])
-	c.heroes[0].weapon = 2
-	c.save()
-	c = Campaign.load_saved()
-	check(c.band == 1 and c.lineup(small) == [2, 0, 3], "роты сохраняются вместе с походом")
-	c.heroes = c.heroes.filter(func(h: Dictionary) -> bool: return h.id != 2)
-	c.remember(c.lineup(small))
-	check(c.lineup(small).size() == 3 and not 2 in c.bands[1], "место погибшего занимает другой")
-	c.band = 2
-	c.bands = [[], [], []]
-	check(c.lineup(small)[0] == 0, "без роты первыми идут самые сильные")
-	Campaign.erase()
