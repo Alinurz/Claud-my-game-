@@ -29,6 +29,7 @@
 | ремесло: приём, кто лечит, кто жжёт, внешность | `assets/content/trades.json` (`special`, `heals`, `casts`, `prey`, `beards`, `hat`) |
 | черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
 | шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
+| враги лезут через обрыв (только картинка) | `view/climbs.gd` |
 | остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Content.place` |
 | цвета, размеры кнопок и надписей, брызги | `look.json`, в коде `Look.color`, `Look.px`, `Look.puff` |
 | звук и случай, когда он играет, громкость | `sounds.json`, в коде `Sfx.play("случай")` |
@@ -46,6 +47,7 @@
 | раны и смерть | `sortie/sortie_hurt.gd` |
 | ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |
 | позы и удары на экране | `view/hero_rig.gd`, модели `tools/art/heroes.py` |
+| парящий осколок: рваный край, каменный клин, обломки, туманная бездна | `tools/art/torn.py`, ключ `torn` в `shores.py` (только вид, клетки и высоты не меняет; лодки на высоте `sea`); бездна: `shaders/abyss.gdshader`, `IslandView._abyss` |
 
 ## Неочевидное
 - Одно зерно даёт одну и ту же вылазку до мелочей: `Sortie` берёт случай только из своего `rng`, шаг всегда 1/60 с. Не ломать, на этом держатся проверки.

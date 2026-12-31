@@ -3,8 +3,6 @@ shader_type spatial;
 render_mode world_vertex_coords, specular_disabled, ambient_light_disabled;
 #include "tide_common.gdshaderinc"
 
-global uniform vec4 tide_sea_deep : source_color;
-global uniform vec4 tide_sea_shallow : source_color;
 uniform sampler2D shore_map : filter_linear, repeat_disable;
 uniform vec2 map_origin;
 uniform vec2 map_size;
