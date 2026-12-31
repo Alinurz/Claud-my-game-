@@ -5,7 +5,7 @@
 	"grow": {"force": 0.09, "craft": 0.055},
 	"extra": 0.25,
 	"reinforce": ["e_grunt", "e_runner", "e_shield", "e_bow"],
-	"reach": {"spear": 1.15, "great": 0.95, "dual": 0.72, "shield": 0.8, "staff": 0.85, "bow": 0.7},
+	"reach": {"fists": 0.55, "spear": 1.15, "great": 0.95, "dual": 0.72, "shield": 0.8, "staff": 0.85, "bow": 0.7},
 	"aim": {"cut": {"torso": 1.3, "arm_r": 1, "arm_l": 0.8, "neck": 0.6, "head": 0.7, "leg_l": 0.4, "leg_r": 0.3}, "stab": {"torso": 2.2, "neck": 0.6, "head": 0.5, "arm_r": 0.4, "leg_l": 0.3}, "chop": {"head": 1.3, "neck": 0.5, "arm_r": 0.9, "arm_l": 0.7, "torso": 0.8}, "bash": {"torso": 1.5, "head": 0.8}, "shot": {"torso": 2.4, "arm_r": 0.4, "arm_l": 0.4, "leg_l": 0.4, "leg_r": 0.4, "head": 0.3, "neck": 0.12}},
 	"pierce": {"cut": 0, "stab": 0.35, "chop": 0.35, "bash": 0.5, "shot": 0.3},
 	"zones": {
@@ -19,7 +19,68 @@
 	},
 	"clot": 8.0,
 	"stump": 0.11,
+	"tools": {
+		"": {"style": "fists", "might": 0.42, "blunt": true, "name": "кулаки"},
+		"stone": {"style": "fists", "might": 0.62, "blunt": true, "throw": "hurl", "name": "камень"},
+		"plank": {"style": "shield", "might": 0.7, "blunt": true, "name": "полено"},
+		"daggers": {"style": "dual", "might": 0.85, "name": "кинжалы"},
+		"cleaver": {"style": "shield", "might": 0.9, "name": "тесак"},
+		"sword": {"style": "shield", "might": 1.0, "name": "меч"},
+		"axe": {"style": "shield", "might": 1.0, "name": "топор"},
+		"fork": {"style": "spear", "might": 1.0, "wood": true, "name": "вилы"},
+		"harpoon": {"style": "spear", "might": 1.0, "wood": true, "name": "гарпун"},
+		"bigaxe": {"style": "great", "might": 1.4, "wood": true, "haul": true, "name": "большой топор"},
+		"hammer": {"style": "great", "might": 1.4, "blunt": true, "haul": true, "name": "молот"},
+		"great": {"style": "great", "might": 1.5, "haul": true, "name": "двуручный меч"},
+		"maul": {"style": "great", "might": 1.8, "blunt": true, "haul": true, "name": "кувалду"},
+		"bow": {"style": "bow", "might": 1.1, "wood": true, "trained": true, "name": "лук"},
+		"staff": {"style": "staff", "might": 0.65, "wood": true, "trained": true, "name": "посох"},
+		"fire": {"style": "staff", "might": 1.8, "trained": true, "name": "огненный посох"}
+	},
+	"finds": {
+		"rock_b": {"tool": "stone", "count": 3},
+		"rock_a": {"tool": "stone", "count": 2},
+		"log": {"tool": "plank", "count": 2},
+		"crates": {"tool": "plank", "count": 3},
+		"barrels": {"tool": "plank", "count": 2},
+		"cart": {"tool": "plank", "count": 2},
+		"fence": {"tool": "plank", "count": 3},
+		"overturned": {"tool": "plank", "count": 2}
+	},
+	"loss": {
+		"arm": 0.2, "wounded": 0.55, "twisted": 0.2, "broken": 0.5, "snapped": 0.5, "stuck": 0.4, "yanked": 0.4, "tumble": 0.12,
+		"skill": 0.12, "tug": 1.0, "far": 5.0, "pocket": 2, "stones": 4.0, "fear": 0.18, "stub": "plank",
+		"words": {
+			"wounded": "%s роняет %s: рука не держит",
+			"twisted": "У %s выбили из рук %s",
+			"broken": "%s не удерживает %s, удар слишком тяжёлый",
+			"snapped": "%s держит обломок: сломали %s",
+			"stuck": "%s бросает %s: оружие застряло в земле",
+			"yanked": "У %s вырвали %s",
+			"tumble": "%s падает и теряет %s",
+			"found": "%s хватает %s",
+			"stones": "%s набирает камней",
+			"own": "%s снова держит своё: %s"
+		}
+	},
+	"despair": {
+		"near": 1.7, "weak": 0.4, "look": 1.5, "rest": 16.0, "least": 0.85, "whim": 0.3, "hold": 2.6, "blind": 0.75, "drop": 2.9,
+		"ways": {
+			"ram": {"base": 0.35, "like": {"wrath": 0.6, "steady": 0.35, "heavy": 0.4, "fear": -0.3}, "mood": "angry", "say": "%s прёт напролом"},
+			"grab": {"base": 0.15, "like": {"craft": 0.7, "solo": 0.4, "obey": -1.5, "empty": 0.3, "save": -0.1}, "mood": "angry", "say": "%s прикрывается врагом"},
+			"leap": {"base": 0.3, "like": {"fear": 0.6, "danger": 2.0, "steady": -0.3}, "mood": "alarm", "say": "%s прыгает с обрыва"},
+			"sand": {"base": 0.3, "like": {"raw": 0.45, "danger": 1.0, "cheer": 0.4, "empty": 0.3}, "mood": "alarm", "say": "%s [бросил|бросила] землю в глаза"}
+		}
+	},
 	"moves": {
+		"punch": {"len": 0.46, "at": 0.42, "step": 0.2, "hurt": 1.0, "push": 1.4, "lift": 0, "most": 1, "arc": 0.6, "kind": "bash", "free": true, "next": "swat", "aim": {"head": 2, "torso": 1.4}},
+		"swat": {"len": 0.5, "at": 0.44, "step": 0.16, "hurt": 1.15, "push": 2.0, "lift": 0, "most": 1, "arc": 0.8, "kind": "bash", "free": true, "next": "upper", "aim": {"head": 3, "torso": 1}},
+		"upper": {"len": 0.66, "at": 0.46, "step": 0.14, "hurt": 1.6, "push": 2.6, "lift": 1.5, "most": 1, "arc": 0.6, "kind": "bash", "light": true, "free": true, "stun": 0.5, "aim": {"head": 4, "torso": 1}},
+		"smash": {"len": 0.72, "at": 0.46, "step": 0.26, "hurt": 1.7, "push": 1.8, "lift": 0, "most": 1, "arc": 0.7, "kind": "bash", "clip": "chop", "stun": 0.7, "with": ["stone"], "aim": {"head": 4, "arm_r": 1}},
+		"hurl": {"len": 0.8, "at": 0.52, "step": 0, "hurt": 1.4, "push": 1.6, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "stun": 0.6, "shot": "stone", "speed": 9.5},
+		"lob": {"len": 0.75, "at": 0.52, "step": 0, "hurt": 0.9, "push": 1.6, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "stun": 0.3, "shot": "stone", "speed": 9},
+		"ram": {"len": 0.9, "at": 0.42, "step": 1.0, "hurt": 0.6, "push": 5.6, "lift": 1.9, "most": 4, "arc": 1.3, "kind": "bash", "clip": "tackle", "free": true, "span": 0.95},
+		"sand": {"len": 0.62, "at": 0.5, "step": 0, "hurt": 0, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "aid", "free": true},
 		"slash": {"len": 0.62, "at": 0.42, "step": 0.15, "hurt": 1.0, "push": 1.7, "lift": 0.0, "most": 2, "arc": 1.1, "kind": "cut"},
 		"backcut": {"len": 0.56, "at": 0.42, "step": 0.11, "hurt": 0.9, "push": 1.6, "lift": 0.0, "most": 2, "arc": 1.1, "kind": "cut"},
 		"thrust": {"len": 0.62, "at": 0.42, "step": 0.23, "hurt": 1.15, "push": 3.0, "lift": 0.0, "most": 2, "arc": 0.45, "kind": "stab"},
@@ -46,10 +107,10 @@
 		"swing_back": {"len": 0.92, "at": 0.42, "step": 0.25, "hurt": 1.25, "push": 3.2, "lift": 0, "most": 3, "arc": 1.45, "kind": "cut", "carry": 0.36, "next": "cleave", "breath": 0.06},
 		"cleave": {"len": 1.35, "at": 0.52, "step": 0.5, "hurt": 2.2, "push": 4.2, "lift": 1.7, "most": 1, "arc": 0.5, "kind": "chop", "carry": 0.25, "breath": 0.1},
 		"hilt": {"len": 0.64, "at": 0.42, "step": 0.28, "hurt": 0.5, "push": 4.6, "lift": 0, "most": 1, "arc": 0.7, "kind": "bash", "light": true, "stun": 0.55, "next": "swing", "aim": {"head": 3, "torso": 0.6}, "bare": true},
-		"shoot": {"len": 1.3, "at": 0.64, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot"},
-		"cast": {"len": 0.8, "at": 0.5, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot"},
-		"fire": {"len": 1.05, "at": 0.5, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "clip": "cast"},
-		"harpoon": {"len": 0.8, "at": 0.42, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "clip": "thrust"},
+		"shoot": {"len": 1.3, "at": 0.64, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "shot": "arrow", "speed": 15},
+		"cast": {"len": 0.8, "at": 0.5, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "shot": "spark", "speed": 8},
+		"fire": {"len": 1.05, "at": 0.5, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "shot": "fire", "speed": 6.5, "clip": "cast"},
+		"harpoon": {"len": 0.8, "at": 0.42, "step": 0, "hurt": 1, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "shot", "shot": "harpoon", "speed": 13, "clip": "thrust"},
 		"heal": {"len": 0.9, "at": 0.5, "step": 0, "hurt": 0, "push": 0, "lift": 0, "most": 1, "arc": 0.5, "kind": "aid", "clip": "cast"},
 		"snap": {"len": 0.78, "at": 0.45, "step": 0.3, "hurt": 1.25, "push": 2.2, "lift": 0, "most": 2, "arc": 0.8, "kind": "cut", "next": "wind"},
 		"wind": {"len": 0.62, "at": 0.42, "step": 0.34, "hurt": 1.3, "push": 1.6, "lift": 0, "most": 1, "arc": 0.4, "kind": "stab", "aim": {"neck": 2, "head": 2, "torso": 1}},
@@ -71,6 +132,20 @@
 		"prick": {"len": 0.6, "at": 0.42, "step": 0.3, "hurt": 1.0, "push": 1.0, "lift": 0, "most": 1, "arc": 0.4, "kind": "stab", "bare": true, "aim": {"neck": 3, "head": 1, "torso": 1}}
 	},
 	"arms": {
+		"fists": {"stand": 1.05,
+			"answer": {"cut": {"back": 2, "lean": 1.4, "aside": 1}, "stab": {"aside": 2, "back": 1}, "chop": {"aside": 2, "roll": 1}, "bash": {"lean": 1.5, "back": 1}, "shot": {"lean": 1}},
+			"moves": {
+				"punch": {"base": 1.6, "early": 1.0, "close": 0.5},
+				"swat": {"base": 1.0, "open": 0.6, "turned": 0.8},
+				"upper": {"base": 0.3, "open": 1.4, "close": 0.6},
+				"smash": {"base": 1.8, "open": 1.2, "down": 9.8},
+				"kick": {"base": 0.7, "covered": 1.6, "raw": 0.4},
+				"trip": {"base": 0.0, "skilled": 0.8},
+				"head": {"base": 0.0, "close": 1.0, "rage": 1.0},
+				"toss": {"base": -1.2, "close": 1.6, "skilled": 0.9},
+				"shove": {"base": -0.1, "crowd": 0.8, "fear": 0.8},
+				"stomp": {"base": -9, "down": 11, "close": 0.6}
+			}},
 		"shield": {"stand": 1.25,
 			"answer": {"cut": {"block": 3, "parry": 1.2}, "stab": {"block": 3, "parry": 0.8}, "chop": {"aside": 2, "block": 1}, "bash": {"back": 2, "aside": 1}, "shot": {"block": 1}},
 			"moves": {

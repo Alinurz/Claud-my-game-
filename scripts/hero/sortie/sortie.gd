@@ -43,6 +43,8 @@ static var trails: Trails       ## дороги острова, одни на в
 var kills := 0
 var steps := 0                ## прожитых шагов: по ним повторяются знаки
 var start: Dictionary = {}    ## с чего началась вылазка, для повтора
+var litter: Array[Dictionary] = []   ## что можно схватить с земли, см. Scramble
+var laid := 0
 var tape: Array = []          ## знаки игрока: [шаг, вид, номера людей, место, о ком]
 var _id := 0
 var _calm := 0.0
@@ -71,6 +73,7 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 	pier_end = Content.v2(isle.pier_end)
 	boat_t = isle.get("boat_at", INF)
 	trial = isle.has("trial")
+	Scramble.scatter(self)
 	var i := 0
 	for h: Dictionary in team:
 		var b := Body.new()
@@ -85,18 +88,15 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 		if h.get("weak", "") == "":
 			b.hero.weak = "none"
 		var t: Dictionary = Content.trades[h.trade]
-		b.style = t.style
 		var k: float = 1.0 + FORCE * (int(h.level) - 1) + 0.3 * (float(h.gift) - 0.45)
 		b.max_hp = t.hp * k
 		b.hp = b.max_hp * float(h.get("health", 1.0))
-		b.dmg = t.dmg * k
+		Scramble.arm(b, t.weapon, t.get("off", ""), t.dmg * k)
 		b.mail = t.get("mail", {})
-		b.tool = t.weapon
 		b.craft = HeroRules.craft(clampf(float(t.craft) + CRAFT * (int(h.level) - 1) + 0.15 * float(h.gift), 0.05, 1.0))
 		b.nerve = 1.0
 		b.fear = 0.0 if b.soul.steady > 0.5 else 0.3 * (1.0 - b.craft) * HeroRules.k("fear")   # новичку страшно ещё до боя
 		b.speed = t.speed
-		b.reach = Content.combat.reach[b.style]
 		b.mass = t.mass
 		var a := i * TAU / maxi(team.size(), 1) + 0.6
 		b.pos = data.nearest_stand(camp + Vector2.from_angle(a) * 1.35, 0.5)
@@ -387,8 +387,13 @@ func _live(b: Body, dt: float) -> void:
 			b.lying -= dt
 		SortieMove.body(self, b, Vector2.ZERO, dt)
 		return
+	if b.climb > 0.0:
+		b.climb -= dt
+		return
 	if b.act != "":
 		SortieStrike.act(self, b, dt)
+		return
+	if Despair.bound(self, b):
 		return
 	if b.stun > 0.0 or b.air:
 		SortieMove.body(self, b, Vector2.ZERO, dt)
@@ -400,6 +405,8 @@ func _live(b: Body, dt: float) -> void:
 			Mind.think(self, b)
 		else:
 			SortieFoe.think(self, b)
+	if Despair.turn(self, b, dt) or Scramble.turn(self, b, dt):
+		return
 	if b.team == 0:
 		SortieHero.do_turn(self, b, dt)
 	else:

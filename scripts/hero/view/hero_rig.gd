@@ -17,7 +17,8 @@ const P_UA: Array[Vector3] = [Vector3(0.114, 0.392, 0), Vector3(-0.114, 0.392, 0
 const P_FA: Array[Vector3] = [Vector3(0.13, 0.295, -0.004), Vector3(-0.13, 0.295, -0.004)]
 const P_HA: Array[Vector3] = [Vector3(0.135, 0.19, 0.02), Vector3(-0.135, 0.19, 0.02)]
 
-var style := "sword"          ## sword, shield, spear, dual, great, bow, staff
+var style := ""               ## стойка оружия, что в руках: shield, spear, dual, great, bow, staff, fists
+var look: Dictionary = {}     ## из чего собран: лицо, одежда, оружие
 var pose := PackedVector3Array()
 var vel := PackedVector3Array()
 var goal := PackedVector3Array()
@@ -35,20 +36,28 @@ static var _books: Dictionary = {}   ## движения каждого вида
 
 static func create(look: Dictionary, st: String) -> HeroRig:
 	var r := HeroRig.new()
-	r.style = st
-	r.mesh = HeroLook.build(look)
 	r.mat.shader = preload("res://shaders/hero.gdshader")
 	r.material_override = r.mat
 	r._rows.resize(48)
-	r.length = HeroLook.reach(look)
+	r.look = look
+	r.hold(String(look.weapon), st)
 	r.goal = rest(st)
 	r.pose = r.goal.duplicate()
 	r.vel.resize(N)
 	r.clock = randf() * 10.0
+	return r
+
+
+## Берёт в руки другое оружие: меняются и сетка, и стойка. Пусто: голые руки.
+func hold(weapon: String, st: String) -> void:
+	look = look.duplicate()
+	look.weapon = weapon
+	mesh = HeroLook.build(look)
+	length = HeroLook.reach(look)
+	style = st
 	if not _books.has(st):
 		_books[st] = _bake(st)
-	r._keys = _books[st]
-	return r
+	_keys = _books[st]
 
 
 ## Спокойная стойка: оружие опущено или на плече.
@@ -121,6 +130,11 @@ static func guard(st: String) -> PackedVector3Array:
 			p[SHIELD] = Vector3(0, 1.05, 0)
 			p[HAND_R] = Vector3(-0.06, 0.36, 0.12)
 			p[ARMS] = Vector3.ZERO
+		"fists":
+			p[CHEST] = Vector3(0.16, -0.3, 0)
+			p[HAND_R] = Vector3(-0.09, 0.37, 0.1)
+			p[ARMS] = Vector3(-0.6, 0.2, 0)
+			p[HAND_L] = Vector3(0.09, 0.37, 0.15)
 		"staff":
 			p[HAND_R] = Vector3(-0.16, 0.33, 0.11)
 			p[ARMS] = Vector3(-1.25, 0.1, 0)

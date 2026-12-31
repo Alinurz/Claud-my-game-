@@ -34,6 +34,26 @@ static func reach(look: Dictionary) -> float:
 	return maxf(0.0, far - HeroRig.P_HA[1].z)
 
 
+## Одно оружие без хозяина, для земли: рукоять в начале координат, остриё вперёд. Красит его обычный материал острова.
+static func arm(tool: String) -> ArrayMesh:
+	var key := "w_" + tool
+	if _ready_made.has(key):
+		return _ready_made[key]
+	_load()
+	var a: Array = (_parts[key] as Array).duplicate()
+	var ver: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	for i in ver.size():
+		ver[i] -= HeroRig.P_HA[1]
+		uvs[i].y = 0.0
+	a[Mesh.ARRAY_VERTEX] = ver
+	a[Mesh.ARRAY_TEX_UV] = uvs
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	_ready_made[key] = m
+	return m
+
+
 ## look: sex "m"/"f", trade, face, hair, beard, weapon, off, skin, hair_color, cloth, trim (цвета строками).
 static func build(look: Dictionary) -> ArrayMesh:
 	var key := str(look)

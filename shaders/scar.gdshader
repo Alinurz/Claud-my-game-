@@ -32,7 +32,7 @@ vec2 relief(vec2 q, float crumb) {
 	float w = abs(q.x) + crumb * 0.5;
 	if (how.x > 0.5) {
 		float a = atan(q.y, q.x);
-		w = length(q) * (1.0 + 0.12 * sin(a * 3.0 + how.y * 50.0) + 0.09 * sin(a * 7.0 + how.y * 31.0)) + crumb * 0.4;
+		w = length(q) * 1.3 * (1.0 + 0.12 * sin(a * 3.0 + how.y * 50.0) + 0.09 * sin(a * 7.0 + how.y * 31.0)) + crumb * 0.4;
 	}
 	float rim = how.x > 1.5 ? 0.1 : 0.45;
 	return vec2(-smoothstep(0.6, 0.1, w) + rim * smoothstep(0.42, 0.62, w) * smoothstep(0.95, 0.66, w), w);

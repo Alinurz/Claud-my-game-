@@ -11,7 +11,7 @@ static func clip_of(b: Body) -> String:
 				return "parry_high"
 			return "parry_low" if b.aim in Flesh.LEGS else "parry"
 		"absorb":
-			return "absorb" if b.style == "shield" and not "arm_l" in b.lost else "yield"
+			return "absorb" if Flesh.shielded(b) else "yield"
 	return String(Duel.MOVES.get(b.act, {}).get("clip", b.act))
 
 
@@ -55,6 +55,56 @@ static func bearing(b: Body, g: PackedVector3Array, clock: float) -> void:
 		"rage":
 			g[HeroRig.CHEST].x += 0.16 + 0.05 * sin(clock * 9.0)
 			g[HeroRig.HEAD].x -= 0.1
+
+
+## Держит врага перед собой: рука поперёк его шеи, оружие наготове сбоку.
+static func gripping(g: PackedVector3Array, clock: float) -> void:
+	g[HeroRig.ROOT].y -= 0.02
+	g[HeroRig.CHEST] = Vector3(-0.12, 0.25 + 0.05 * sin(clock * 8.0), 0)
+	g[HeroRig.HAND_L] = Vector3(0.0, 0.41, 0.19)
+	g[HeroRig.SHIELD] = Vector3(0, -1.5, 0)
+
+
+## Схваченный запрокинут и цепляется за чужую руку.
+static func gripped(g: PackedVector3Array, clock: float) -> void:
+	var kick := sin(clock * 11.0)
+	g[HeroRig.CHEST] = Vector3(-0.35 + 0.06 * kick, 0.1 * kick, 0.12 * kick)
+	g[HeroRig.HEAD] = Vector3(-0.4, 0.2 * kick, 0)
+	g[HeroRig.HAND_L] = Vector3(0.06, 0.43, 0.07)
+	g[HeroRig.HAND_R] = Vector3(-0.2, 0.3 + 0.03 * kick, 0.05)
+	g[HeroRig.FOOT_L] = Vector3(0.05, 0.05 + maxf(0.0, kick) * 0.06, 0.05)
+	g[HeroRig.FOOT_R] = Vector3(-0.05, 0.05 + maxf(0.0, -kick) * 0.06, 0.05)
+
+
+## Бежит с тяжёлым оружием: оно волочится сзади и чертит землю остриём.
+static func hauling(g: PackedVector3Array, b: Body, clock: float) -> void:
+	g[HeroRig.HAND_R] = Vector3(-0.19, 0.24, -0.06)
+	g[HeroRig.ARMS] = Vector3(0.33 + 0.03 * sin(b.walk), PI - 0.35 + 0.05 * sin(clock * 9.0), 0)
+	g[HeroRig.CHEST] += Vector3(0.14, 0.3, 0)
+	g[HeroRig.HAND_L] = Vector3(0.2, 0.3, 0.1)
+
+
+## Лезет через край острова: снизу вдоль обрыва, руки перехватывают по очереди, потом шаг на землю.
+static func climbing(b: Body, r: HeroRig, camp: Vector2) -> Transform3D:
+	var k := clampf(1.0 - b.climb / SortieFoe.CLIMB, 0.0, 1.0)
+	var out := (b.pos - camp).normalized()
+	var top := b.v3()
+	var low := top + Vector3(out.x, 0, out.y) * 0.85
+	var up := minf(k / 0.7, 1.0)
+	var reach := sin(up * 14.0) * 0.12
+	var g := HeroRig.rest(r.style)
+	if k < 0.7:
+		g[HeroRig.HAND_R] = Vector3(-0.13, 0.55 + reach, 0.2)
+		g[HeroRig.HAND_L] = Vector3(0.13, 0.55 - reach, 0.2)
+		g[HeroRig.FOOT_R] = Vector3(-0.08, 0.12 - reach * 0.8, 0.12)
+		g[HeroRig.FOOT_L] = Vector3(0.08, 0.12 + reach * 0.8, 0.12)
+	else:   # перевалился: корпус вперёд, нога на земле
+		g[HeroRig.ROOT] = Vector3(0, -0.08, 0)
+		g[HeroRig.CHEST] = Vector3(0.6, 0, 0)
+		g[HeroRig.FOOT_L] = Vector3(0.06, 0.05, 0.15)
+	r.goal = g
+	var at := low + Vector3(0, -2.0 * (1.0 - up), 0)
+	return Transform3D(Basis(Vector3.UP, atan2(-out.x, -out.y)), at.lerp(top, smoothstep(0.7, 1.0, k)))
 
 
 static func spin(xf: Transform3D, a: float, h := 0.26) -> Transform3D:

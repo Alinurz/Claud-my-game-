@@ -4,7 +4,21 @@ extends RefCounted
 ## Состояние вылазки лежит в Sortie (so), здесь только правила.
 
 
-## Чёрный прилив выносит врагов из воды.
+const CLIMB := 1.5            ## секунд от рук на кромке до ног на земле
+
+
+## Где враг перелезет через край: по прямой от лагеря наружу. Далеко от края (или его нет) выходит на своём месте.
+static func _brink(so: Sortie, p: Vector2) -> Vector2:
+	var out := (p - so.camp).normalized()
+	var edge := p
+	while not so.data.rim.is_empty() and Geometry2D.is_point_in_polygon(edge, so.data.rim):
+		edge += out * 0.15
+		if edge.distance_to(p) > 7.0:
+			return p
+	return so.data.nearest_stand(edge - out * 0.6, so.data.height_at(edge - out * 0.6))
+
+
+## Чёрный прилив выносит врагов: они лезут через край острова. На пробе оружия просто стоят напротив.
 static func land(so: Sortie, side: String, list: Array) -> void:
 	var from := Content.v2(so.isle.sides[side])
 	var at := Vector3.ZERO
@@ -23,22 +37,22 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 		f.team = 1
 		f.cls = c
 		var foe: Dictionary = Content.foes[c]
-		f.style = foe.style
 		f.size = float(foe.size) * (1.15 if float(foe.size) < 1.25 else 1.07)   # на экране враг крупнее модели, великаны чуть меньше
 		var k := (1.0 + Sortie.FORCE * (so.level - 1)) * so.ease_
 		f.max_hp = float(foe.hp) * k
 		f.hp = f.max_hp
-		f.dmg = float(foe.dmg) * k
+		Scramble.arm(f, foe.look.weapon, foe.look.off, float(foe.dmg) * k)
 		f.speed = float(foe.speed) * 1.05
-		f.reach = foe.get("reach", Content.combat.reach[f.style])
+		f.reach = foe.get("reach", f.reach)
+		f.pocket = foe.get("stones", 0)
 		f.mail = foe.mail
-		f.tool = foe.look.weapon
 		f.mass = float(foe.mass)
 		f.radius = 0.2 * f.size
 		f.pos = so.data.nearest_stand(from + Vector2((i % 3 - 1) * 0.7, (i / 3) * 0.7 - 0.5), so.data.height_at(from))
-		f.y = so.data.floor_at(f.pos, so.data.height_at(from) + 0.3) - 0.55
-		f.vy = 1.2
-		f.air = true
+		if not so.trial:
+			f.pos = _brink(so, f.pos)
+			f.climb = CLIMB + 0.16 * i
+		f.y = so.data.floor_at(f.pos, so.data.height_at(f.pos) + 0.3)
 		f.face = atan2(so.camp.x - f.pos.x, so.camp.y - f.pos.y)
 		f.spot = so.rng.randf() * TAU
 		f.party = so._party

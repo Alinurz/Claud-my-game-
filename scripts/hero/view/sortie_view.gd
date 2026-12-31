@@ -20,8 +20,8 @@ var _stuck: Array = []
 var _fires: Array[CPUParticles3D] = []
 var _arrow: MultiMesh
 var _boat: Node3D
-var _climbs := Climbs.new()
 var fx := StrikeFx.new()           ## следы ударов, кровь, пыль
+var litter := LitterView.new()     ## брошенное оружие и летящие камни
 var ground := GroundFx.new()       ## следы, борозды, пыль и комья
 var _boat_k := 0.0
 var _sail := 0.0
@@ -31,6 +31,7 @@ var _clock := 0.0
 var _uncover_t := 0.0
 var _bubbles: Dictionary = {}
 var _graves: Dictionary = {}
+var _shift: Dictionary = {}       ## Body -> сколько ещё донести до нового места
 
 
 func setup(s: Sortie, w: World) -> void:
@@ -47,6 +48,8 @@ func setup(s: Sortie, w: World) -> void:
 	_rings = Draw.marks(self, 1.0, 0.9, 12, 0.3)
 	add_child(fx)
 	fx.setup(so.data)
+	add_child(litter)
+	litter.setup(so, world.island.surface)
 	add_child(ground)
 	ground.setup(world.island)
 	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), world.island.surface, 80)
@@ -96,6 +99,7 @@ func present(dt: float) -> void:
 	_foes(dt * slow)
 	fx.present(dt * slow)
 	ground.present(dt * slow)
+	litter.present(dt * slow)
 	_uncover_t -= dt
 	if _uncover_t <= 0.0:
 		_uncover_t = 0.15
@@ -134,7 +138,10 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	r.stiff = 240.0
 	r.damp = 22.0
 	var xf := Transform3D(Basis(Vector3.UP, b.face), Vector3(b.pos.x, b.y, b.pos.y))
+	if r.look.weapon != b.tool:
+		r.hold(b.tool, b.style)
 	var clip := Posture.clip_of(b)
+	var hauls := false   # тяжёлое оружие волочится по земле
 	r.gone = b.lost.reduce(func(a: int, z: String) -> int: return a | HeroRig.bits(z), 0)
 	var pale := clampf(1.0 - b.hp / b.max_hp, 0.0, 1.0)
 	if b.dead and b.team == 1:
@@ -208,14 +215,29 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		elif b.talk_t > 0.0 and b.amp < 0.1 and not ready:
 			g[HeroRig.HAND_L] = Vector3(0.15, 0.33 + 0.06 * sin(_clock * 6.0 + b.id), 0.14)
 			g[HeroRig.HEAD] += Vector3(0.08 * sin(_clock * 7.0 + b.id), 0, 0)
+		if b.held:
+			Posture.gripping(g, _clock)
+		elif b.held_by:
+			Posture.gripped(g, _clock)
+		elif b.amp > 0.55 and not ready and Scramble.TOOLS[b.tool].has("haul") and Flesh.armed(b):
+			Posture.hauling(g, b, _clock)
+			hauls = true
 		if not near and (b.soul.get("danger", 0.0) as float) > 0.15 and b.fear > 0.3:
 			g[HeroRig.HEAD] += Vector3(0, 0.6 * sin(_clock * 2.2), 0)
 	# после раскрутки корпус не раскручивается обратно
 	if r.pose[HeroRig.TURN].y - g[HeroRig.TURN].y > PI:
 		r.pose[HeroRig.TURN].y -= TAU
 	r.goal = g
-	if _climbs.of.has(b):
-		xf = _climbs.pose(b, r, xf, dt)
+	if b.climb > 0.0:
+		xf = Posture.climbing(b, r, so.camp)
+	if r.get_meta("lifted", false) != (b.carrier != null):   # подняли или положили: переносят, а не перескакивает
+		r.set_meta("lifted", b.carrier != null)
+		_shift[b] = r.position - xf.origin
+	if _shift.has(b):
+		_shift[b] = (_shift[b] as Vector3) * exp(-dt * 9.0)
+		xf.origin += _shift[b]
+		if (_shift[b] as Vector3).length() < 0.01:
+			_shift.erase(b)
 	if b.size != 1.0:
 		xf.basis = xf.basis.scaled_local(Vector3.ONE * b.size)
 	r.transform = xf
@@ -224,7 +246,9 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	r.mat.set_shader_parameter("rim", 1.6 if chosen.has(b) else 0.0)
 	r.settle(dt)
 	var m: Dictionary = Duel.MOVES.get(b.act, {})
-	if m.get("kind", "") in ["cut", "stab", "chop"] and not m.has("bare"):
+	if hauls:
+		ground.scrape(b, r.blade()[1])
+	elif m.get("kind", "") in ["cut", "stab", "chop"] and not m.has("bare"):
 		var beat := Duel.beat(b)
 		if beat > 0.72 and beat < 1.4:
 			fx.sweep(b, r)
@@ -277,7 +301,7 @@ func _foes(dt: float) -> void:
 			r.visible = false
 			_idle[r.get_meta("key")].append(r)
 			rigs.erase(b)
-			_climbs.of.erase(b)
+			_shift.erase(b)
 
 
 func _draw_marks() -> void:
@@ -322,6 +346,8 @@ func _draw_shots() -> void:
 		if n > 38:
 			break
 		var xf := _along(s.p, s.v, 1.7 if s.kind == "harpoon" else 1.4)
+		if s.kind == "stone":   # рисует LitterView
+			continue
 		if s.kind in ["arrow", "harpoon"]:
 			_arrows.set_instance_transform(n, xf)
 			n += 1
@@ -412,6 +438,22 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			fx.missed(who)
 			if Duel.MOVES[(who as Body).act].kind == "chop":   # тяжёлое ушло в землю
 				ground.leave("chop", (who as Body).v3() + Vector3(sin(who.face), 0, cos(who.face)) * (who as Body).reach)
+		"disarm":
+			if who[2] in ["twisted", "broken", "snapped"]:
+				fx.puff(at, "clash")
+			litter.fly(who[1], at, who[3], who[2])
+			Sfx.at("snapped" if who[2] == "snapped" else "clank", at)
+			_moment(0.3)
+		"grabbed":
+			Sfx.at("grabbed", at)
+		"seized", "hurled":
+			Sfx.at("stumble", at)
+		"leap":
+			ground.leave("skid", at, (who as Body).push)
+		"sand":
+			ground.leave("skid", (who as Body).v3(), (who as Body).dir())
+			ground.fling((who as Body).v3(0.42), (who as Body).dir())
+			Sfx.at("stumble", at)
 		"kill":
 			Sfx.at("kill", at)
 		"many":
@@ -460,8 +502,7 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			shaken.emit(0.4)
 		"death":
 			Sfx.at("death", at)
-		"tide":
-			_climbs.start(so, rigs)
+		"tide" when not so.trial:
 			for i in 5:
 				fx.puff(at + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), "tide")
 			Sfx.play("tide_splash")

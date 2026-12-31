@@ -3,6 +3,9 @@ extends RefCounted
 ## Как тела ходят по острову: поворот, дорога, толчки, обрывы, теснота.
 ## Состояние вылазки лежит в Sortie (so), здесь только правила.
 
+const EASE := 2.0             ## м/с: так быстро тело выталкивает из препятствия
+const GAIN := 11.0            ## м/с за секунду: с места не срываются, а разгоняются
+
 
 # ---------- движение ----------
 static func turn(b: Body, p: Vector2, dt: float) -> void:
@@ -40,6 +43,7 @@ static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 	var d := next - b.pos
 	var fast := b.speed * Flesh.pace(b) * k * (0.72 if b.falls > 0 else 1.0) * (0.6 if b.slow > 0.0 else 1.0)
 	var v := d.normalized() * minf(fast, d.length() * 6.0)
+	v = b.run.move_toward(v, GAIN * dt)
 	if d.length() > 0.05 and (b.foe == null or b.foe.pos.distance_to(b.pos) > 1.8 or b.plan in ["flee", "carry", "save", "go"]):
 		SortieMove.turn(b, next, dt)
 	if b.skirt > 0.0:
@@ -140,13 +144,12 @@ static func body(so: Sortie, b: Body, v: Vector2, dt: float) -> void:
 					p = q
 					break
 		if not is_nan(h):
-			b.pos = p
+			b.pos = b.pos.move_toward(p, all.length() * dt + EASE * dt)   # из куста или камня выбирается, а не перескакивает
 			b.y = move_toward(b.y, h, dt * 3.0)
 		elif b.push.length() > 2.5 and so.data.floor_at(b.pos + b.push.normalized() * 0.5, b.y) < b.y - 0.5:
 			b.air = true   # столкнули с обрыва
 			b.lying = maxf(b.lying, 0.8)
-			b.pos += b.push.normalized() * 0.35
-			b.vy = 0.6
+			b.vy = 1.2
 	var s := v.length()
 	b.amp = lerpf(b.amp, clampf(s / 2.1, 0.0, 1.1), 1.0 - exp(-dt * 12.0))
 	b.walk += dt * (3.2 + s * 3.9) if s > 0.05 else 0.0
@@ -174,13 +177,15 @@ static func apart(so: Sortie) -> void:
 			if a.team == b.team and a.team == 1:
 				SortieMove.bowl(so, a, b)
 				SortieMove.bowl(so, b, a)
+			if a.air or b.air:   # летящий проходит над головами
+				continue
 			var l := sqrt(l2)
 			var n := d / l if l > 0.01 else Vector2.from_angle(a.id)
 			var w := b.mass / (a.mass + b.mass)
 			for q: Array in [[a, -n * (need - l) * w * 0.5], [b, n * (need - l) * (1.0 - w) * 0.5]]:
 				var p := so.data.push_out((q[0] as Body).pos + (q[1] as Vector2), 0.15)
 				if not is_nan(so.data.step(p, (q[0] as Body).y)):
-					q[0].pos = p
+					q[0].pos = (q[0] as Body).pos.move_toward(p, (q[1] as Vector2).length() + EASE / 60.0)
 
 
 ## Отброшенный сбивает с ног того, в кого влетел.

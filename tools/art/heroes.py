@@ -231,6 +231,12 @@ def weapon(kind):
         for i in range(4):
             a = i / 4 * 6.28 + .4; d = np.array([math.cos(a), math.sin(a), 0]); m.p(beam(e, e + d * .045 + [0, 0, .05], .014), GOLD, WR); m.p(beam(e + d * .045 + [0, 0, .05], e + d * .018 + [0, 0, .11], .012, .006), GOLD, WR)
         m.p(blob(.034, 2, (1, 1, 1.25), .06, rng(3), e + [0, 0, .06]), '#ff9a3c', WR, 0, .1, glow=True)
+    elif kind == 'stone':
+        m.p(blob(.052, 1, (1, .85, 1.1), .2, rng(7), h + [0, -.005, .035]), '#8f8d92', WR, 0, .06)
+    elif kind == 'plank':                     # полено или обломок древка: один конец расщеплён
+        m.p(beam(h - [0, 0, .07], h + [0, 0, .28], .034, .03), WOOD, WR, 0, .05)
+        for x, L in ((-.01, .06), (.008, .1), (.0, .045)):
+            m.p(beam(h + [x, x * .8, .26], h + [x * 1.6, x, .28 + L], .013, .003), '#d9b98a', WR)
     elif kind == 'bow':
         h = HAND_L; pts = [h + np.array([0, .235 * math.sin(t), .085 * math.cos(t) - .035]) for t in np.linspace(-1.4, 1.4, 9)]
         for i, (a, b) in enumerate(zip(pts, pts[1:])):
@@ -463,7 +469,7 @@ def pieces():
         out['h_' + k] = hair(k)
     for k in ('full', 'stubble', 'moustache', 'goatee'):
         out['b_' + k] = beard(k)
-    for k in ('fork', 'harpoon', 'daggers', 'hammer', 'cleaver', 'bigaxe', 'axe', 'maul', 'sword', 'great', 'staff', 'fire', 'bow'):
+    for k in ('fork', 'harpoon', 'daggers', 'hammer', 'cleaver', 'bigaxe', 'axe', 'maul', 'sword', 'great', 'staff', 'fire', 'bow', 'stone', 'plank'):
         out['w_' + k] = weapon(k)
     for k in ('round', 'tower', 'pan'):
         out['s_' + k] = offhand(k)

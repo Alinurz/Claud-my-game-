@@ -45,7 +45,7 @@ static func open(b: Body, from: Vector2) -> bool:
 
 ## Прикрыт щитом с этой стороны.
 static func covered(b: Body, from: Vector2) -> bool:
-	return facing(b, from) and (b.guard_t > 0.0 or b.style == "shield" and not "arm_l" in b.lost and b.ready())
+	return facing(b, from) and (b.guard_t > 0.0 or Flesh.shielded(b) and b.ready())
 
 
 ## Что бросается в глаза перед ударом. По этим словам таблица arms оценивает удары.
@@ -96,7 +96,7 @@ static func choose(so: Sortie, b: Body, f: Body, l: float) -> String:
 		var m: Dictionary = MOVES[n]
 		if m.has("light") and (f.mass >= 4.0 or n == "toss" and f.mass > b.mass * 1.05) or b.breath < float(m.get("breath", 0.0)):
 			continue
-		if not hands and not m.has("free") or m.has("with") and not b.tool in m["with"] or m.get("needs", "") in b.lost:
+		if not hands and not m.has("free") or m.has("with") and not b.tool in m["with"] or m.has("needs") and not Flesh.shielded(b):
 			continue
 		var v := so.rng.randf() * (0.7 + 1.8 * (1.0 - b.craft)) - (0.9 if n == b.last_move else 0.0)
 		for w in see:
@@ -128,7 +128,7 @@ static func follow(so: Sortie, b: Body) -> bool:
 	var n := b.then
 	b.then = ""
 	var f := b.foe
-	if n == "" or not Flesh.armed(b) or f == null or f.dead or f.down or b.chain >= 1 + int(b.craft * 2.6) or b.breath < 0.2 or f.pos.distance_to(b.pos) > span(b, f) + float(MOVES[n].step):
+	if n == "" or not Flesh.armed(b) and not MOVES[n].has("free") or f == null or f.dead or f.down or b.chain >= 1 + int(b.craft * 2.6) or b.breath < 0.2 or f.pos.distance_to(b.pos) > span(b, f) + float(MOVES[n].step):
 		b.chain = 0
 		return false
 	b.chain += 1
@@ -191,7 +191,7 @@ static func pick(so: Sortie, h: Body, kind: String) -> String:
 
 
 static func can(h: Body, how: String, hands: bool) -> bool:
-	return not (how == "parry" and not hands or how == "block" and "arm_l" in h.lost)
+	return not (how == "parry" and not hands or how == "block" and not Flesh.shielded(h))
 
 
 static func respond(so: Sortie, h: Body, from: Vector2, how: String, due: float) -> void:
@@ -221,13 +221,20 @@ static func hold(so: Sortie, a: Body, o: Body, m: Dictionary, push: Vector2) -> 
 	var heavy: bool = m.kind == "chop" or a.mass >= 4.0
 	o.breath -= (0.18 if o.style == "great" else 0.3) if heavy else 0.07
 	o.push += push * (0.8 if heavy else 0.35) / o.mass
-	so.event.emit("block" if o.style == "shield" else "clash", (o.v3(0.42) + a.v3(0.42)) * 0.5, [a, o, heavy])
+	so.event.emit("block" if Flesh.shielded(o) else "clash", (o.v3(0.42) + a.v3(0.42)) * 0.5, [a, o, heavy])
 	if o.breath <= 0.0:   # руки опустились
 		o.breath = 0.1
 		o.guard_t = 0.0
 		SortieStrike.begin(o, "recoil", 0.8)
 		so.event.emit("broken", o.v3(0.4), o)
+		if heavy and Scramble.slips(so, o, "broken"):
+			Scramble.lose(so, o, "broken", push)
 		return false
+	var parried := not Flesh.shielded(o)
+	if parried and m.kind == "chop" and Scramble.TOOLS[o.tool].has("wood") and Scramble.slips(so, o, "snapped"):
+		Scramble.lose(so, o, "snapped", push)
+	elif parried and not heavy and not m.has("bare") and o.craft > a.craft + float(Scramble.LOSS.skill) and Flesh.armed(a) and Scramble.slips(so, a, "twisted"):
+		Scramble.lose(so, a, "twisted", push.rotated(1.6))   # выкрутил клинок из рук
 	SortieStrike.begin(o, "absorb", float(BIND.absorb_heavy if heavy else BIND.absorb))
 	o.guard_t = 0.16
 	o.turned = 0.7

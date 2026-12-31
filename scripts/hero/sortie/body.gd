@@ -14,6 +14,7 @@ var pos := Vector2.ZERO
 var y := 0.0
 var vy := 0.0
 var air := false
+var climb := 0.0              ## ещё столько секунд вылезает через край острова
 var push := Vector2.ZERO      ## скорость от чужого удара
 var run := Vector2.ZERO       ## собственная скорость
 var face := 0.0
@@ -30,7 +31,13 @@ var wounds: Dictionary = {}   ## место -> глубина ран, см. Fles
 var lost: Array[String] = []  ## что отрубили
 var leak := 0.0               ## столько крови уходит в секунду
 var drip := 0.0
-var tool := ""                ## само оружие: от него зависят приёмы
+var tool := ""                ## что сейчас в руках: от него зависят стойка и приёмы. Пусто: голые руки
+var own := ""                 ## своё оружие, за ним возвращаются
+var off := ""                 ## щит или сковорода в левой руке
+var might := 1.0              ## сила самого человека, без оружия
+var pocket := 0               ## камней за пазухой
+var want := -1                ## за какой вещью на земле идёт, номер из Sortie.litter
+var want_t := 0.0
 var aim := ""                 ## куда целит, а при защите: откуда ждёт удара
 var hit_at := ""              ## куда попали последний раз
 var hit_by: Body
@@ -109,6 +116,10 @@ var aboard := false
 var board := 0.0              ## путь по пристани, 0..1
 var carried: Body
 var carrier: Body
+var held: Body                ## чьим телом прикрывается
+var held_by: Body
+var held_t := 0.0
+var wild := 0.0               ## через сколько секунд снова решится на крайнюю меру
 var mend: Body                ## кого перевязывает
 var kills := 0
 var saves := 0
@@ -132,7 +143,7 @@ func up() -> bool:
 
 
 func ready() -> bool:
-	return act == "" and stun <= 0.0 and lying <= 0.0 and not air and carrier == null
+	return act == "" and held_by == null and stun <= 0.0 and lying <= 0.0 and not air and carrier == null
 
 
 func dir() -> Vector2:

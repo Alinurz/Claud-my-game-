@@ -30,7 +30,7 @@ func setup(view: IslandView) -> void:
 	island = view
 	data = view.data
 	_soil = island.soil()
-	_pale = _soil.lerp(Color.WHITE, 0.42)
+	_pale = _soil.lerp(Color.WHITE, 0.55)
 	var flat := PlaneMesh.new()
 	flat.size = Vector2.ONE
 	_ink.shader = preload("res://shaders/scar.gdshader")
@@ -141,7 +141,15 @@ func _puff(at: Vector3, size: float, speed: float) -> void:
 	if _air.size() >= DUST:
 		_air.pop_front()
 	var to := Vector2.from_angle(randf() * TAU) * speed * randf_range(0.3, 1.0)
-	_air.append([at + Vector3(to.x, 0.0, to.y) * 0.1 + Vector3(0, 0.05, 0), Vector3(to.x, speed * randf_range(0.15, 0.5), to.y), size * randf_range(0.7, 1.3), 0.0, randf_range(0.6, 1.2)])
+	_air.append([at + Vector3(to.x, 0.0, to.y) * 0.22 + Vector3(0, 0.05, 0), Vector3(to.x, speed * randf_range(0.15, 0.5), to.y), size * randf_range(0.7, 1.3), 0.0, randf_range(0.6, 1.2)])
+
+
+## Горсть земли, брошенная в лицо.
+func fling(from: Vector3, to: Vector2) -> void:
+	for i in 14:
+		_puff(from + Vector3(to.x, 0, to.y) * (0.2 + 0.06 * i), 0.35 + 0.05 * i, 0.5)
+	for i in 3:
+		_throw(from + Vector3(to.x, 0, to.y) * 0.3, 4, to * 3.0, _soil)
 
 
 func _throw(at: Vector3, n: int, way: Vector2, c: Color) -> void:
@@ -163,7 +171,7 @@ func present(dt: float) -> void:
 		q[0] += (q[1] as Vector3) * dt
 		var k: float = q[3] / q[4]
 		_dust.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(1.0, 0.75, 1.0) * float(q[2]) * (0.45 + 0.9 * sqrt(k))), q[0]))
-		_dust.set_instance_color(i, Color(_pale, 0.5 * (1.0 - k) * (1.0 - k)).srgb_to_linear())
+		_dust.set_instance_color(i, Color(_pale, (0.6 if q[2] < 1.2 else 0.36) * (1.0 - k)).srgb_to_linear())
 	_dust.visible_instance_count = _air.size()
 	for i in range(_bits.size() - 1, -1, -1):
 		var q: Array = _bits[i]
