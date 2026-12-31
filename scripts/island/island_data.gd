@@ -13,7 +13,8 @@ var levels: Array = []
 var links: Array = []          ## [{low: Vector2i, high: Vector2i}] - подъёмы и мост
 var props: Dictionary = {}
 var sheep: Array = []
-var sea := 0.0                 ## уровень воды: у рваных островов ниже нуля, только для картинки
+var sea := 0.0                 ## на какой высоте плывут лодки, только для картинки
+var abyss := false             ## остров парит в туманной бездне, моря нет
 var map_origin := Vector2.ZERO
 var map_size := Vector2.ONE
 var woods: Dictionary = {}     ## лесные клетки: пройти можно, но медленнее
@@ -82,6 +83,7 @@ static func from_dict(j: Dictionary) -> IslandData:
 	d.props = j.props
 	d.sheep = j.sheep
 	d.sea = float(j.get("sea", 0.0))
+	d.abyss = j.get("abyss", false)
 	d.biome = j.get("biome", "meadow")
 	for b: Dictionary in j.bridges:
 		d.bridges.append({"a": _v(b.a), "b": _v(b.b), "y": float(b.y)})

@@ -15,6 +15,7 @@ const CHIMNEYS := {
 	"house_c": Vector3(-0.53, 2.0, -0.25), "house_d": Vector3(-0.39, 1.9, -0.23),
 }
 
+const ABYSS_Y := -20.0          ## то же число в shaders/tide_common.gdshaderinc
 const HIDDEN := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
 var _trees: Array[Dictionary] = []      ## лесные деревья: модель, номер, клетка, просвечивает ли
 var _ghosts: Dictionary = {}
@@ -33,7 +34,10 @@ func build(d: IslandData) -> void:
 	surface.shader = preload("res://shaders/surface.gdshader")
 	cloth.shader = preload("res://shaders/cloth.gdshader")
 	_terrain()
-	_sea()
+	if data.abyss:
+		_abyss()
+	else:
+		_sea()
 	for model: String in d.props:
 		_place(model, d.props[model])
 	_smoke()
@@ -59,7 +63,7 @@ func _terrain() -> void:
 	m.set_shader_parameter("map_size", data.map_size)
 	for k: String in GROUND[data.biome]:
 		m.set_shader_parameter(k, Color(GROUND[data.biome][k]))
-	m.set_shader_parameter("sea_level", data.sea)
+	m.set_shader_parameter("abyss", 1.0 if data.abyss else 0.0)
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
 	mi.mesh = mesh_of(data.id) if data.terrain.is_empty() else _mesh(data.terrain)
@@ -98,7 +102,6 @@ func _sea() -> void:
 	sea.mesh = plane
 	sea.material_override = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sea.position.y = data.sea
 	add_child(sea)
 	# рамка открытой воды: при низкой камере море уходит в дымку, а не обрывается краем
 	var rim := PlaneMesh.new()
@@ -109,8 +112,23 @@ func _sea() -> void:
 		far.material_override = m
 		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		far.rotation.y = i * PI / 2.0
-		far.position = Vector3(0, data.sea - 0.25, 237).rotated(Vector3.UP, i * PI / 2.0)
+		far.position = Vector3(0, -0.25, 237).rotated(Vector3.UP, i * PI / 2.0)
 		add_child(far)
+
+
+## Вместо моря: туманное дно глубоко под островом. Низ осколка растворяется в нём шейдером земли.
+func _abyss() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(900, 900)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/abyss.gdshader")
+	sea = MeshInstance3D.new()
+	sea.name = "Abyss"
+	sea.mesh = plane
+	sea.material_override = m
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.position.y = ABYSS_Y
+	add_child(sea)
 
 
 func _place(model: String, items: Array) -> void:

@@ -1,12 +1,14 @@
-"""Рваный край: остров как вырванный кусок материка.
+"""Парящий осколок: остров как вырванный кусок материка, висящий в туманной бездне.
 
-Меняется только вид: обрыв со слоями земли, корни, обломки в море. Клетки, высоты и проходы
+Меняется только вид: обрыв со слоями земли, корни, каменный низ клином, обломки вокруг. Клетки, высоты и проходы
 остаются прежними, поэтому здесь свой генератор случая, а основной конвейер сбивать нельзя.
 """
 import math
 import numpy as np
 from shapely.geometry import Polygon, Point
 from shapely.ops import unary_union
+from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 from common import hexc, box, beam, rock
 
 SOIL, CLAY, CLAY2 = hexc('#5a4034'), hexc('#a2805f'), hexc('#7d5b4a')
@@ -68,8 +70,8 @@ def _strip(mesh, a, b, ca, cb, out, rng, jit=.05):
     mesh.add(q, F, np.concatenate([ca, cb]), jitter=jit, rng=rng)
 
 
-def cliff(mesh, poly, ytop, grass, sea, rng, roots=True):
-    """Обрыв от кромки травы до воды: дёрн, земля, глина, камень, рваный низ с подмывом."""
+def cliff(mesh, poly, ytop, grass, wall, rng, roots=True):
+    """Обрыв высотой wall: дёрн, земля, глина, камень. Возвращает высоту нижней кромки, от неё идёт клин."""
     n = len(poly); out = _outward(poly)
 
     def ring(off, y):
@@ -82,14 +84,14 @@ def cliff(mesh, poly, ytop, grass, sea, rng, roots=True):
         _strip(mesh, lip[k], lip[k + 1], one * grass * ca, one * grass * cb, out, rng, .03)
     wave = np.convolve(np.tile(rng.normal(0, .3, n), 3), np.ones(5) / 5, 'same')[n:2 * n]
     face = np.convolve(np.tile(rng.uniform(-.2, .34, n), 3), np.ones(2) / 2, 'same')[n:2 * n]   # столбы и расщелины
-    ybot = sea - .35 - rng.uniform(0, .3, n)
+    ybot = ytop - wall * rng.uniform(.9, 1.15, n)
     total = ytop - ybot
     prev = ring(np.full(n, -.04), ytop - .06)
-    steps = [(d, c, o) for d, c, o in BANDS] + [(None, STONE2, -.28), (None, DEEP, -.55)]
+    steps = [(d, c, o) for d, c, o in BANDS] + [(None, STONE2, -.05)]
     for k, (d, col, ledge) in enumerate(steps):
         if d is None:
-            y = ytop - total * (1 if k == len(steps) - 1 else .83)
-            o = face * .4 + ledge + rng.normal(0, .07, n)
+            y = ybot
+            o = np.zeros(n)                          # нижняя кромка точно по контуру: к ней пришит клин
         else:
             y = np.maximum(ytop - d - wave - .06, ytop - total * (.5 + .07 * k))
             o = face * min(1, .25 + d) + ledge + rng.normal(0, .035, n) - .04
@@ -98,7 +100,7 @@ def cliff(mesh, poly, ytop, grass, sea, rng, roots=True):
         _strip(mesh, prev, cur, c, c, out, rng)
         prev = cur
     if not roots:
-        return
+        return ybot
     # плиты, торчащие из слоёв
     for i in range(0, n, 3):
         if rng.random() < .35:
@@ -118,14 +120,44 @@ def cliff(mesh, poly, ytop, grass, sea, rng, roots=True):
                 q[[0, 2]] += out[i] * (.1 if s == 0 else rng.uniform(-.06, .08)) + side * rng.uniform(-.13, .13)
                 V, F = beam(p, q, thick * (1 - s / (seg + .5))); mesh.add(V, F, c, jitter=.08, rng=rng)
                 p = q
+    return ybot
 
 
-def chunk(mesh, x, z, rx, rz, top, grass, sea, rng, tilt=(0., 0.), roots=True):
-    """Отколовшийся кусок в море: тот же разрез земли, что и у большого острова."""
+def keel(mesh, poly, ybot, rng, slope=1.2, step=1.5, fade=16.):
+    """Каменный низ осколка: чем дальше от края, тем глубже, с несколькими клыками вместо ровной чаши."""
+    P = Polygon(poly); x0, z0, x1, z1 = P.bounds; n = len(poly); pts = []
+    for zz in np.arange(z0, z1, step * .87):
+        for xx in np.arange(x0, x1, step):
+            q = (xx + rng.uniform(-.4, .4) * step, zz + rng.uniform(-.4, .4) * step)
+            if P.contains(Point(q)) and P.exterior.distance(Point(q)) > step * .4:
+                pts.append(q)
+    v, _, f, orig, *_ = delaunay_2d_cdt([Vector(p) for p in list(poly) + pts], [(i, (i + 1) % n) for i in range(n)], [], 1, 1e-5)
+    V2 = np.array([p[:] for p in v]); F = np.array(f)
+    span = max(x1 - x0, z1 - z0); ph = rng.uniform(0, 6.28, 4)
+    y = np.empty(len(V2))
+    for i, (x, z) in enumerate(V2):
+        near = [k for k in orig[i] if k < n]
+        if near:
+            y[i] = ybot[near[0]]; continue
+        d = P.exterior.distance(Point(x, z)); u, w = (x - x0) / span * 6.28, (z - z0) / span * 6.28
+        fang = 1 + .34 * math.sin(u * 2.3 + ph[0]) + .22 * math.sin(u * 4.1 + w * 2 + ph[1]) + .16 * math.sin(w * 3.7 - u + ph[2])
+        y[i] = ybot[np.argmin(np.hypot(poly[:, 0] - x, poly[:, 1] - z))] - d * slope * fang * rng.uniform(.82, 1.2)
+    V = np.stack([V2[:, 0], y, V2[:, 1]], 1)
+    nn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    F[nn[:, 1] > 0] = F[nn[:, 1] > 0][:, ::-1]
+    t = np.clip((ybot.mean() - y) / fade, 0, 1)[:, None]
+    band = np.where(np.floor(y / 1.3) % 2 == 0, 1.05, .93)[:, None]
+    mesh.add(V, F, np.clip((STONE2 * (1 - t) + DEEP * t) * band, 0, 1), jitter=.09, rng=rng)
+
+
+def chunk(mesh, x, z, rx, rz, top, grass, rng, tilt=(0., 0.), roots=True, smooth=False):
+    """Отколовшийся осколок: тот же разрез земли, что и у большого острова."""
     n = 13; a = (np.arange(n) + rng.uniform(-.3, .3, n)) / n * math.tau
     r = 1 + .28 * np.cos(2 * (a - rng.uniform(0, 6.28))) + rng.uniform(-.14, .14, n)     # вытянутый ломоть
     for i in rng.choice(n, 3, replace=False):        # один-два острых угла и скол
         r[i] *= rng.choice([.68, 1.3, 1.38])
+    if smooth:
+        r = rng.uniform(.94, 1.06, n)
     poly = np.stack([x + np.cos(a) * rx * r, z + np.sin(a) * rz * r], 1)
     y = top + (poly[:, 0] - x) * tilt[0] + (poly[:, 1] - z) * tilt[1]
     V = np.concatenate([np.stack([poly[:, 0], y, poly[:, 1]], 1), [[x, top + .06, z]]])
@@ -134,7 +166,11 @@ def chunk(mesh, x, z, rx, rz, top, grass, sea, rng, tilt=(0., 0.), roots=True):
     if nn[:, 1].sum() < 0:
         F = F[:, ::-1]
     mesh.add(V, F, grass, jitter=.04, rng=rng)
-    cliff(mesh, poly, y, grass, sea, rng, roots)
+    size = min(rx, rz)
+    if not Polygon(poly).is_valid:
+        poly = np.stack([x + np.cos(a) * rx, z + np.sin(a) * rz], 1)
+    low = cliff(mesh, poly, y, grass, min(1.9, .5 + size * .6), rng, roots)
+    keel(mesh, poly, low, rng, slope=rng.uniform(1.7, 2.5), step=max(.35, size * .5), fade=5.)
     return Polygon(poly)
 
 
@@ -172,17 +208,15 @@ def _tilt(rng, k):
     return np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
 
 
-def slab(mesh, poly_pts, grass, sea, rng, k=12, calm=None):
-    """Ломти, отколовшиеся от края и осевшие в воду под самым берегом."""
+def debris(mesh, poly_pts, grass, rng, k=12, calm=None):
+    """Мелкие ломти, отколовшиеся от края: висят вокруг и ниже острова."""
     P = Polygon(poly_pts); L = P.exterior.length
-    out = []
     for i in range(k):
         t = (i + rng.uniform(.2, .8)) / k
         a = np.array(P.exterior.interpolate(t * L).coords[0]); b = np.array(P.exterior.interpolate((t * L + .4) % L).coords[0])
         d = b - a; d /= np.linalg.norm(d) + 1e-9; nrm = np.array([d[1], -d[0]])
-        c = a + nrm * rng.uniform(.9, 1.7)
-        if P.distance(Point(c)) < .5 or calm is not None and np.linalg.norm(c - calm) < 4:
+        c = a + nrm * rng.uniform(1.2, 3.4)
+        if P.distance(Point(c)) < .8 or calm is not None and np.linalg.norm(c - calm) < 5.5:
             continue
-        r = rng.uniform(.3, .75); top = sea + rng.uniform(.2, .85)
-        out.append(chunk(mesh, c[0], c[1], r, r * rng.uniform(.55, .85), top, grass, sea, rng, (rng.uniform(-.45, .45), rng.uniform(-.45, .45)), roots=False))
-    return out
+        r = rng.uniform(.28, .7)
+        chunk(mesh, c[0], c[1], r, r * rng.uniform(.6, .9), rng.uniform(-3.6, -.5), grass, rng, tuple(rng.uniform(-.4, .4, 2)), roots=False)

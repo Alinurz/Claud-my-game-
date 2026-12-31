@@ -8,6 +8,23 @@ global uniform float tide_wet;
 global uniform float tide_glow;
 global uniform sampler2D tide_noise : repeat_enable, filter_linear_mipmap;
 
+global uniform vec4 tide_sea_deep : source_color;
+global uniform vec4 tide_sea_shallow : source_color;
+
+const float ABYSS_Y = -20.0;   // то же число в island_view.gd
+
+// Туманная бездна под парящими осколками: крупные клубы, медленно текущие навстречу друг другу.
+vec3 abyss_color(vec2 p) {
+	float a = texture(tide_noise, p * 0.011 + vec2(TIME * 0.0022, TIME * 0.0013)).r;
+	float b = texture(tide_noise, p * 0.027 - vec2(TIME * 0.0031, -TIME * 0.001)).g;
+	float n = a * 0.65 + b * 0.35;
+	vec3 low = mix(tide_sea_deep.rgb, tide_haze.rgb, 0.25);
+	vec3 top = mix(tide_sea_shallow.rgb, tide_haze.rgb, 0.7);
+	vec3 c = mix(low, mix(low, top, 0.55), smoothstep(0.34, 0.5, n));
+	c = mix(c, top, smoothstep(0.5, 0.68, n));
+	return mix(c, tide_haze.rgb, smoothstep(30.0, 90.0, length(p)) * 0.7);
+}
+
 float cloud_shade(vec2 xz) {
 	float n = texture(tide_noise, xz * 0.013 + vec2(TIME * 0.0045, TIME * 0.0021)).r;
 	return 1.0 - tide_cloud * smoothstep(0.5, 0.66, n);
