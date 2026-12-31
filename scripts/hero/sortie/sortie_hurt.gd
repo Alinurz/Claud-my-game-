@@ -52,7 +52,7 @@ static func wound(so: Sortie, o: Body, a: Body, pow: float, by: String) -> void:
 		# послушал и упал: доверие падает. Не послушал и упал: Голос был прав
 		o.trust_d += -0.06 if o.agreed else 0.05
 	so.event.emit("down", o.v3(), o)
-	so.say(o, "pain", "%s падает. Ещё можно вытащить" % o.hero.name)
+	so.say(o, "pain", ("%s падает. Ещё можно вытащить" if so.heroes.any(func(h: Body) -> bool: return h.up()) else "%s падает") % o.hero.name)
 	for h in so.heroes:
 		if h.up():
 			h.think = minf(h.think, 0.3)

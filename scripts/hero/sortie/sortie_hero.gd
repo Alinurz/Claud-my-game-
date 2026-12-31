@@ -24,7 +24,7 @@ static func pick(so: Sortie, b: Body, around: Vector2, r: float) -> Body:
 		if f.foe and f.foe != b:
 			v += 0.8 if f.foe.hp < f.foe.max_hp * 0.5 else 0.2
 			v += 2.4 if f.foe.down else 0.0
-			v += 1.0 if Content.job(f.foe.trade, "prey") else 0.0
+			v += 2.0 if Content.job(f.foe.trade, "prey") else 0.0   # стрелка и целителя прикрывают
 		if f.lying > 0.0:
 			v += 0.7
 		if Content.foe(f.cls, "archer") and Content.job(b.trade, "hunts_archers"):
@@ -33,7 +33,7 @@ static func pick(so: Sortie, b: Body, around: Vector2, r: float) -> Body:
 		for q in so.heroes:
 			if q != b and q.up() and q.foe == f:
 				busy += 1
-		v -= busy * b.soul.crowd * (0.4 if Content.foe(f.cls, "big") else 1.0)
+		v -= busy * b.soul.crowd * (0.4 if Content.foe(f.cls, "big") or busy < 3 and Crew.astray(so, f) else 1.0)
 		if v > best_v:
 			best_v = v
 			best = f
@@ -156,8 +156,11 @@ static func duel(so: Sortie, b: Body, dt: float) -> void:
 	var d := f.pos - b.pos
 	var l := d.length()
 	if (b.style == "bow" or Content.job(b.trade, "support")) and Flesh.armed(b):
-		shooter(so, b, f, l, dt)
-		return
+		if not pressed(so, b, f, l):
+			shooter(so, b, f, l, dt)
+			return
+		if b.last_move in ["shoot", "cast"]:   # тетиву ещё не натянул, но ударить луком это не мешает
+			b.cool = minf(b.cool, 0.2)
 	SortieMove.turn(b, f.pos, dt)
 	if b.cool <= 0.0 and skill(so, b, f, l):
 		return
@@ -176,9 +179,12 @@ static func duel(so: Sortie, b: Body, dt: float) -> void:
 		return
 	var stand := maxf(float(Duel.ARMS[b.style].stand), span + 0.1)
 	var side := 1.0 if b.id % 2 == 0 else -1.0
+	var crush := Crew.squeeze(so.heroes, b, f)
+	if absf(crush) > 0.15:   # двое на одного: расходятся по сторонам
+		side = -signf(crush) * 1.6
 	if l > stand + 0.35 or b.cool <= 0.0 and l > span:
 		# к врагу подходят не строем, а каждый со своей стороны
-		SortieMove.walk(so, b, f.pos + d.orthogonal().normalized() * (0.55 * side if l > 1.8 else 0.0) - d.normalized() * span * 0.85, dt, 1.15)
+		SortieMove.walk(so, b, f.pos + d.orthogonal().normalized() * (0.55 * side if l > 1.4 else 0.0) - d.normalized() * span * 0.85, dt, 1.15)
 	else:
 		# между ударами переступает и держит дистанцию оружия
 		SortieMove.body(so, b, d.orthogonal().normalized() * 0.5 * side + d.normalized() * clampf((l - stand) * 2.0, -0.8, 0.5), dt)
@@ -186,9 +192,14 @@ static func duel(so: Sortie, b: Body, dt: float) -> void:
 
 ## Как часто решается на прыжок или таран.
 static func daring(b: Body) -> float:
-	if b.breath < 0.45 or b.fear > 0.6:
+	if b.breath < 0.45 or b.fear > 0.6 or not Duel.ARMS[b.style].get("daring", true):
 		return 0.0
 	return 0.9 if b.rage > 0.0 or b.spirit == "brave" else 0.45 if b.team == 0 else 0.3 * b.nerve
+
+
+## Стрелка прижали: бьёт тем, что в руках. На одного, кто пришёл за ним, идёт и сам, от двоих пятится.
+static func pressed(so: Sortie, b: Body, f: Body, l: float) -> bool:
+	return l < 1.15 or l < 1.9 and f.foe == b and f.mass < 4.0 and b.style == "bow" and b.fear < 0.6 and so.count(so.foes, b.pos, 2.4) <= 1
 
 
 static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
@@ -206,12 +217,6 @@ static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
 	if Content.job(b.trade, "casts") and b.skill_cd <= 0.0 and l < 6.5 and l > 1.6:
 		b.skill_cd = 5.5
 		_move(b, "fire")
-		return
-	if l < 1.15:
-		if b.cool <= 0.0:
-			Duel.strike(so, b, f, Duel.choose(so, b, f, l), 0.4)
-			return
-		SortieMove.body(so, b, (b.pos - f.pos).normalized() * b.speed * 0.8, dt)
 		return
 	var near := so.nearest(so.foes, b.pos, 2.4)
 	if near and b.cool > 0.3:
@@ -288,4 +293,5 @@ static func skill(so: Sortie, b: Body, f: Body, l: float) -> bool:
 
 ## Движение без противника на той стороне: выстрел, волшба, лечение.
 static func _move(b: Body, n: String) -> void:
+	b.last_move = n
 	SortieStrike.begin(b, n, float(Duel.MOVES[n].len) * (Duel.tempo(b) if n == "shoot" else 1.0))

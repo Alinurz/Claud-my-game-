@@ -35,6 +35,7 @@ var _hr := 0
 var _hs := 1.0
 
 ## Мелкая сетка проходимости: 0 стена или вода, 1 ровная земля, 10+i подъём номер i.
+const BRINK := 0.35   ## ближе к рваному краю не стоят
 const NAV := 0.25
 var ramps: Array[Dictionary] = []  ## {low, d, run, y0, y1, half, ease}
 var _nav: PackedByteArray
@@ -155,11 +156,17 @@ func bake_nav() -> void:
 	_nr = ceili(map_size.y / NAV)
 	var nav := PackedByteArray()
 	nav.resize(_nc * _nr)
+	var firm: Array = Geometry2D.offset_polygon(rim, -BRINK) if abyss else []
 	for y in _nr:
 		for x in _nc:
-			var h := height_at(map_origin + Vector2(x + 0.5, y + 0.5) * NAV)
-			if h > 0.03 and h < 0.8 or absf(h - _flat[2] - 0.01) < 0.27 or absf(h - _flat[3] - 0.01) < 0.27 or absf(h - _flat[4] - 0.01) < 0.27:
+			var p := map_origin + Vector2(x + 0.5, y + 0.5) * NAV
+			var h := height_at(p)
+			if not (h > 0.03 and h < 0.8 or absf(h - _flat[2] - 0.01) < 0.27 or absf(h - _flat[3] - 0.01) < 0.27 or absf(h - _flat[4] - 0.01) < 0.27):
+				continue
+			if not abyss or firm.any(func(f: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p, f)):
 				nav[y * _nc + x] = 1
+	if abyss:
+		nav = _without_ledges(nav)
 	for pass_no in 2:  # сначала насыпи и валуны по бокам становятся стеной, потом открываются сами подъёмы
 		for i in ramps.size():
 			var q: Dictionary = ramps[i]
@@ -193,6 +200,19 @@ func bake_nav() -> void:
 	_nav = nav
 	_trim()
 	_find_lanes()
+
+
+## Полка под скалой уже полуметра: на неё не встать, а упавший оттуда не выберется.
+func _without_ledges(nav: PackedByteArray) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(nav.size())
+	for y in _nr - 1:
+		for x in _nc - 1:
+			var i := y * _nc + x
+			if nav[i] and nav[i + 1] and nav[i + _nc] and nav[i + _nc + 1]:
+				for k: int in [i, i + 1, i + _nc, i + _nc + 1]:
+					out[k] = 1
+	return out
 
 
 ## Убирает из игры клетки, где не поместиться или куда не дойти (край обрыва, кромка воды).

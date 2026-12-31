@@ -7,6 +7,7 @@ extends RefCounted
 static var MOVES: Dictionary = Content.combat.moves
 static var ARMS: Dictionary = Content.combat.arms
 static var COST: Dictionary = Content.combat.answers
+static var BIND: Dictionary = Content.combat.bind   ## сколько клинки остаются сцеплены
 const LEAD := 0.24            ## за столько до попадания начинают уходить: раньше ударят вдогонку
 const DOWN_AT := 0.96         ## до этой доли движения боец ещё не вернул стойку
 
@@ -227,14 +228,14 @@ static func hold(so: Sortie, a: Body, o: Body, m: Dictionary, push: Vector2) -> 
 		SortieStrike.begin(o, "recoil", 0.8)
 		so.event.emit("broken", o.v3(0.4), o)
 		return false
-	SortieStrike.begin(o, "absorb", 0.36 if heavy else 0.2)
+	SortieStrike.begin(o, "absorb", float(BIND.absorb_heavy if heavy else BIND.absorb))
 	o.guard_t = 0.16
 	o.turned = 0.7
 	o.cool = minf(o.cool, 0.0)   # ответ сразу, пока тот открыт
 	if o.foe == null or o.foe.pos.distance_to(o.pos) > 1.6:
 		o.foe = a
 	if not heavy:
-		SortieStrike.begin(a, "recoil", 0.46)
+		SortieStrike.begin(a, "recoil", float(BIND.recoil))
 		a.push -= push.normalized() * 1.1 / a.mass
 	a.then = ""
 	return true

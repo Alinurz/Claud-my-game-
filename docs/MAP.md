@@ -48,6 +48,7 @@
 | попадание, отбив, стрелы | `sortie/sortie_strike.gd` |
 | страх, отвага, паника, ярость | `sortie/spirit.gd`, значки `moods` в `look.json` |
 | остров и пределы «Пробы оружия» | `rules.json`, раздел `trial`, `core/trial.gd` |
+| пятёрка вместе: проход, кольцо | `sortie/crew.gd`; числа `crew` в `combat.json` |
 | места тела, латы, что отрубает, кровь | `sortie/flesh.gd`; пределы `zones`, `aim`, `pierce` в `combat.json`; латы `mail` в `trades.json` и `foes.json` |
 | падение, перевязка, смерть | `sortie/sortie_hurt.gd` |
 | ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |

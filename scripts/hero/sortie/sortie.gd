@@ -28,6 +28,7 @@ var camp := Vector2.ZERO
 var pier := Vector2.ZERO
 var pier_end := Vector2.ZERO
 var boat_t := 0.0
+var crew := {"at": Vector2.INF, "dir": Vector2.DOWN, "party": 0, "wait": 0.0, "rush": 0.0, "t": 0.0}   ## какой проход держит пятёрка, см. Crew
 var trial := false            ## «Проба оружия»: ни лодки, ни подкреплений, бой до последнего
 var boat_in := false
 var boat_left := 0.0
@@ -310,6 +311,7 @@ func step(dt: float) -> void:
 
 
 func _story(dt: float) -> void:
+	Crew.plan(self, dt)
 	while wave < waves.size() and time >= float(waves[wave][0]):
 		SortieFoe.land(self, waves[wave][1], waves[wave][2])
 		wave += 1

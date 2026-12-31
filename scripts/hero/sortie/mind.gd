@@ -62,8 +62,14 @@ static func think(s: Sortie, b: Body) -> void:
 	if s.leaving or s.boat_in and s.boat_left < 84.0:
 		list.leave = [1.25, "лодка не будет ждать", "", null]
 	var foe := _enemy(s, b, near, gap)
+	var post := Crew.post(s, b)
+	if post != Vector2.INF and Crew.rank(b) < 2:
+		foe = SortieHero.pick(s, b, s.crew.at, Crew.K.contact)
 	if foe:
 		list.fight = [1.0, "", "", foe]
+	if post != Vector2.INF and foe == null:   # стрелок бьёт из-за строя, как только достаёт
+		var solo: float = b.soul.solo
+		list.line = [Crew.K.want + 0.2 * b.soul.rally - 0.45 * solo - (0.4 if b.rage > 0.0 else 0.0), "держит проход", "", post]
 	# сильнейшее желание
 	var best := "idle"
 	var top := -INF
@@ -108,6 +114,10 @@ static func think(s: Sortie, b: Body) -> void:
 			b.foe = null
 			var out: Vector2 = (b.pos - z.pos).normalized() if b.pos.distance_to(z.pos) > 0.1 else Vector2.DOWN
 			b.goal = s.data.nearest_stand(z.pos + out * (z.r + 0.8), b.y + 0.1)
+		"line":
+			b.plan = "line"
+			b.foe = null
+			b.goal = c[3]
 		"leave":
 			b.ordered = "boat"
 			b.own_will = true
@@ -198,7 +208,9 @@ static func _why_foe(s: Sortie, b: Body, f: Body) -> void:
 		b.why = "выбирает самого сильного"
 		reveal(s, b, cause(b, "big"))
 	elif f.foe and f.foe != b and f.foe.team == 0 and f.pos.distance_to(f.foe.pos) < 2.0 and f.pos.distance_to(b.pos) < 2.5:
-		b.why = "помогает: %s" % f.foe.hero.name
+		b.why = ("прикрывает: %s" if Content.job(f.foe.trade, "prey") else "помогает: %s") % f.foe.hero.name
+	elif f.pos.distance_to(b.pos) < 2.0 and s.count(s.heroes, f.pos, 2.0) >= 2 and Crew.astray(s, f):
+		b.why = "окружает"
 	elif f.hp < f.max_hp * 0.4 and b.soul.finish > 1.5:
 		b.why = "добивает раненого"
 		reveal(s, b, cause(b, "finish"))

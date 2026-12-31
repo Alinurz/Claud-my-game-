@@ -6,12 +6,14 @@ signal finished(so: Sortie)
 signal again                     ## «Проба оружия»: тот же бой ещё раз
 signal left                      ## и выход к выбору бойцов
 
+const SLOWLY := 0.3           ## замедление по кнопке в «Пробе оружия»
 const CALM := 0.35            ## во столько раз медленнее, пока Голос подаёт знак
 
 var so := Sortie.new()
 var view := SortieView.new()
 var world: World
 var paused := false
+var _slowly := false          ## «Проба оружия»: замедлено, чтобы разглядеть приёмы
 var follow := true
 var chosen: Array = []
 var danger := false              ## следующее касание отметит опасное место
@@ -24,6 +26,7 @@ var _hint: Label
 var _feed: VBoxContainer
 var _eye: RoundButton
 var _pause: RoundButton
+var _pace: Button
 var _all: Button
 var _boat: Button
 var _free: Button
@@ -118,6 +121,8 @@ func _build() -> void:
 	if so.trial:
 		_boat.visible = false
 		_all.visible = false
+		_pace = Ui.button("Медленно", _change_pace, Ui.TEAL, Look.px("button_sign"))
+		acts.add_child(_pace)
 		acts.add_child(Ui.button("Настроить", func() -> void: left.emit(), Ui.DEEP, Look.px("button_sign")))
 		acts.add_child(Ui.button("Заново", func() -> void: again.emit(), Ui.CORAL, Look.px("button_sign")))
 	_feed = Ui.column(Look.px("gap_tight"))
@@ -131,13 +136,13 @@ func _build() -> void:
 func _process(dt: float) -> void:
 	if paused:
 		return
-	var k := (CALM if not chosen.is_empty() or danger else 1.0) * view.slow
+	var k := (CALM if not chosen.is_empty() or danger else 1.0) * view.slow * (SLOWLY if _slowly else 1.0)
 	_acc = minf(_acc + dt * k, 0.1)
 	while _acc >= 1.0 / 60.0 and so.result == 0:
 		so.step(1.0 / 60.0)
 		_acc -= 1.0 / 60.0
 	view.chosen = chosen
-	view.present(dt)
+	view.present(dt * (SLOWLY if _slowly else 1.0))
 	_kept += dt
 	if _kept > 8.0:
 		keep()
@@ -421,6 +426,11 @@ func _on_tap(p: Vector2) -> void:
 
 
 # ---------- пауза ----------
+func _change_pace() -> void:
+	_slowly = not _slowly
+	_pace.text = "Обычно" if _slowly else "Медленно"
+
+
 func toggle_pause() -> void:
 	if _menu:
 		toggle_menu()

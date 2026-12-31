@@ -219,17 +219,6 @@ static func gather(so: Sortie, b: Body, h: Body, l: float, dt: float) -> bool:
 	return true
 
 
-## В какую сторону обходить: туда, где своих меньше, тогда героя берут в кольцо.
-static func gap(so: Sortie, b: Body, h: Body) -> float:
-	var me := (b.pos - h.pos).angle()
-	var pull := 0.0
-	for f in so.foes:
-		if f != b and not f.dead and f.foe == h and f.pos.distance_to(h.pos) < 3.0:
-			var a := angle_difference((f.pos - h.pos).angle(), me)
-			pull += signf(a) * maxf(0.0, 1.0 - absf(a) / 2.2)
-	return pull
-
-
 static func attackers(so: Sortie, h: Body, but: Body) -> int:
 	var n := 0
 	for f in so.foes:
@@ -249,9 +238,12 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 	var l := d.length()
 	SortieMove.turn(b, h.pos, dt)
 	if Content.foe(b.cls, "archer"):
+		if l <= 1.4 and b.last_move == "shoot":   # тетиву ещё не натянул, но ударить луком это не мешает
+			b.cool = minf(b.cool, 0.2)
 		if l < 6.0 and l > 1.4 and so.sight(b, h):
 			if b.cool <= 0.0:
 				b.cool = 2.9 + so.rng.randf()
+				b.last_move = "shoot"
 				SortieStrike.begin(b, "shoot", float(Duel.MOVES.shoot.len) * Duel.tempo(b))
 			elif l < 2.2 + 1.4 * b.wit:   # отходит, а сообразительный ещё и за спины своих
 				var o := SortieFoe.comrade(so, b) if b.wit > 0.4 else null
@@ -300,7 +292,7 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 		return
 	var ring := 1.55 + 0.12 * (b.id % 4)
 	var turn := 1.0 if b.id % 2 == 0 else -1.0
-	var gap := SortieFoe.gap(so, b, h) if b.wit > 0.3 else 0.0
+	var gap := Crew.squeeze(so.foes, b, h) if b.wit > 0.3 else 0.0
 	if absf(gap) > 0.15:
 		turn = -signf(gap) * 1.6
 	elif b.craft > 0.25 and h.foe != b:   # пока герой занят другим, заходит за спину

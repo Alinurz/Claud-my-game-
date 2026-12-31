@@ -268,6 +268,9 @@ xs = X0 + (np.arange(NX) + .5) * S; zs = Z0 + (np.arange(NZ) + .5) * S
 GX, GZ = np.meshgrid(xs, zs)
 for L in (1, 2, 3, 4):
     hh = height_top(GX.ravel(), GZ.ravel(), L).reshape(GX.shape); heights = np.where(mask[L], hh, heights)
+if TORN:                                             # суша кончается там, где нарисован рваный край, а не где был пляж
+    on = shapely.contains_xy(unary_union([Polygon(q) for q in coast]).buffer(CELL / 4), GX.ravel(), GZ.ravel()).reshape(GX.shape)
+    heights = np.where(on & ~mask[1], height_top(GX.ravel(), GZ.ravel(), 1).reshape(GX.shape), heights)
 
 props = {}
 
