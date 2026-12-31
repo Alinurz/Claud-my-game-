@@ -17,6 +17,7 @@ static func create(id: String, sky := "clear", ready_data: IslandData = null) ->
 
 
 func _ready() -> void:
+	weather.reach = data.reach
 	add_child(weather)
 	add_child(island)
 	island.build(data)
@@ -24,14 +25,21 @@ func _ready() -> void:
 		var flock := Flock.new()
 		flock.setup(data, island.surface)
 		add_child(flock)
-	add_child(Gulls.new())
+	var gulls := Gulls.new()
+	gulls.reach = data.reach
+	add_child(gulls)
+	camera.reach = data.reach
+	camera.reset_view()
 	camera.sun = weather.sun
 	camera.ground = data.height_at
 	add_child(camera)
 	weather.surfaces = [island.surface, island.cloth, (island.get_node("Terrain") as MeshInstance3D).material_override as ShaderMaterial]
+	if island.water:
+		weather.surfaces.append(island.water)
 	weather.set_now(weather.current)
 
 
 func _process(dt: float) -> void:
+	island.detail(camera.size)
 	if idle_spin != 0.0:
 		camera.view(camera.yaw + idle_spin * dt, camera.pitch, camera.size, camera.focus)

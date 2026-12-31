@@ -3,6 +3,7 @@ extends MultiMeshInstance3D
 ## Стая чаек: каждая летит по своей орбите, чередуя взмахи и планирование.
 
 const COUNT := 11
+var reach := 1.0       ## над большим островом стая летает шире
 var _t := 0.0
 
 
@@ -16,7 +17,7 @@ func _ready() -> void:
 	m.shader = preload("res://shaders/gull.gdshader")
 	material_override = m
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	custom_aabb = AABB(Vector3(-50, 0, -50), Vector3(100, 20, 100))
+	custom_aabb = AABB(Vector3(-50, 0, -50) * reach, Vector3(100, 20, 100) * reach)
 
 
 func _process(dt: float) -> void:
@@ -24,8 +25,9 @@ func _process(dt: float) -> void:
 	for i in COUNT:
 		var group := i % 3
 		var r := 11.0 + group * 6.0 + sin(_t * 0.13 + i) * 2.5
-		var a := _t * (0.17 - group * 0.025) + i * 0.33 + group * 2.1
-		var c := Vector3(-8 + group * 11, 0, 6 - group * 9)
+		r *= reach
+		var a := _t * (0.17 - group * 0.025) / reach + i * 0.33 + group * 2.1
+		var c := Vector3(-8 + group * 11, 0, 6 - group * 9) * reach
 		var p := c + Vector3(cos(a) * r, 8.5 + group * 1.2 + sin(_t * 0.4 + i * 1.7) * 0.9, sin(a) * r)
 		var fwd := Vector3(-sin(a), 0.1 * cos(_t * 0.4 + i * 1.7), cos(a)).normalized()
 		var bank := -0.35

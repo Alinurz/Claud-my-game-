@@ -102,6 +102,10 @@ func _fits() -> void:
 	(main.screen as WalkScreen).hud._panel.visible = true
 	await _check_fit("настройки")
 	await _snap("/tmp/shots/fit_settings.png")
+	(main.screen as WalkScreen).hud._panel.visible = false
+	(main.screen as WalkScreen).hud._isles.visible = true
+	await _check_fit("список островов")
+	await _snap("/tmp/shots/fit_isles.png")
 
 
 func _menu() -> void:
@@ -171,12 +175,25 @@ func _flow() -> void:
 	print("ok в меню три кнопки: %s" % [said] if said == ["Герои", "Мастерская", "Прогулка по острову"] else "FAIL меню: %s" % [said])
 	await _press("Прогулка по острову")
 	await _until(func() -> bool: return main.screen is WalkScreen and main.fade.color.a < 0.05, "прогулка")
-	var walk: WalkScreen = main.screen
+	var walk := main.screen as WalkScreen
 	main.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	main.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	main.set_setting("buzz", false)
 	print("ok вибрация выключается" if not SortieScreen.haptics else "FAIL вибрация")
 	main.set_setting("buzz", true)
+	for id: String in ["ember_s", "falls_l"]:
+		walk.hud._isles.visible = true
+		await _frames(3)
+		var from: int = walk.get_instance_id()
+		var there: String = Content.lands.isles[id].name
+		var at := Vector2.ZERO
+		for b: Button in walk.hud._isles.find_children("*", "Button", true, false):
+			if b.text.begins_with(there + "\n"):
+				at = b.get_global_rect().get_center()
+		walk = null
+		await _tap(at)
+		await _until(func() -> bool: return main.screen is WalkScreen and main.screen.get_instance_id() != from and main.world.data.id == id and main.fade.color.a < 0.05, "остров «%s» из списка" % there)
+		walk = main.screen
 	walk.hud.exit_pressed.emit()
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "назад в меню")
 

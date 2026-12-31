@@ -1,6 +1,6 @@
 class_name Benchmark
 extends Node
-## Замер на самом телефоне, в том, во что играют: вылазка пятёрки и лагерь.
+## Замер на самом телефоне, в том, во что играют: вылазка пятёрки, лагерь и самый тяжёлый большой остров.
 ## Первые секунды не считаются: телефон разгоняет частоты, а видеодрайвер готовит шейдеры.
 
 const WARM := 5.0
@@ -17,6 +17,7 @@ func run() -> String:
 	Lab.fill(st, 12, 11)
 	await _sortie(st)
 	await _camp(st)
+	await _land()
 	HeroStore.wipe()
 	HeroStore.use("")
 	_lines.append("Предел в настройках: %d к/с" % Engine.max_fps)
@@ -51,6 +52,17 @@ func _camp(st: HeroStore) -> void:
 	await app._cover(0.0)
 	await _wait(1.5)
 	await _stage("лагерь")
+
+
+## Большой остров целиком и вблизи.
+func _land() -> void:
+	await app.open_world(Content.lands.heaviest, "clear")
+	await app._cover(0.0)
+	await _wait(1.5)
+	await _stage("большой остров целиком")
+	app.world.camera.fly_to(Vector3.ZERO, app.world.camera.yaw, app.world.camera.pitch, 18.0)
+	await _wait(1.5)
+	await _stage("большой остров вблизи")
 
 
 func _wait(sec: float) -> void:

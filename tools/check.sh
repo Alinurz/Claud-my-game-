@@ -12,7 +12,7 @@ w() { XDG_DATA_HOME=$OUT/xdg_$1 timeout 400 xvfb-run -a -s "-screen 0 1560x720x2
 (t print3 tests/print_test.gd -- 3 4; t traits tests/mind_test.gd -- fear care; t flex tests/flex_test.gd; t duel tests/duel_test.gd; t crew tests/crew_test.gd; t stuck tests/stuck_test.gd -- 1 12) &
 wait
 if [ "$1" = full ]; then
-	(t camp1 tests/camp_test.gd -- 1 12; t run tests/run_tests.gd) &
+	(t camp1 tests/camp_test.gd -- 1 12; t run tests/run_tests.gd; t lands tests/lands_test.gd) &
 	(t camp2 tests/camp_test.gd -- 2 12; t tiers tests/tiers_test.gd) &
 	wait
 	(w flow; w heroes) & (w fits; w away; w trial; w lab) & wait

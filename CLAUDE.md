@@ -21,7 +21,7 @@ tools/check.sh                                                  # герои, 30
 godot --headless --path . --script tests/life_sim.gd -- 10 4 plain 60   # жизнь лагеря с причинами; -- check, -- scale
 tools/sim.sh 48 level=4 grow=3 wits=100 foe=100                 # вылазки пятёрки без знаков на 4 ядрах, всё после числа необязательно; walk_test.gd: с любого места можно дойти до лагеря; stuck_test.gd -- ЗЕРНО ЧИСЛО: кто застрял на вылазке; mind_test.gd -- heed save fear care: ум; flex_test.gd: гибкий бой; duel_test.gd -- show: поединки равных; crew_test.gd: край острова, лучник вблизи, проход; horde_test.gd -- ОСТРОВА: осада на полную, кто стоит без дела; camp_test.gd -- ЗЕРНО ВЫЛАЗОК: бот живёт в лагере; away_test.gd: жизнь без игрока (-- show ЗЕРНО ДНЕЙ ПРОЙДЕНО: рассказ); print_test.gd -- save: новые отпечатки
 godot --headless --path . --import                              # после клонирования и правки ассетов
-godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова; tiers_test.gd: наверх только по подъёмам; props_test.gd: постройки не в скалах; arch_test.gd: порядок в коде; parse_all.gd: все скрипты разбираются
+godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова; tiers_test.gd: наверх только по подъёмам; lands_test.gd: 18 островов шести земель проходимы; props_test.gd: постройки не в скалах; arch_test.gd: порядок в коде; parse_all.gd: все скрипты разбираются
 xvfb-run -a godot --path . --resolution 1560x720 -- flow        # меню и прогулка
 xvfb-run -a godot --path . --resolution 1560x720 -- heroes      # призыв, вылазка, итог касаниями
 xvfb-run -a godot --path . --resolution 1560x720 -- away        # свернул игру, вернулся через сутки
@@ -31,7 +31,7 @@ xvfb-run -a godot --path . --resolution 1560x900 --script tests/clip_shots.gd --
 godot --headless --path . --script tests/replay.gd -- ФАЙЛ      # повтор вылазки из рассказа игрока; lab_test.gd: запись и мастерская
 xvfb-run -a godot --path . --resolution 1560x720 -- fits        # все кнопки на всех экранах видны
 xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village low sunset fog rain menu isle_07 new_5 ...)
-cd tools/art && python props.py [имя ...] ; python island_01.py ; python heroes.py ; python ruins.py ; python shores.py ; python islandgen.py build 28 --jobs 4    # пересборка моделей (Python 3.13 + bpy)
+cd tools/art && python props.py [имя ...] ; python island_01.py ; python heroes.py ; python ruins.py ; python shores.py ; python islandgen.py build 28 --jobs 4 ; python landprops.py [имя] ; python lands.py build [остров]    # пересборка моделей (Python 3.13 + bpy)
 TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/tide.apk
 ```
 Облачное окружение для сборки описано в docs/ENVIRONMENT.md.
@@ -46,4 +46,4 @@ TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/t
 - После правки картинки обязательно посмотри снимки, после правки карты запусти тесты.
 
 ## Документы
-GAME_DESIGN (часть 1: главная концепция), docs/CONCEPT_REVIEW (разбор и порядок версий), docs/COMBAT_REVIEW (разбор боя и ума), docs/TECH_PLAN (аудит кода и технические этапы), ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/PLAN (все принятые идеи по версиям 0.5-1.1), docs/RESEARCH, docs/ENVIRONMENT.
+GAME_DESIGN (часть 1: главная концепция), docs/CONCEPT_REVIEW (разбор и порядок версий), docs/COMBAT_REVIEW (разбор боя и ума), docs/TECH_PLAN (аудит кода и технические этапы), ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/LANDS (шесть земель, как править острова и места под задания), docs/PLAN (все принятые идеи по версиям 0.5-1.1), docs/RESEARCH, docs/ENVIRONMENT.

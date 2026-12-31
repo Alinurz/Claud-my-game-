@@ -4,19 +4,26 @@ extends Node3D
 
 const MODELS := "res://assets/models/%s.glb"
 static var NO_SHADOW: Array = Content.props.no_shadow
+static var FINE: Array = Content.props.fine              ## травинки и цветы, издали не видны
 static var GROUND: Dictionary = Content.land.ground
 static var CHIMNEYS: Dictionary = Content.props.chimneys      ## откуда идёт дым
 
 const ABYSS_Y := -20.0          ## то же число в shaders/tide_common.gdshaderinc
 const HIDDEN := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
+const HEAVY := 18000                     ## с этого числа вершин на все копии предмет делится на куски
+const SECTOR := 18.0                     ## сторона куска, метры
+const FINE_VIEW := 44.0                  ## при таком охвате кадра травинки прячутся; малый остров так далеко не виден
 const TALL := 0.7                        ## выше этого предмет может заслонить бойца
 var _veils: Array[Dictionary] = []      ## высокие предметы: модель, номер, место, просвечивает ли
 var _ghosts: Dictionary = {}
+var _fine: Array[Node3D] = []
+var _fine_on := true
 var _leaf: ShaderMaterial
 var data: IslandData
 var surface := ShaderMaterial.new()
 var cloth := ShaderMaterial.new()
 var sea: MeshInstance3D
+var water: ShaderMaterial        ## реки, озёра и лава, есть не на каждом острове
 var _blades: Array[Node3D] = []
 var _houses: Dictionary = {}   ## модель -> MultiMesh, чтобы гасить сгоревшие дома
 var _smokes: Dictionary = {}
@@ -27,6 +34,7 @@ func build(d: IslandData) -> void:
 	surface.shader = preload("res://shaders/surface.gdshader")
 	cloth.shader = preload("res://shaders/cloth.gdshader")
 	_terrain()
+	_water()
 	if data.abyss:
 		_abyss()
 	else:
@@ -61,6 +69,24 @@ func _terrain() -> void:
 	mi.name = "Terrain"
 	mi.mesh = mesh_of(data.id) if data.terrain.is_empty() else _mesh(data.terrain)
 	mi.material_override = m
+	add_child(mi)
+
+
+## Текучее на острове: цвет и скорость у каждой земли свои.
+func _water() -> void:
+	var path := MODELS % (data.id + "_water")
+	if data.land.is_empty() or not ResourceLoader.exists(path):
+		return
+	water = ShaderMaterial.new()
+	water.shader = preload("res://shaders/flow.gdshader")
+	var flow: Dictionary = Content.lands.lands[data.land].flow
+	for k: String in flow:
+		water.set_shader_parameter(k, Color(flow[k]) if flow[k] is String else flow[k])
+	var mi := MeshInstance3D.new()
+	mi.name = "Water"
+	mi.mesh = mesh_of(data.id + "_water")
+	mi.material_override = water
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
 
@@ -190,15 +216,12 @@ func uncover(eye: Vector3, people: PackedVector3Array) -> void:
 
 
 ## У каждого высокого предмета есть просвечивающий двойник, он скрыт, пока не нужен.
-func _veil(model: String, mm: MultiMesh, xf: Array[Transform3D]) -> void:
-	var box := mm.mesh.get_aabb()
+func _veil(model: String, mesh: Mesh, count: int) -> void:
 	var ghost := MultiMesh.new()
 	ghost.transform_format = MultiMesh.TRANSFORM_3D
-	ghost.mesh = mm.mesh
-	ghost.instance_count = xf.size()
+	ghost.mesh = mesh
+	ghost.instance_count = count
 	ghost.visible_instance_count = 0
-	for i in xf.size():
-		_veils.append({"model": model, "mesh": mm, "i": i, "xf": xf[i], "back": xf[i].affine_inverse(), "box": box, "at": xf[i].origin, "want": false, "hold": 0, "thin": false})
 	if _leaf == null:
 		_leaf = ShaderMaterial.new()
 		_leaf.shader = preload("res://shaders/thin.gdshader")
@@ -206,17 +229,59 @@ func _veil(model: String, mm: MultiMesh, xf: Array[Transform3D]) -> void:
 	node.name = model + "_thin"
 	node.multimesh = ghost
 	node.material_override = _leaf
-	node.custom_aabb = AABB(Vector3(-40, -2, -40), Vector3(80, 20, 80))
+	node.custom_aabb = AABB(Vector3(-40, -2, -40) * data.reach, Vector3(80, 20, 80) * data.reach)
 	node.visible = false
 	_ghosts[model] = node
 	add_child(node)
 
 
+func _hide_behind(model: String, mm: MultiMesh, xf: Array[Transform3D]) -> void:
+	var box := mm.mesh.get_aabb()
+	for i in xf.size():
+		_veils.append({"model": model, "mesh": mm, "i": i, "xf": xf[i], "back": xf[i].affine_inverse(), "box": box, "at": xf[i].origin, "want": false, "hold": 0, "thin": false})
+
+
 func _multi(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) -> void:
+	var tall := mat == surface and mesh.get_aabb().size.y > TALL
+	if tall:
+		_veil(label, mesh, xf.size())
+	var heavy := (mesh as ArrayMesh).surface_get_array_index_len(0) * xf.size() > HEAVY
+	for part: Array[Transform3D] in _sectors(xf) if data.reach > 1.0 and heavy and not _is_house(label) else [xf]:
+		var mm := _batch(label, mesh, part, mat)
+		if tall:
+			_hide_behind(label, mm, part)
+
+
+static func _is_house(label: String) -> bool:
+	return label.begins_with("house_") or label == "chapel"
+
+
+## Всё многочисленное на большом острове рисуется кусками: вблизи видеоядро не тратит время на то, что за краем экрана.
+static func _sectors(xf: Array[Transform3D]) -> Array:
+	var out := {}
+	for t in xf:
+		var k := Vector2i(floori(t.origin.x / SECTOR), floori(t.origin.z / SECTOR))
+		if not out.has(k):
+			var made: Array[Transform3D] = []
+			out[k] = made
+		out[k].append(t)
+	return out.values()
+
+
+## Издали травинки мельче точки экрана, поэтому на большом острове они появляются, когда камера подошла.
+func detail(view_size: float) -> void:
+	var on := view_size < FINE_VIEW
+	if on != _fine_on:
+		_fine_on = on
+		for n in _fine:
+			n.visible = on
+
+
+func _batch(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = mesh
-	var house := label.begins_with("house_") or label == "chapel"
+	var house := _is_house(label)
 	mm.use_colors = house
 	mm.instance_count = xf.size()
 	if house:
@@ -231,9 +296,10 @@ func _multi(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) ->
 	node.material_override = mat
 	if label in NO_SHADOW:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if label in FINE:
+		_fine.append(node)
 	add_child(node)
-	if mat == surface and mesh.get_aabb().size.y > TALL:
-		_veil(label, mm, xf)
+	return mm
 
 
 ## Дым из труб: гранёные клубы, которые растут и тают.

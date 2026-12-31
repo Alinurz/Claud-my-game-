@@ -20,6 +20,7 @@ static var sounds: Dictionary = _read("sounds") ## звуки и случаи, �
 static var weather: Dictionary = _read("weather")
 static var props: Dictionary = _read("props")   ## предметы острова: размеры, препятствия, дым
 static var land: Dictionary = _read("land")     ## ярусы, краски и названия создаваемых островов
+static var lands: Dictionary = _read("lands")   ## шесть земель и восемнадцать островов на них
 static var rules: Dictionary = _read("rules")   ## регуляторы и пределы мастерской
 static var _forms := RegEx.create_from_string("\\[([^|\\]]*)\\|([^\\]]*)\\]")
 

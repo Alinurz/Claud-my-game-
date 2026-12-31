@@ -14,7 +14,12 @@ var links: Array = []          ## [{low: Vector2i, high: Vector2i}] - подъё
 var props: Dictionary = {}
 var sheep: Array = []
 var sea := 0.0                 ## на какой высоте плывут лодки, только для картинки
-var rim := PackedVector2Array()  ## рваный край парящего острова: отсюда вылезают враги
+var coast: Array[PackedVector2Array] = []   ## рваные края всех кусков парящего острова, первый самый большой
+var rim := PackedVector2Array()  ## край самого большого куска: отсюда вылезают враги
+var pits: Array[Vector3] = []  ## глубокая вода, лава, гора: x, z, радиус, пройти нельзя
+var spots: Array[Dictionary] = []  ## места под задания и сюжет: {kind, at, room}, см. docs/LANDS.md
+var land := ""                ## одна из шести земель, см. assets/content/lands.json
+var reach := 1.0               ## во сколько раз остров больше малого: под это подстраиваются камера и туман
 var abyss := false             ## остров парит в туманной бездне, моря нет
 var map_origin := Vector2.ZERO
 var map_size := Vector2.ONE
@@ -84,9 +89,18 @@ static func from_dict(j: Dictionary) -> IslandData:
 	d.sheep = j.sheep
 	d.sea = float(j.get("sea", 0.0))
 	d.abyss = j.get("abyss", false)
-	for p: Array in j.get("rim", []):
-		d.rim.append(_v(p))
+	for q: Array in j.get("coast", []):
+		d.coast.append(PackedVector2Array(q.map(_v)))
+	if not d.coast.is_empty():
+		d.rim = d.coast[0]
 	d.biome = j.get("biome", "meadow")
+	for p: Array in j.get("pits", []):
+		d.pits.append(Vector3(p[0], p[1], p[2]))
+	for s: Dictionary in j.get("spots", []):
+		d.spots.append({"kind": s.kind, "at": _v(s.at), "room": float(s.room)})
+	if j.has("land"):
+		d.land = j.land
+		d.reach = maxf(1.0, maxf(d.cols / 28.0, d.rows / 20.0))
 	for b: Dictionary in j.bridges:
 		d.bridges.append({"a": _v(b.a), "b": _v(b.b), "y": float(b.y)})
 	for i in j.links_cells.size():
@@ -156,7 +170,9 @@ func bake_nav() -> void:
 	_nr = ceili(map_size.y / NAV)
 	var nav := PackedByteArray()
 	nav.resize(_nc * _nr)
-	var firm: Array = Geometry2D.offset_polygon(rim, -BRINK) if abyss else []
+	var firm: Array[PackedVector2Array] = []
+	for q in coast:
+		firm.append_array(Geometry2D.offset_polygon(q, -BRINK))
 	for y in _nr:
 		for x in _nc:
 			var p := map_origin + Vector2(x + 0.5, y + 0.5) * NAV
@@ -165,6 +181,7 @@ func bake_nav() -> void:
 				continue
 			if not abyss or firm.any(func(f: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p, f)):
 				nav[y * _nc + x] = 1
+	_dig(nav)
 	if abyss:
 		nav = _without_ledges(nav)
 	for pass_no in 2:  # сначала насыпи и валуны по бокам становятся стеной, потом открываются сами подъёмы
@@ -202,6 +219,18 @@ func bake_nav() -> void:
 	_find_lanes()
 
 
+## Реки, озёра и горы закрывают проход. Мост через них кладётся поверх.
+func _dig(nav: PackedByteArray) -> void:
+	for p in pits:
+		var from := _nav_at(Vector2(p.x - p.z, p.y - p.z))
+		var to := _nav_at(Vector2(p.x + p.z, p.y + p.z))
+		for y in range(maxi(from.y, 0), mini(to.y, _nr - 1) + 1):
+			for x in range(maxi(from.x, 0), mini(to.x, _nc - 1) + 1):
+				if (map_origin + Vector2(x + 0.5, y + 0.5) * NAV).distance_to(Vector2(p.x, p.y)) < p.z:
+					nav[y * _nc + x] = 0
+		var c := cell_at(Vector2(p.x, p.y))
+		if cell_center(c).distance_to(Vector2(p.x, p.y)) < p.z + 0.3:
+			blocked[c] = "pit"
 ## Полка под скалой уже полуметра: на неё не встать, а упавший оттуда не выберется.
 func _without_ledges(nav: PackedByteArray) -> PackedByteArray:
 	var out := PackedByteArray()

@@ -4,7 +4,7 @@ var bad := 0
 
 
 func _init() -> void:
-	for id: String in ["trial", "shore_01", "island_01"]:
+	for id: String in ["trial", "shore_01", "island_01"] + Content.lands.isles.keys():
 		_edge(id)
 	_archer()
 	_pass()
@@ -19,16 +19,19 @@ func _edge(id: String) -> void:
 	var land := IslandView.mesh_of(id).generate_triangle_mesh()
 	var off := 0
 	var n := 0
-	for i in d.rim.size():
-		for k in 6:   # от края внутрь
-			var p := d.rim[i].move_toward(Vector2.ZERO, 0.4 + 0.3 * k)
-			if d.nav(p) != 1:
-				continue
-			var hit := land.intersect_ray(Vector3(p.x, 20, p.y), Vector3.DOWN)
-			if not hit.is_empty() and float(hit.position.y) > 0.8:   # уступ повыше: там край скалы, а не берег
-				continue
-			off += 1 if hit.is_empty() or absf(float(hit.position.y) - d.floor_at(p, d.height_at(p) + 0.1)) > 0.2 else 0
-			n += 1
+	var line: Array[Vector2] = []
+	for q in d.coast:
+		for deep: float in [0.4, 0.7, 1.0, 1.3, 1.6, 1.9]:   # от края внутрь
+			for ring: PackedVector2Array in Geometry2D.offset_polygon(q, -deep):
+				line.append_array(Array(ring))
+	for p in line:
+		if d.nav(p) != 1:
+			continue
+		var hit := land.intersect_ray(Vector3(p.x, 20, p.y), Vector3.DOWN)
+		if not hit.is_empty() and float(hit.position.y) > 0.8:   # уступ повыше: там край скалы, а не берег
+			continue
+		off += 1 if hit.is_empty() or absf(float(hit.position.y) - d.floor_at(p, d.height_at(p) + 0.1)) > 0.2 else 0
+		n += 1
 	_ok(n > 100 and off < n * 0.02, "%s: у края стоят на земле (точек %d, мимо %d)" % [id, n, off])
 
 

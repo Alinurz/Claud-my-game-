@@ -20,6 +20,13 @@ ROAD, COBBLE = hexc('#b8ab96'), hexc('#a9a19a')
 BANDS = [(.34, SOIL, .07), (.57, CLAY, -.05), (.78, CLAY2, .2), (1.6, STONE, -.1)]
 
 
+def recolor(cut):
+    """Разрез земли в цветах своей местности: bands - четыре слоя сверху вниз, stone, deep, root."""
+    global BANDS, SOIL, CLAY, CLAY2, STONE, STONE2, DEEP, ROOT_C, ROOT_D
+    SOIL, CLAY, CLAY2, STONE = map(hexc, cut['bands']); BANDS = [(d, c, o) for (d, _, o), c in zip(BANDS, (SOIL, CLAY, CLAY2, STONE))]
+    STONE2, DEEP = hexc(cut['stone']), hexc(cut['deep']); ROOT_C = hexc(cut.get('root', '#5b4235')); ROOT_D = ROOT_C * 1.15
+
+
 def jagged(poly, rng, calm=None, keep=0.0):
     """Рваный контур: выступы только наружу, чтобы вся прежняя суша осталась под ногами."""
     P = Polygon(poly)
