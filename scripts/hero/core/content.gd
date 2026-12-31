@@ -86,7 +86,7 @@ static func problems() -> Array[String]:
 		if not ResourceLoader.exists("res://assets/models/%s.glb" % camp.builds[b].model):
 			bad.append("постройка %s: нет модели %s" % [b, camp.builds[b].model])
 	for c: String in foes:
-		for k: String in ["name", "one", "max", "style", "hp", "speed", "dmg", "reach", "mass", "size", "craft", "wit", "look"]:
+		for k: String in ["name", "one", "max", "style", "hp", "speed", "dmg", "mass", "size", "craft", "wit", "look", "mail"]:
 			if not foes[c].has(k):
 				bad.append("враг %s: нет поля %s" % [c, k])
 		if not combat.arms.has(foes[c].get("style", "")):
@@ -99,12 +99,19 @@ static func problems() -> Array[String]:
 			if not combat.moves.has(m):
 				bad.append("оружие %s: нет удара %s" % [style, m])
 		for m: Dictionary in combat.moves.values():
-			if m.kind != "aid" and not combat.answers.has(combat.arms[style].answer.get(m.kind, "")):
+			if m.kind != "aid" and not combat.arms[style].answer.has(m.kind):
 				bad.append("оружие %s: нет ответа на %s" % [style, m.kind])
+		for kind: String in combat.arms[style].answer:
+			for how: String in combat.arms[style].answer[kind]:
+				if not combat.answers.has(how):
+					bad.append("оружие %s: неизвестный ответ %s" % [style, how])
 	for m: String in combat.answers:
 		if not clips.has(m):
 			bad.append("ответ %s: нет движения в clips.json" % m)
 	for m: String in combat.moves:
+		for z: String in combat.moves[m].get("aim", {}):
+			if not combat.zones.has(z):
+				bad.append("удар %s: нет места %s" % [m, z])
 		if not clips.has(combat.moves[m].get("clip", m)):
 			bad.append("удар %s: нет движения в clips.json" % m)
 		if combat.moves[m].has("next") and not combat.moves.has(combat.moves[m].next):

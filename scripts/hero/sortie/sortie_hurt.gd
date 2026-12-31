@@ -102,6 +102,7 @@ static func die(so: Sortie, b: Body) -> void:
 static func revive(so: Sortie, b: Body, o: Body) -> void:
 	o.down = false
 	o.hp = o.max_hp * (0.5 if Content.job(b.trade, "heals") else 0.3)
+	Flesh.dress(o, 0.5)
 	o.fear = 0.0
 	o.lying = 0.5
 	o.think = 0.8

@@ -284,13 +284,19 @@ func _trial() -> void:
 		b.so.step(1.0 / 60.0)
 	print("ok только выбранные" if b.so.heroes.all(func(o: Body) -> bool: return o.style in ["shield", "great", "bow"]) and b.so.foes.size() == 4 else "FAIL бойцы: %s, врагов %d" % [b.so.heroes.map(func(o: Body) -> String: return o.style), b.so.foes.size()])
 	var shot := 0
+	var cut := {"who": null, "at": -99}   # потеря руки или головы: снимаем вместо обычных ударов
+	b.so.event.connect(func(k: String, _p: Vector3, w: Variant) -> void:
+		if k == "sever":
+			cut.who = w[1]
+			cut.at = b.so.steps)
 	RenderingServer.render_loop_enabled = false   # между снимками рисовать незачем
 	while b.so.result == 0 and b.so.time < 90.0:
 		b._process(1.0 / 60.0)
 		main.world.camera._process(1.0 / 60.0)
 		var hot := b.so.heroes.filter(func(o: Body) -> bool: return Duel.MOVES.has(o.act) and o.foe != null and o.foe.pos.distance_to(o.pos) < 1.6)
-		if shot < 12 and b.so.steps % 8 == 0 and not hot.is_empty():
-			var at: Vector3 = hot[0].v3(0.35)
+		var since: int = b.so.steps - int(cut.at)
+		if shot < 4 and b.so.steps % 8 == 0 and not hot.is_empty() or shot < 12 and since in [6, 16, 40, 80]:
+			var at: Vector3 = (cut.who if since < 90 else hot[0]).v3(0.35)
 			main.world.camera.view(0.4, 0.5, 3.0, Vector3(at.x, 0, at.z) + Vector3(sin(0.4), 0, cos(0.4)) * ((2.2 - at.y) / tan(0.5)))
 			RenderingServer.render_loop_enabled = true
 			await _snap("/tmp/shots/t_%d.png" % shot)

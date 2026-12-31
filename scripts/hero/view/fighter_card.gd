@@ -1,6 +1,6 @@
 class_name FighterCard
 extends Control
-## Карточка бойца: лицо, имя, здоровье, что с ним.
+## Карточка бойца: лицо, имя, раны на фигурке, что с ним.
 
 signal pressed
 var b: Body
@@ -41,20 +41,17 @@ func _draw() -> void:
 	draw_style_box(s, Rect2(Vector2.ZERO, Vector2(Look.px("fighter_width"), Look.px("fighter_height"))))
 	get_child(0).modulate = Look.color("card_face_dead") if b.dead else Color.WHITE
 	draw_string(Ui.BOLD, Vector2(80, 24), b.hero.name, HORIZONTAL_ALIGNMENT_LEFT, Look.px("fighter_text"), Look.px("text_line"), Ui.INK)
-	var part := clampf(b.hp / b.max_hp, 0.0, 1.0)
-	var c := Ui.GOOD if part > 0.6 else Look.color("life_half") if part > 0.3 else Look.color("life_low")
-	if b.down:
-		part = b.bleed / Sortie.BLEED
-		c = Look.color("life_bleeding")
-	if not b.dead:
-		draw_rect(Rect2(80, 32, 114, 9), Look.color("life_track"))
-		draw_rect(Rect2(80, 32, 114.0 * clampf(part, 0.0, 1.0), 9), c)
+	BodyIcon.draw(self, Vector2(Look.px("fighter_width") - 24, 38), b)
+	var ache := BodyIcon.words(b) if not b.dead and not b.aboard else ""
+	if b.down and not b.dead:
+		ache = "ещё %d с" % ceili(b.bleed)
+	draw_string(Ui.FONT, Vector2(80, 43), ache, HORIZONTAL_ALIGNMENT_LEFT, Look.px("fighter_text"), Look.px("text_tiny"), Look.color("state_down"))
 	# длинные слова не обрезаются, а становятся мельче
 	var text := _state()
 	var size_ := Look.px("text_tiny")
 	while size_ > 9 and Ui.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_).x > Look.px("fighter_state"):
 		size_ -= 1
-	draw_string(Ui.FONT, Vector2(80, 62), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, Ui.SOFT if not b.down or b.dead else Look.color("state_down"))
+	draw_string(Ui.FONT, Vector2(80, 63), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_, Ui.SOFT if not b.down or b.dead else Look.color("state_down"))
 	# значки справа от карточки: дух и то, как понято «Опасное место»
 	if b.up():
 		var x := Look.px("fighter_width") + 20.0

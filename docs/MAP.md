@@ -14,9 +14,9 @@
 | Папка | Что внутри | Знает о картинке |
 |---|---|---|
 | `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская, `Trial` проба оружия | нет |
-| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `SortieStrike`, `Spirit` дух, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
+| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `SortieStrike`, `Flesh` раны, `Spirit` дух, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
 | `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence` | нет |
-| `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `StrikeFx`, `MoodIcon`, `HeroLook`, `TrialScreen` | это она и есть |
+| `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `Posture` осанка, `StrikeFx`, `MoodIcon`, `BodyIcon`, `HeroLook`, `TrialScreen` | это она и есть |
 
 Порядок людей: `HeroMaker` → `HeroStore` (`user://heroes.json`) → `HeroesScreen` → `Sortie` → `SortieView`. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
 `tests/arch_test.gd` следит: расчёт не обращается к картинке, названий врагов и ремёсел в коде нет, файлы не длиннее 600 строк.
@@ -48,7 +48,8 @@
 | попадание, отбив, стрелы | `sortie/sortie_strike.gd` |
 | страх, отвага, паника, ярость | `sortie/spirit.gd`, значки `moods` в `look.json` |
 | остров и пределы «Пробы оружия» | `rules.json`, раздел `trial`, `core/trial.gd` |
-| раны и смерть | `sortie/sortie_hurt.gd` |
+| места тела, латы, что отрубает, кровь | `sortie/flesh.gd`; пределы `zones`, `aim`, `pierce` в `combat.json`; латы `mail` в `trades.json` и `foes.json` |
+| падение, перевязка, смерть | `sortie/sortie_hurt.gd` |
 | ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |
 | перевод движений в кости и след удара | `view/hero_rig.gd`, `view/strike_fx.gd`, модели `tools/art/heroes.py` |
 | парящий осколок: рваный край, каменный клин, обломки, туманная бездна | `tools/art/torn.py`, ключ `torn` в `shores.py` (только вид, клетки и высоты не меняет; лодки на высоте `sea`); бездна: `shaders/abyss.gdshader`, `IslandView._abyss` |

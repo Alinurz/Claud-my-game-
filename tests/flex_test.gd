@@ -71,5 +71,5 @@ func _team(data: IslandData, s: int, lvl: int) -> Sortie:
 	for i in 5:
 		team.append(HeroMaker.make(rng, 1))
 	var so := Sortie.new()
-	so.setup(data, team, s, 1.0, "shore_01", lvl)
+	so.setup(data, team, s, float(Content.economy.foe_first), "shore_01", lvl)
 	return so

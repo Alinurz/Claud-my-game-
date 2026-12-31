@@ -11,7 +11,8 @@
 	],
 	"trial": {
 		"about": "«Проба оружия»: виды оружия и чьи это руки; ступени умения: название и уровень",
-		"arms": [["shield", "Щит и меч", ["militia", "knight"], 1], ["great", "Двуручное", ["mercenary", "woodcutter", "smith"], 1], ["bow", "Лук", ["hunter"], 0]],
+		"arms": [["shield", "Щит и меч", ["militia", "knight"], 1], ["great", "Двуручное", ["mercenary", "woodcutter", "smith"], 1], ["bow", "Лук", ["hunter"], 0],
+			["spear", "Копьё и вилы", ["farmer", "fisher"], 0], ["dual", "Кинжалы", ["thief"], 0], ["staff", "Посох", ["healer", "mage"], 0]],
 		"skill": [["новички", 1], ["бывалые", 6], ["мастера", 12]],
 		"foes": {"e_grunt": 2}
 	},

@@ -3,9 +3,6 @@ extends SceneTree
 ## Быстро на всех ядрах: tools/sim.sh 48
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
-	if OS.has_environment("FHP"):
-		Sortie.FOE_HP = float(OS.get_environment("FHP"))
-		Sortie.FOE_DMG = float(OS.get_environment("FDM"))
 	var n := int(a[0]) if a.size() > 0 else 10
 	var data := IslandData.open("shore_01")
 	var tot := {"alive": 0, "win": 0, "kills": 0, "stuck": 0.0, "ms": 0.0}

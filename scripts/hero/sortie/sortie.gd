@@ -10,8 +10,8 @@ signal said(who: Body, mood: String, gist: String)       ## разговоры: 
 static var BLEED: float = Content.combat.bleed     ## столько секунд живёт тяжелораненый без перевязки
 static var CROWD := int(Content.combat.crowd)      ## сколько врагов бьют одного героя одновременно, остальные кружат
 static var SEE: float = Content.combat.see
-static var FOE_HP: float = Content.combat.foe_hp    ## во столько раз враг живучее, чем в больших битвах
-static var FOE_DMG: float = Content.combat.foe_dmg
+static var FORCE: float = Content.combat.grow.force     ## прибавка силы и крови за уровень, у своих и врагов одна
+static var CRAFT: float = Content.combat.grow.craft     ## прибавка умения за уровень
 
 var data: IslandData
 var rng := RandomNumberGenerator.new()
@@ -85,11 +85,13 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 			b.hero.weak = "none"
 		var t: Dictionary = Content.trades[h.trade]
 		b.style = t.style
-		var k: float = 1.0 + 0.09 * (int(h.level) - 1) + 0.3 * (float(h.gift) - 0.45)
+		var k: float = 1.0 + FORCE * (int(h.level) - 1) + 0.3 * (float(h.gift) - 0.45)
 		b.max_hp = t.hp * k
 		b.hp = b.max_hp * float(h.get("health", 1.0))
 		b.dmg = t.dmg * k
-		b.craft = HeroRules.craft(clampf(float(t.craft) + 0.055 * (int(h.level) - 1) + 0.15 * float(h.gift), 0.05, 1.0))
+		b.mail = t.get("mail", {})
+		b.tool = t.weapon
+		b.craft = HeroRules.craft(clampf(float(t.craft) + CRAFT * (int(h.level) - 1) + 0.15 * float(h.gift), 0.05, 1.0))
 		b.nerve = 1.0
 		b.fear = 0.0 if b.soul.steady > 0.5 else 0.3 * (1.0 - b.craft) * HeroRules.k("fear")   # новичку страшно ещё до боя
 		b.speed = t.speed
@@ -354,6 +356,7 @@ func _live(b: Body, dt: float) -> void:
 	b.cool -= dt
 	b.skill_cd -= dt
 	b.guard_t -= dt
+	b.turned -= dt
 	if b.team == 0:
 		Spirit.live(self, b, dt)
 	b.turn_t -= dt
@@ -370,6 +373,9 @@ func _live(b: Body, dt: float) -> void:
 			return
 	if b.down:
 		SortieHurt.bleed(self, b, dt)
+		return
+	Flesh.bleed(self, b, dt)
+	if b.dead or b.down:
 		return
 	if b.board > 0.0:  # уже на пристани: только вперёд
 		SortieHero.board(self, b, dt)
