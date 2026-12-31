@@ -7,7 +7,7 @@ const KEEP := 24              ## столько воспоминаний хра�
 var hero: Dictionary          ## кто он: имя, ремесло, черты, прошлое
 var q: Dictionary = {}        ## качества 0..1: храбрость, тревожность, устойчивость, эмпатия, гнев, долг, самосохранение, честолюбие, привязанность
 var m: Dictionary = {}        ## состояние и отношение к Голосу 0..1: stress, guilt, live, fight, hope, trust, fear, respect, gratitude, hatred, faith
-var ties: Dictionary = {}     ## id -> -10..10
+var ties: Dictionary = {}     ## номер человека строкой -> -10..10; у героя это же hero.bonds
 var mem: Array[Dictionary] = []   ## {day, kind, who, w}: что запомнил и насколько сильно
 var faded: Dictionary = {}    ## kind -> сколько таких воспоминаний стёрлось
 var known: Dictionary = {}    ## номера чужих событий, о которых знает
@@ -23,8 +23,22 @@ var asked := -99              ## день последней просьбы
 var urgent := false           ## случилось важное, пора решать
 
 
+const SAVED := ["q", "m", "mem", "faded", "known", "goal", "goal_who", "state", "how", "hurt", "rest", "runs", "group", "asked"]
+
+
+## Новый человек получает качества из черт, знакомый берёт их из своей записи (hero.mind).
 func _init(h: Dictionary, rng: RandomNumberGenerator) -> void:
 	hero = h
+	ties = h.bonds
+	if h.get("mind", {}).has("q"):
+		for k: String in SAVED:
+			if get(k) is Array:
+				(get(k) as Array).assign(h.mind[k])
+			elif get(k) is int:
+				set(k, int(h.mind[k]))
+			else:
+				set(k, h.mind[k])
+		return
 	var c := Content.life
 	for k: String in c.qualities:
 		var v := 0.5 + rng.randf_range(-0.12, 0.12)
@@ -35,6 +49,14 @@ func _init(h: Dictionary, rng: RandomNumberGenerator) -> void:
 	# кто больше помнит, тот меньше верит на слово
 	m.faith = clampf(m.faith + 0.06 * (2 - int(h.stars)), 0.1, 0.6)
 	m.hope = clampf(0.5 + (q.grit - q.anxiety) * 0.3, 0.2, 0.8)
+
+
+## Записать душу обратно в человека.
+func keep() -> void:
+	var out := {}
+	for k: String in SAVED:
+		out[k] = get(k)
+	hero.mind = out
 
 
 func id() -> int:
@@ -50,11 +72,11 @@ func here() -> bool:
 
 
 func tie(o: Person) -> float:
-	return ties.get(o.id(), 0.0)
+	return ties.get(str(o.id()), 0.0)
 
 
 func bind(o: Person, d: float) -> void:
-	ties[o.id()] = clampf(tie(o) + d, -10.0, 10.0)
+	ties[str(o.id())] = clampf(tie(o) + d, -10.0, 10.0)
 
 
 ## Событие меняет состояние. Одно и то же люди переносят по-разному: зависит от качеств.

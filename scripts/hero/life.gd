@@ -16,6 +16,8 @@ var journal: Array[Dictionary] = []   ## {day, kind, who:[имена], text, why
 var news: Array[Dictionary] = []      ## о чём говорят: {id, kind, who, day, people:[id близких]}
 var asks: Array[Dictionary] = []      ## просьбы за сегодня, не больше одной
 var groups := 0
+var gentle := false                   ## малый лагерь 0.8: без бунтов и ухода, на покой не больше одного за вечер
+var _quit_day := -9
 var ritual_at := 0                    ## с какого дня Зал снова свободен
 var _news := 0
 var _by: Dictionary = {}
@@ -93,7 +95,7 @@ func willing(p: Person, team: Array[Person]) -> Dictionary:
 	var fr := _friend(p, team)
 	var fo := _foe(p, team)
 	var loss := p.last("friend_died")
-	var go := [[0.55, "привычка держаться вместе"], [p.m.trust * 0.5, "доверяет Голосу"], [p.m.fear * 0.8, "боится ослушаться"], [p.q.duty * 0.4, "чувство долга"], [p.q.courage * 0.35, "не из робких"], [p.m.fight * 0.3, "ещё хочет сражаться"]]
+	var go := [[0.55, ""], [p.m.trust * 0.5, "доверяет Голосу"], [p.m.fear * 0.8, "боится ослушаться"], [p.q.duty * 0.4, "чувство долга"], [p.q.courage * 0.35, "не из робких"], [p.m.fight * 0.3, "ещё хочет сражаться"]]
 	var no := [[p.m.stress * 0.95, "[измотан|измотана]"], [0.9 if p.hurt > 0 else 0.0, "рана ещё не зажила"], [p.m.hatred * 1.1, "ненавидит того, кто посылает"], [p.q.self * (1.0 - p.q.courage) * 0.9, "боится умереть"]]
 	if fr:
 		go.append([0.3 * p.q.attach + 0.1, "рядом будет друг: %s" % fr.name()])
@@ -212,7 +214,9 @@ func _mourn(d: Person, from: String) -> void:
 			continue
 		p.feel("friend_died", 0.5 + b * 0.07)
 		p.remember(day, "friend_died", d.name(), 1.0)
-		_grieve(p, d, from)
+		# одно горе за раз: в тот же день второй обет не дают
+		if p.last("vow").get("day", -1) != day and p.last("retired").get("day", -1) != day:
+			_grieve(p, d, from)
 
 
 ## Одна и та же смерть, разные люди: месть, уход, забота, обвинение или тренировки.
@@ -222,7 +226,7 @@ func _grieve(p: Person, d: Person, from: String) -> void:
 	var left := here().filter(func(o: Person) -> bool: return o != p and p.tie(o) >= FRIEND)
 	var c := choose({
 		"revenge": [[q.anger * 0.75, "гнев сильнее страха"], [q.courage * 0.45, "не из робких"], [m.fight * 0.2, ""], [-m.hatred * 0.5, ""]],   # кто ненавидит Голос, мстит не врагу
-		"quit": [[-9.0 if p.state == "retired" else 0.0, ""], [m.stress * 0.55, "силы кончились"], [(1.0 - q.grit) * 0.4, "внутри что-то сломалось"], [(1.0 - m.hope) * 0.3, "не верит, что станет лучше"]],
+		"quit": [[-9.0 if p.state == "retired" or not _may_quit() else 0.0, ""], [m.stress * 0.55, "силы кончились"], [(1.0 - q.grit) * 0.4, "внутри что-то сломалось"], [(1.0 - m.hope) * 0.3, "не верит, что станет лучше"]],
 		"protect": [[q.attach * 0.6, "держится за тех, кто остался"], [q.empathy * 0.45, "чужая боль как своя"], [0.15 if not left.is_empty() else -0.6, ""]],
 		"blame": [[(1.0 - m.trust) * 0.32, "давно не доверяет Голосу"], [q.anger * 0.25, "ищет виноватого"], [m.hatred * 0.6, "копил[|а] злость"], [0.2 if from == "вылазка" else 0.6, "это Голос послал туда людей" if from == "вылазка" else "Голос сам забрал своего"]],
 		"train": [[q.duty * 0.55, "чувство долга"], [q.ambition * 0.45, "хочет стать сильнее"], [q.grit * 0.3, "умеет собраться"]],
@@ -250,7 +254,13 @@ func _grieve(p: Person, d: Person, from: String) -> void:
 	p.remember(day, "vow", c.what, 0.9)
 
 
+## В малом лагере должно хватать людей на лодку.
+func _may_quit() -> bool:
+	return not gentle or fighters().size() > 5 and day - _quit_day >= 3
+
+
 func _retire(p: Person, why: Array) -> void:
+	_quit_day = day
 	p.state = "retired"
 	p.goal = "teach"
 	p.urgent = false
@@ -298,9 +308,9 @@ func _spread(kind: String, d: Person, part: float) -> void:
 
 
 func _learn(p: Person, n: Dictionary) -> void:
-	if p.known.has(n.id):
+	if p.known.has("n%d" % n.id):
 		return
-	p.known[n.id] = true
+	p.known["n%d" % n.id] = true
 	if n.kind != "crucible":
 		return
 	var d: Person = n.who
@@ -397,7 +407,7 @@ func _talk(p: Person) -> void:
 	if o == null:
 		return
 	var b := p.tie(o)
-	var first := not p.ties.has(o.id())
+	var first := not p.ties.has(str(o.id()))
 	var kind := ""
 	var about := ""
 	var why: Array = []
@@ -413,7 +423,7 @@ func _talk(p: Person) -> void:
 	# новость, которой собеседник ещё не знает
 	if kind == "":
 		for n: Dictionary in news.slice(-12):
-			if n.kind == "crucible" and p.known.has(n.id) and not o.known.has(n.id) and rng.randf() < 0.3 + p.m.hatred * 0.5 + p.q.empathy * 0.2 - p.m.fear * 0.3:
+			if n.kind == "crucible" and p.known.has("n%d" % n.id) and not o.known.has("n%d" % n.id) and rng.randf() < 0.3 + p.m.hatred * 0.5 + p.q.empathy * 0.2 - p.m.fear * 0.3:
 				kind = "crucible"
 				about = n.who.name()
 				why = ["не может молчать о том, что [видел|видела]" if p.m.hatred < 0.3 else "хочет, чтобы знали все"]
@@ -494,11 +504,16 @@ func _ponder(p: Person) -> void:
 	var like := here().filter(func(o: Person) -> bool: return o != p and p.tie(o) >= 1.5 and o.m.hatred > 0.35)
 	var list := {
 		"stay": [[1.05, ""], [-p.m.hatred * 0.5, ""], [p.m.fight * 0.25, ""], [p.m.hope * 0.2, ""], [p.q.duty * 0.15, ""], [p.m.fear * 0.2, ""]],
-		"rest": [[p.m.stress * 1.25, "[измотан|измотана]"], [0.5 if p.hurt > 0 else 0.0, "рана ещё не зажила"], [p.m.trust * 0.15, "верит, что Голос услышит"], [-2.0 if day - p.asked < 6 or not asks.is_empty() or p.rest > 0 else 0.0, ""]],
+		"rest": [[0.35 if gentle else 0.0, ""], [p.m.stress * 1.25, "[измотан|измотана]"], [0.5 if p.hurt > 0 else 0.0, "рана ещё не зажила"], [p.m.trust * 0.15, "верит, что Голос услышит"], [-2.0 if day - p.asked < 6 or not asks.is_empty() or p.rest > 0 else 0.0, ""]],
 		"quit": [[p.m.stress * 0.7, "силы кончились"], [losses * 0.22, "слишком много потерь: %d" % losses], [p.q.self * 0.3, "хочет дожить до старости"], [(1.0 - p.m.fight) * 0.35, "не видит смысла сражаться"], [0.3 if p.goal == "survive" else -0.4 if p.goal in ["revenge", "protect", "home"] else 0.0, "хочет просто выжить"]],
 		"rise": [[p.m.hatred * 1.1, "ненавидит Голос"], [p.q.courage * 0.3, "не из робких"], [minf(like.size(), 3) * 0.18, "рядом есть единомышленники: %d" % like.size()], [-p.m.fear * 0.5, ""], [-1.5 if p.group > 0 or like.is_empty() or p.m.hatred < 0.4 else 0.0, ""]],
 		"leave": [[p.m.hatred * 0.8, "ненавидит Голос"], [(1.0 - p.m.trust) * 0.4, "больше не верит ни слову"], [0.3 if p.group > 0 else -0.6, "вместе с единомышленниками"], [-p.m.fear * 0.6, ""]],
 	}
+	if gentle:
+		list.erase("rise")
+		list.erase("leave")
+	if not _may_quit():
+		list.erase("quit")
 	var c := choose(list)
 	var why := _why(p, c)
 	match c.what:

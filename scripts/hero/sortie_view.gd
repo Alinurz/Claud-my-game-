@@ -27,6 +27,7 @@ var _stuck: Array = []
 var _puffs: Array[CPUParticles3D] = []
 var _puff := 0
 var _fires: Array[CPUParticles3D] = []
+var _arrow: MultiMesh
 var _boat: Node3D
 var _boat_k := 0.0
 var _sail := 0.0
@@ -71,6 +72,11 @@ func setup(s: Sortie, w: World) -> void:
 	sm.vertex_color_use_as_albedo = true
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_trails = _multi(streak, sm, 40, true, false, false)
+	var am := StandardMaterial3D.new()
+	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	am.vertex_color_use_as_albedo = true
+	am.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_arrow = _multi(_arrow_mesh(), am, 6, true, false, false)
 	for i in 22:
 		_puffs.append(_make_puff())
 	for i in 3:
@@ -111,6 +117,28 @@ func _multi(mesh: Mesh, mat: Material, n: int, colors := false, custom := false,
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	return mm
+
+
+## Четырёхгранная стрелка остриём вниз.
+func _arrow_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rim: Array[Vector3] = []
+	var top: Array[Vector3] = []
+	for i in 4:
+		var a := i * PI / 2.0
+		rim.append(Vector3(cos(a) * 0.26, 0.34, sin(a) * 0.26))
+		top.append(Vector3(cos(a) * 0.1, 0.0, sin(a) * 0.1))
+	for i in 4:
+		var j := (i + 1) % 4
+		var shade := Color.WHITE.darkened(0.1 + 0.12 * (i % 2))
+		var a := top[i] + Vector3(0, 0.34, 0)
+		var b := top[j] + Vector3(0, 0.34, 0)
+		for t: Array in [[Vector3.ZERO, rim[i], rim[j]], [rim[i], Vector3(0, 0.34, 0), rim[j]], [a, a + Vector3(0, 0.42, 0), b], [b, a + Vector3(0, 0.42, 0), b + Vector3(0, 0.42, 0)], [a + Vector3(0, 0.42, 0), Vector3(0, 0.76, 0), b + Vector3(0, 0.42, 0)]]:
+			for v: Vector3 in t:
+				st.set_color(shade)
+				st.add_vertex(v)
+	return st.commit()
 
 
 func _marks(ring: float, radius: float, n: int, bias: float) -> MultiMesh:
@@ -339,13 +367,18 @@ func _draw_marks() -> void:
 		if chosen.has(b):
 			_mark(_rings, n, b.v3(0.04), 0.78 + 0.05 * sin(_clock * 5.0), Color("fff2cf"))
 			n += 1
-			if b.ordered == "go" and n < 11:
+			if b.ordered == "go" and n < 9:
 				_mark(_rings, n, Vector3(b.order_at.x, so.data.height_at(b.order_at) + 0.05, b.order_at.y), 0.5, Color("ffd98a"))
 				n += 1
 		elif b.down:
 			_mark(_rings, n, b.v3(0.04), 0.95 + 0.1 * sin(_clock * 6.0), Color("e0483c"))
 			n += 1
+	for z in so.zones:
+		if n < 12:
+			_mark(_rings, n, Vector3(z.pos.x, so.data.height_at(z.pos) + 0.06, z.pos.y), z.r * 2.0, Color(0.9, 0.3, 0.22, 0.32 * minf(1.0, z.t * 0.3)))
+			n += 1
 	_rings.visible_instance_count = n
+	_draw_signs()
 	while not _stain.is_empty() and _clock - float(_stain[0][2]) > 9.0:
 		_stain.pop_front()
 	for i in _stain.size():
@@ -365,6 +398,19 @@ func _draw_marks() -> void:
 		_slashes.set_instance_transform(i, Transform3D(Basis(Vector3(k, 0, 0), Vector3.UP, to), s[0] + to * age * 0.15))
 		_slashes.set_instance_color(i, Color((s[3] as Color).srgb_to_linear(), 1.0 - age))
 	_slashes.visible_instance_count = _cuts.size()
+
+
+## Стрелка с неба: падает на место и растворяется.
+func _draw_signs() -> void:
+	var n := mini(so.signs.size(), 6)
+	for i in n:
+		var z: Dictionary = so.signs[i]
+		var age: float = 3.5 - z.t
+		var y := so.data.height_at(z.pos) + 0.75 + 3.0 * pow(maxf(0.0, 1.0 - age * 3.0), 2.0) + 0.09 * sin(_clock * 5.0)
+		var k := minf(1.0, z.t * 1.5)
+		_arrow.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _clock * 2.0).scaled(Vector3.ONE * k), Vector3(z.pos.x, y, z.pos.y)))
+		_arrow.set_instance_color(i, (Color("ff7a5c") if z.kind in ["kill", "danger"] else Color("8fe39a") if z.kind == "save" else Color("ffe08a")).srgb_to_linear())
+	_arrow.visible_instance_count = n
 
 
 func _draw_shots() -> void:

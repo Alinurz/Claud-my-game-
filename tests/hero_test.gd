@@ -60,12 +60,24 @@ func _saves() -> void:
 		same = same and a.traits[0] == b.temper and a.traits.size() == 2 and a.look.hash() == b.look.hash()
 	check(same, "люди из 0.7.0 целы: живых %d, погибших %d" % [s.list.size(), s.fallen.size()])
 	check(FileAccess.file_exists(HeroStore.path + ".v1"), "старое сохранение отложено рядом")
+	var camp := Camp.new(s)
+	var said := 0
+	for h: Dictionary in s.list:
+		said += 1 if camp.ready(h.id).text != "" and camp.feeling(h.id) != "" else 0
+	camp.pass_days(3)
+	camp.keep()
+	check(said == s.list.size(), "люди из 0.7.0 живут в новом лагере")
 	s.crystals = 77
 	s.save()
 	var again := HeroStore.load_saved()
-	check(again.crystals == 77 and JSON.stringify(again.list) == JSON.stringify(s.list), "записал и прочитал то же самое")
+	check(again.crystals == 77 and _plain(again.list) == _plain(s.list), "записал и прочитал то же самое")
 	s.save()
 	FileAccess.open(HeroStore.path, FileAccess.WRITE).store_string("{\"list\": [обрыв")
 	check(HeroStore.load_saved().crystals == 77, "испорченный файл заменён запасным")
 	for e: String in ["", ".bak", ".v1"]:
 		DirAccess.remove_absolute(HeroStore.path + e)
+
+
+## Как после записи в файл: целые и дробные числа там не различаются.
+func _plain(v: Variant) -> String:
+	return JSON.stringify(JSON.parse_string(JSON.stringify(v)))

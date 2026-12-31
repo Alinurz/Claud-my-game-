@@ -46,10 +46,21 @@ var slow := 0.0
 
 var foe: Body                 ## с кем дерётся
 var plan := "idle"
-var why := 0.0
+var wish := ""                ## какое желание победило, см. Mind.think
+var why := ""                 ## почему: показывается игроку
+var dread := ""               ## чего боится прямо сейчас
+var weak_seen := false
 var think := 0.0
 var goal := Vector2.INF
-var ordered := ""             ## go, kill, save: приказ Голоса
+var trust := 0.5              ## доверие к Голосу и страх перед ним, 0..1
+var awe := 0.1
+var trust_d := 0.0            ## как изменилось доверие за вылазку
+var last_sign := ""           ## последний знак Голоса, когда был и послушал ли
+var sign_t := -99.0
+var agreed := false
+var own_will := false         ## идёт к лодке сам, а не по знаку
+var no_t := 0.0               ## секунд показывать отказ
+var ordered := ""             ## go, kill, save, boat: знак Голоса, который герой принял
 var order_at := Vector2.INF
 var order_foe: Body
 var hold_t := 0.0

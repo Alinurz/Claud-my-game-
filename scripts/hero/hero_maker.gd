@@ -61,7 +61,7 @@ static func make(rng: RandomNumberGenerator, need := 1, taken: Array[String] = [
 	var kin: Array = _one(rng, lore.kin)
 	var kin_f: bool = kin[0] == "f" or kin[0] == "x" and not fem
 	return {"v": VERSION, "id": rng.randi(), "name": who, "trade": trade, "fem": fem, "age": age, "stars": _stars(rng, need), "gift": snappedf(clampf(rng.randfn(0.45, 0.22), 0.0, 1.0), 0.01),
-		"traits": traits, "weak": _one(rng, lore.weak.keys()), "dream": _one(rng, lore.dreams.keys()),
+		"traits": traits, "known": [traits[0]], "weak": _one(rng, lore.weak.keys()), "dream": _one(rng, lore.dreams.keys()),
 		"story": Content.say(_one(rng, lore.past[trade]), fem), "home": _one(rng, lore.homes), "kin": Content.say(kin[1], fem).format({"n": _one(rng, lore.names_f if kin_f else lore.names_m)}),
 		"witness": Content.say(_one(rng, lore.witness), fem), "secret": Content.say(_one(rng, lore.secret), fem),
 		"look": _look(rng, trade, fem, age, int(Content.traits[traits[0]].brow)), "level": 1, "exp": 0, "kills": 0, "runs": 0, "saved": 0, "bonds": {}, "log": []}
@@ -92,7 +92,7 @@ static func upgrade(h: Dictionary) -> Dictionary:
 	for k: String in ["id", "age", "stars", "level", "exp", "kills", "runs", "saved"]:
 		h[k] = int(h[k])
 	for k: String in h.bonds:
-		h.bonds[k] = int(h.bonds[k])
+		h.bonds[k] = float(h.bonds[k])
 	var v := int(h.get("v", 1))
 	if v < 2:   # 0.7.0: одна черта temper, памяти и дара не было
 		var rng := RandomNumberGenerator.new()
@@ -102,6 +102,7 @@ static func upgrade(h: Dictionary) -> Dictionary:
 		h.erase("temper")
 		var pool: Array = Content.traits.keys().filter(func(t: String) -> bool: return t != h.traits[0] and not Content.traits[h.traits[0]].anti.has(t))
 		h.traits.append(_one(rng, pool))
+		h.known = [h.traits[0]]
 		h.gift = 0.45
 		h.weak = _one(rng, lore.weak.keys())
 		h.dream = _one(rng, lore.dreams.keys())

@@ -1,11 +1,11 @@
 class_name SortieScreen
 extends CanvasLayer
-## Вылазка на экране: карточки пятёрки, приказы касанием, лодка, смысл разговоров.
+## Вылазка на экране: карточки пятёрки, знаки Голоса касанием, лодка, смысл разговоров и решений.
 
 signal finished(so: Sortie)
 signal left
 
-const CALM := 0.35            ## во столько раз медленнее, пока Голос выбирает приказ
+const CALM := 0.35            ## во столько раз медленнее, пока Голос подаёт знак
 
 var so := Sortie.new()
 var view := SortieView.new()
@@ -13,6 +13,7 @@ var world: World
 var paused := false
 var follow := true
 var chosen: Array = []
+var danger := false              ## следующее касание отметит опасное место
 var _root: MarginContainer
 var _cards: Dictionary = {}
 var _goal: Label
@@ -23,17 +24,22 @@ var _pause: RoundButton
 var _all: Button
 var _boat: Button
 var _free: Button
+var _warn: Button
 var _off: Button
 var _menu: Control
 var _acc := 0.0
+var _kept := 0.0
 var _over := false
 var _hand := -99.0              ## когда игрок последний раз крутил камеру
 var _ask := 0.0
 
 
-func setup(w: World, team: Array, seed_value: int, hard := 1.0) -> void:
+## saved: снимок прерванной вылазки, тогда она продолжается с той же секунды.
+func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}) -> void:
 	world = w
 	so.setup(w.data, team, seed_value, hard)
+	if not saved.is_empty():
+		SortieSave.unpack(so, saved)
 	w.add_child(view)
 	view.setup(so, w)
 	view.shaken.connect(w.camera.shake)
@@ -44,7 +50,9 @@ func setup(w: World, team: Array, seed_value: int, hard := 1.0) -> void:
 	w.camera.view(0.0, deg_to_rad(41), 7.5, Vector3(-1.0, 0, 5.6))
 	_build()
 	view.present(0.016)
-	_tell("Лодка в пути. Продержитесь на берегу до неё", 5.0)
+	_tell("Лодка в пути. Показывайте им путь, решать будут сами" if saved.is_empty() else "Вылазка продолжается", 5.0)
+	if not saved.is_empty():
+		toggle_pause()
 
 
 func _build() -> void:
@@ -96,10 +104,11 @@ func _build() -> void:
 	acts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	all.add_child(acts)
 	_off = Ui.button("Отчаливать", _cast_off, Ui.CORAL, 210.0)
+	_warn = Ui.button("Опасное место", _to_warn, Ui.TEAL, 210.0)
 	_free = Ui.button("Пусть решают сами", _let_go, Ui.TEAL, 210.0)
 	_boat = Ui.button("Все к лодке", _to_boat, Ui.TEAL, 210.0)
 	_all = Ui.button("Выбрать всех", _pick_all, Ui.TEAL, 210.0)
-	for x: Button in [_off, _free, _boat, _all]:
+	for x: Button in [_off, _free, _warn, _boat, _all]:
 		acts.add_child(x)
 	_feed = Ui.column(2)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,13 +121,16 @@ func _build() -> void:
 func _process(dt: float) -> void:
 	if paused:
 		return
-	var k := (CALM if not chosen.is_empty() else 1.0) * view.slow
+	var k := (CALM if not chosen.is_empty() or danger else 1.0) * view.slow
 	_acc = minf(_acc + dt * k, 0.1)
 	while _acc >= 1.0 / 60.0 and so.result == 0:
 		so.step(1.0 / 60.0)
 		_acc -= 1.0 / 60.0
 	view.chosen = chosen
 	view.present(dt)
+	_kept += dt
+	if _kept > 8.0:
+		keep()
 	_camera(dt)
 	_words()
 	if so.result != 0 and not _over:
@@ -127,6 +139,13 @@ func _process(dt: float) -> void:
 	Sfx.ear = world.camera.focus
 	Sfx.zoom = world.camera.size
 	Sfx.melee(clampf(so.foes.filter(func(f: Body) -> bool: return not f.dead and f.act != "").size() * 0.16, 0.0, 0.8))
+
+
+## Запомнить вылазку: закрытая игра продолжит её с этого места.
+func keep() -> void:
+	_kept = 0.0
+	if so.result == 0:
+		SortieSave.write(so, "shore_01")
 
 
 func _finish() -> void:
@@ -183,6 +202,7 @@ func _words() -> void:
 	_off.visible = so.boat_in and some and so.result == 0
 	_boat.text = "К лодке" if not chosen.is_empty() else "Все к лодке"
 	_free.visible = so.heroes.any(func(b: Body) -> bool: return b.ordered != "" and b.up() and (chosen.is_empty() or chosen.has(b)))
+	_warn.text = "Отменить" if danger else "Опасное место"
 	_all.text = "Снять выбор" if not chosen.is_empty() else "Выбрать всех"
 	for b: Body in _cards:
 		_cards[b].lit = chosen.has(b)
@@ -219,7 +239,7 @@ func _tell(t: String, sec := 3.0) -> void:
 func _on_said(b: Body, mood: String, gist: String) -> void:
 	var l := _light(gist, 20)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if mood in ["pain", "fear"]:
+	if mood in ["pain", "fear", "refuse"]:
 		l.add_theme_color_override("font_color", Color("ffb3a8"))
 	_feed.add_child(l)
 	while _feed.get_child_count() > 3:
@@ -238,13 +258,35 @@ func _on_event(kind: String, _at: Vector3, who: Variant) -> void:
 			_tell("Прилив выносит врагов: %s" % {"w": "слева, с запада", "e": "справа, с востока", "n": "со скал, с севера", "s": "с юга, у корабля"}[who], 4.0)
 		"boat":
 			_tell("Лодка у пристани! Все, кого успеете", 6.0)
+		"trait":
+			var t: String = who[1]
+			_on_said(who[0], "trait", "Теперь ясно: %s %s" % [who[0].hero.name, HeroMaker.trait_name(who[0].hero, t).to_lower()])
+			Sfx.play("coin", -16.0)
 		"down", "death":
 			chosen.erase(who)
 			if BattleScreen.haptics:
 				Input.vibrate_handheld(60 if kind == "down" else 180)
 
 
-# ---------- приказы ----------
+# ---------- знаки ----------
+## Голос показывает, люди решают. Отказы видны сразу: кто и почему.
+func _sign(kind: String, what: String, at := Vector2.INF, who: Body = null) -> void:
+	var list: Array = chosen if not chosen.is_empty() else so.heroes.duplicate()
+	list = list.filter(func(b: Body) -> bool: return b.up() and b.board <= 0.0 and b != who)
+	var yes := so.sign_to(list, kind, at, who)
+	Sfx.play("order", -10.0)
+	chosen = []
+	danger = false
+	if list.is_empty():
+		return
+	if yes.size() == list.size():
+		_tell(what + (". Послушали все" if list.size() > 1 else ". %s слушает" % list[0].hero.name), 2.2)
+	elif yes.is_empty():
+		_tell(what + ". Не послушал никто. Повторите, если уверены" if list.size() > 1 else "%s не слушает. Повторите, если уверены" % list[0].hero.name, 3.5)
+	else:
+		_tell("%s. Послушали %d из %d" % [what, yes.size(), list.size()], 3.0)
+
+
 func _pick_card(b: Body) -> void:
 	if b.dead or b.aboard:
 		return
@@ -260,7 +302,13 @@ func _pick_card(b: Body) -> void:
 		_look(b)
 	else:
 		chosen = [b]
-		_tell("%s слушает. Коснитесь земли, врага или раненого" % b.hero.name, 3.0)
+		_tell(_mood(b), 5.0)
+
+
+## Что с человеком и послушает ли он Голос.
+func _mood(b: Body) -> String:
+	var h := Mind.heed(so, b, "go", b.pos)
+	return "%s: %s%s" % [b.hero.name, Mind.words(h.p), ". Сейчас: " + b.why if b.why != "" else ""]
 
 
 func _look(b: Body) -> void:
@@ -272,10 +320,12 @@ func _pick_all() -> void:
 
 
 func _to_boat() -> void:
-	so.order_boat(chosen if not chosen.is_empty() else so.heroes)
-	Sfx.play("order", -10.0)
-	_tell("К лодке!" if so.boat_in else "Идут к пристани и ждут лодку", 2.5)
-	chosen = []
+	_sign("boat", "К лодке!" if so.boat_in else "К пристани")
+
+
+func _to_warn() -> void:
+	danger = not danger
+	_tell("Коснитесь места, куда лучше не ходить" if danger else "", 4.0 if danger else 0.1)
 
 
 func _let_go() -> void:
@@ -293,10 +343,7 @@ func _cast_off() -> void:
 
 
 func _save(b: Body) -> void:
-	so.order_save(chosen, b)
-	Sfx.play("order", -10.0)
-	_tell("Помочь: %s" % b.hero.name, 2.0)
-	chosen = []
+	_sign("save", "Помочь: %s" % b.hero.name, Vector2.INF, b)
 
 
 func _on_tap(p: Vector2) -> void:
@@ -312,13 +359,16 @@ func _on_tap(p: Vector2) -> void:
 		if d < far:
 			far = d
 			best = b
+	if danger:
+		var spot := world.camera.touched(p)
+		_sign("danger", "Туда не ходить", Vector2(spot.x, spot.z))
+		return
 	if chosen.is_empty():
 		if best and best.team == 0:
 			_pick_card(best)
 		return
 	if best and best.team == 1:
-		so.order_kill(chosen, best)
-		_tell("Бить этого", 1.5)
+		_sign("kill", "Бить этого", Vector2.INF, best)
 	elif best and best.down:
 		_save(best)
 		return
@@ -331,10 +381,7 @@ func _on_tap(p: Vector2) -> void:
 		if so.data.nav(q) == 0:
 			_tell("Туда не пройти", 1.5)
 			return
-		so.order_go(chosen, q)
-		_tell("Держать это место", 1.5)
-	Sfx.play("order", -10.0)
-	chosen = []
+		_sign("go", "Сюда", q)
 
 
 # ---------- пауза ----------
@@ -355,7 +402,7 @@ func toggle_menu() -> void:
 		_pause.icon = "pause"
 		return
 	paused = true
-	_dialog("Вылазка", "Если уйти сейчас, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Бросить их", Ui.CORAL, func() -> void:
+	_dialog("Вылазка", "Игру можно просто закрыть: вылазка продолжится с этого места. Если бросить людей, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Бросить их", Ui.CORAL, func() -> void:
 		for b in so.heroes:
 			b.aboard = false
 			if not b.dead:
@@ -419,6 +466,8 @@ class Card extends Control:
 		s.bg_color = Color(1, 0.97, 0.88, 0.95) if lit else Color(1, 0.99, 0.96, 0.8)
 		if b.down and not b.dead:
 			s.bg_color = Color("f3c4bb").lerp(Color("fff3ea"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008))
+		if b.no_t > 0.0:
+			s.bg_color = Color("ffe0a8")
 		if b.dead:
 			s.bg_color = Color(0.72, 0.72, 0.75, 0.75)
 		s.set_corner_radius_all(16)
@@ -452,6 +501,12 @@ class Card extends Control:
 			return "несёт раненого"
 		if b.act == "mend":
 			return "перевязывает"
-		if b.ordered == "go":
-			return "по вашему слову"
+		if b.no_t > 0.0:
+			return "не послушал%s" % ("а" if f else "")
+		if b.wish == "voice" and not b.own_will and b.plan != "fight":
+			return "слушает Голос"
+		if b.dread != "" and b.fear > 0.6:
+			return b.dread
+		if b.plan == "fight" and b.why != "":
+			return b.why
 		return {"fight": "сражается", "save": "спешит помочь", "rest": "переводит дух", "flee": "отступает в страхе", "boat": "идёт к лодке"}.get(b.plan, "осматривается") as String

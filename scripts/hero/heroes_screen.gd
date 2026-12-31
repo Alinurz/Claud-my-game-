@@ -1,6 +1,6 @@
 class_name HeroesScreen
 extends CanvasLayer
-## Лагерь на берегу: кто есть, пятёрка на вылазку, призыв по одному человеку и память о погибших.
+## Лагерь на берегу: что случилось за вечер, кто готов плыть, призыв по одному человеку и память о погибших.
 
 signal left
 signal go(team: Array)
@@ -8,7 +8,9 @@ signal go(team: Array)
 const CAMP := Vector2(-1.0, 3.6)
 var store: HeroStore
 var world: World
-var tab := "people"           ## people, summon, memory
+var camp: Camp
+var news: Array = []           ## записи прошедшего вечера
+var tab := "people"           ## evening, people, summon, memory
 var picked := 0
 var rng := RandomNumberGenerator.new()
 var _root: MarginContainer
@@ -23,8 +25,12 @@ var _free_l: Label
 var _keep := 0
 
 
-func setup(s: HeroStore, w: World) -> void:
+func setup(s: HeroStore, w: World, evening := []) -> void:
 	store = s
+	camp = Camp.new(s)
+	camp.catch_up()
+	news = s.camp.get("evening", [])
+	_settle_team()
 	world = w
 	rng.randomize()
 	_root = Ui.root(self)
@@ -44,8 +50,15 @@ func setup(s: HeroStore, w: World) -> void:
 	world.add_child(_light)
 	if store.list.is_empty():
 		tab = "summon"
+	elif not evening.is_empty():
+		tab = "evening"
 	_ring()
 	_show()
+
+
+## Кто не готов плыть, в пятёрку не входит.
+func _settle_team() -> void:
+	store.team = store.team.filter(func(i: int) -> bool: return camp.ready(i).go)
 
 
 ## Пятёрка стоит у костра.
@@ -69,7 +82,7 @@ func _ring() -> void:
 
 
 func _view() -> void:
-	world.camera.fly_to(Vector3(CAMP.x + (0.0 if tab == "people" else 0.9), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
+	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
 
 
 func _show() -> void:
@@ -83,7 +96,7 @@ func _show() -> void:
 	var back := RoundButton.new("back", 58)
 	back.pressed.connect(left.emit)
 	top.add_child(back)
-	for t: Array in [["people", "Люди"], ["summon", "Призыв"], ["memory", "Память"]]:
+	for t: Array in [["evening", "Вечер"], ["people", "Люди"], ["summon", "Призыв"], ["memory", "Память"]]:
 		top.add_child(Ui.button(t[1], func() -> void:
 			tab = t[0]
 			_view()
@@ -97,6 +110,8 @@ func _show() -> void:
 	if tab != "summon":
 		_free_l = null
 	match tab:
+		"evening":
+			_evening(all)
 		"people":
 			_people(all)
 		"summon":
@@ -120,6 +135,39 @@ func _side(all: Control, v: Control, right := false, width := 470.0) -> void:
 	all.add_child(p)
 
 
+## Что было в лагере после вылазки и почему. Просьба, если кто-то просит.
+func _evening(all: Control) -> void:
+	var v := Ui.column(10)
+	v.add_child(Ui.label("Вечер в лагере", 28, true))
+	var a: Dictionary = store.camp.get("ask", {})
+	var h := store.by_id(int(a.get("id", 0)))
+	if not h.is_empty():
+		var q := Ui.column(8)
+		var r := Ui.row(12)
+		r.add_child(Portrait.of(h, 72.0))
+		r.add_child(_wrap("%s просит несколько дней отдыха. Причина: %s." % [h.name, "; ".join(a.why)]))
+		q.add_child(r)
+		var two := Ui.row(10)
+		for x: Array in [["Пусть отдохнёт", true, Ui.TEAL], ["Нет, ты нужен" if not h.fem else "Нет, ты нужна", false, Ui.CORAL]]:
+			two.add_child(Ui.button(x[0], func() -> void:
+				camp.answer(x[1])
+				_ring()
+				_show(), x[2], 240.0))
+		q.add_child(two)
+		v.add_child(Ui.framed(q))
+	var body := Ui.column(9)
+	for e: Dictionary in news:
+		var c := Ui.column(1)
+		c.add_child(_wrap(e.text))
+		if not e.why.is_empty():
+			c.add_child(_wrap("Почему: " + "; ".join(e.why), Ui.SOFT))
+		body.add_child(c)
+	if news.is_empty():
+		body.add_child(_wrap("Пока тихо. Люди только присматриваются друг к другу."))
+	v.add_child(Ui.scroll(body))
+	_side(all, v, false, 560.0)
+
+
 func _people(all: Control) -> void:
 	var v := Ui.column(10)
 	v.add_child(Ui.label("Пятёрка: %d из 5. Всего людей: %d" % [store.team.size(), store.list.size()], 21, true))
@@ -133,7 +181,7 @@ func _people(all: Control) -> void:
 		var tb := store.team.has(b.id)
 		return ta if ta != tb else a.stars * 100 + a.level > b.stars * 100 + b.level)
 	for h: Dictionary in list:
-		var f := Face.new(h, store.team.has(h.id), h.id == picked)
+		var f := Face.new(h, store.team.has(h.id), h.id == picked, camp.ready(h.id).go)
 		f.pressed.connect(func() -> void:
 			picked = h.id
 			_show())
@@ -156,9 +204,13 @@ func _people(all: Control) -> void:
 	var inside := store.team.has(h.id)
 	var act := Ui.button("Убрать из пятёрки" if inside else "Взять в пятёрку" if store.team.size() < 5 else "Пятёрка полна", func() -> void:
 		store.toggle(h.id)
+		_settle_team()
 		_ring()
 		_show(), Ui.TEAL, 380.0)
 	act.disabled = not inside and store.team.size() >= 5
+	if not inside and not camp.ready(h.id).go:
+		act.disabled = true
+		act.text = "Не поплывёт"
 	d.add_child(act)
 	_side(all, d, true, 420.0)
 
@@ -180,26 +232,38 @@ func _about(h: Dictionary) -> Control:
 		bits += "\nВылазок: %d. Врагов: %d. Спас%s своих: %d" % [h.runs, h.kills, "ла" if h.fem else "", h.saved]
 	v.add_child(_wrap(bits, Ui.INK))
 	var best := ""
-	var most := 2
+	var most := 3.9
 	for o: Dictionary in store.list:
-		var k := int(h.bonds.get(str(o.id), 0))
+		var k := float(h.bonds.get(str(o.id), 0))
 		if k > most:
 			most = k
 			best = o.name
 	if best != "":
 		v.add_child(_wrap("Ближе всех: %s" % best, Color("5fae69")))
-	var sc := Ui.scroll(v)
-	return sc
+	for i in range(h.log.size() - 1, maxi(-1, h.log.size() - 13), -1):
+		if i == h.log.size() - 1:
+			v.add_child(Ui.label("Летопись", 20, true))
+		v.add_child(_wrap(h.log[i].text, Ui.SOFT))
+	return Ui.scroll(v)
 
 
-## Что известно о человеке: две черты, слабость, мечта, приём ремесла и то, что он помнит.
+## Что известно о человеке. Черты и слабость открываются в деле, прошлое помогает вспомнить память (звёзды).
 func _facts(h: Dictionary) -> Array:
 	var out: Array = []
-	for t: String in h.traits:
+	if camp.of(h.id):
+		out.append([camp.ready(h.id).text + ".", Color("5fae69") if camp.ready(h.id).go else Ui.CORAL])
+		out.append([(camp.feeling(h.id) + " " + camp.aim(h.id)).strip_edges(), Color("8a6fa8")])
+	for t: String in h.known:
 		out.append(["%s. %s" % [HeroMaker.trait_name(h, t), HeroMaker.trait_about(h, t)], Ui.INK])
+	if h.known.size() < h.traits.size():
+		out.append(["Вторая черта покажет себя в деле.", Ui.SOFT])
+	if h.get("weak_known", false):
+		out.append(["Слабость: %s" % Content.people.weak[h.weak].about, Ui.CORAL])
 	out.append(["Мечта: " + Content.say(Content.people.dreams[h.dream].text, h.fem), Color("b07d24")])
 	out.append([Content.trades[h.trade].skill + ".", Color("4f8a8e")])
 	out.append([h.story, Ui.SOFT])
+	if h.stars < 2:
+		out.append([Content.people.memory[0][1], Ui.SOFT])
 	if h.stars >= 2:
 		out.append(["Дом: %s. %s" % [h.home[1], h.kin], Ui.SOFT])
 	if h.stars >= 3:
@@ -250,6 +314,9 @@ func _call_up(n: int, free: bool) -> void:
 		var h := store.summon(rng, free)
 		if not h.is_empty():
 			_queue.append(h)
+	camp = Camp.new(store)
+	camp.keep()
+	_settle_team()
 	_next()
 
 
@@ -355,8 +422,10 @@ class Face extends Control:
 	var lit := false
 	var _down := Vector2.INF
 
-	func _init(who: Dictionary, team: bool, on: bool) -> void:
+	func _init(who: Dictionary, team: bool, on: bool, ready := true) -> void:
 		h = who
+		if not ready:
+			modulate = Color(0.78, 0.78, 0.84)
 		inside = team
 		lit = on
 		custom_minimum_size = Vector2(100, 128)

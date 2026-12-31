@@ -18,7 +18,7 @@
 		"selfish": {"self": 0.3, "empathy": -0.35, "attach": -0.2}
 	},
 	"events": {
-		"won": {"stress": 0.05, "hope": 0.09, "trust": 0.05, "respect": 0.07, "fight": 0.03, "faith": 0.04},
+		"won": {"stress": 0.05, "hope": 0.09, "trust": 0.035, "respect": 0.07, "fight": 0.03, "faith": 0.04},
 		"lost": {"stress": 0.15, "hope": -0.1, "trust": -0.07, "respect": -0.08, "faith": -0.05},
 		"friend_died": {"stress": 0.45, "hope": -0.3, "live": -0.15, "trust": -0.2, "hatred": 0.12, "faith": -0.15},
 		"died": {"stress": 0.16, "hope": -0.08, "trust": -0.04},

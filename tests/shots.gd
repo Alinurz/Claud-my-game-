@@ -1089,12 +1089,14 @@ func _blow() -> void:
 ## Весь путь пятёрки касаниями: призыв, выбор, вылазка с приказами, лодка, итог, память.
 func _heroes() -> void:
 	HeroStore.path = "user://test_heroes.json"
-	DirAccess.remove_absolute(HeroStore.path)
+	SortieSave.path = "user://test_sortie.dat"
+	SortieSave.clear()
+	HeroStore.wipe()
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
 	main.menu()
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
 	await _check_fit("меню")
-	await _press("Пробная вылазка")
+	await _press("Герои")
 	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "лагерь")
 	var s: HeroesScreen = main.screen
 	await _check_fit("призыв")
@@ -1132,6 +1134,9 @@ func _heroes() -> void:
 	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка")
 	var b: SortieScreen = main.screen
 	await _check_fit("вылазка")
+	for o in b.so.heroes:   # для проверки касаний все слушаются
+		o.trust = 1.0
+		o.soul.obey = 1.0
 	var cards: Array = b._cards.values()
 	await _tap(cards[1].get_global_rect().get_center())
 	print("ok карточка выбирает" if b.chosen == [b.so.heroes[1]] else "FAIL карточка")
@@ -1144,13 +1149,40 @@ func _heroes() -> void:
 			break
 		if b.so.heroes.all(func(o: Body) -> bool: return cam.unproject_position(o.v3(0.35)).distance_to(q) > 60.0):
 			await _tap(q)
-	print("ok приказ идти принят" if h.ordered == "go" and b.chosen.is_empty() else "FAIL приказ идти: %s" % h.ordered)
+	print("ok знак идти принят" if h.ordered == "go" and b.chosen.is_empty() else "FAIL знак идти: %s" % h.ordered)
 	await _tap(cam.unproject_position(b.so.heroes[2].v3(0.35)))
 	print("ok боец выбран касанием" if b.chosen.size() == 1 else "FAIL касание бойца")
 	await _press("Снять выбор")
 	await _press("Пусть решают сами")
 	await _frames(2)
 	print("ok снова сами" if h.ordered == "" else "FAIL сами")
+	await _press("Опасное место")
+	await _tap(Vector2(900, 330))
+	print("ok опасное место отмечено" if b.so.zones.size() == 1 and not b.danger else "FAIL опасное место")
+	await _frames(20)
+	await _snap("/tmp/shots/h_sign.png")
+	var stub := b.so.heroes[3]
+	stub.soul.obey = -2.0
+	b.so.sign_to([stub], "go", stub.pos)
+	b._words()
+	await _frames(12)
+	print("ok отказ виден: %s" % stub.no_t if stub.no_t > 0.0 and stub.ordered == "" else "FAIL отказ")
+	await _snap("/tmp/shots/h_refuse.png")
+	# игру закрыли посреди вылазки: она продолжается
+	var when := b.so.time
+	var t0 := Time.get_ticks_usec()
+	b.keep()
+	print("запись вылазки %.1f мс" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	main.menu()
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню посреди вылазки")
+	main.heroes()
+	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка продолжилась")
+	b = main.screen
+	cam = main.world.camera.cam
+	h = b.so.heroes[1]
+	print("ok время то же, пауза" if absf(b.so.time - when) < 1.0 and b.paused else "FAIL продолжение: %.1f и %.1f" % [when, b.so.time])
+	b.toggle_pause()
+	await _frames(2)
 	await _tap(b._pause.get_global_rect().get_center())
 	print("ok пауза" if b.paused else "FAIL пауза")
 	await _tap(b._pause.get_global_rect().get_center())
@@ -1169,7 +1201,7 @@ func _heroes() -> void:
 	main.world.camera.view(0.0, 0.7, 6.0, foe.v3())
 	await _frames(1)
 	await _tap(cam.unproject_position(foe.v3(0.35 * foe.size)))
-	print("ok приказ бить принят" if b.so.heroes.any(func(o: Body) -> bool: return o.ordered == "kill") else "FAIL приказ бить")
+	print("ok знак бить принят" if b.so.heroes.any(func(o: Body) -> bool: return o.ordered == "kill") else "FAIL знак бить")
 	b.set_process(false)
 	while b.so.result == 0 and not b.so.boat_in:
 		b.so.step(1.0 / 60.0)
@@ -1200,7 +1232,30 @@ func _heroes() -> void:
 	print("ok сохранено: людей %d, погибших %d, кристаллов %d" % [kept.list.size(), kept.fallen.size(), kept.crystals] if kept.list.size() == 6 - dead and kept.fallen.size() == dead else "FAIL сохранение")
 	await _press("К людям")
 	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "снова лагерь")
+	print("ok снимок вылазки стёрт" if SortieSave.read().is_empty() else "FAIL снимок остался")
+	await _check_fit("вечер")
+	await _snap("/tmp/shots/h_evening.png")
+	s = main.screen
+	print("ok вечер открыт: записей %d" % s.news.size() if s.tab == "evening" or s.news.is_empty() else "FAIL вечер")
+	if not s.store.list.is_empty():
+		var who: Dictionary = s.store.list[0]
+		s.store.camp.ask = {"id": who.id, "why": ["рана ещё не зажила", "силы кончились"]}
+		s._show()
+		await _frames(4)
+		await _check_fit("просьба")
+		await _snap("/tmp/shots/h_ask.png")
+		await _press("Пусть отдохнёт")
+		await _frames(3)
+		print("ok просьба выполнена" if s.store.camp.ask.is_empty() and s.camp.of(who.id).rest > 0 else "FAIL просьба")
+	await _press("Люди")
+	await _frames(3)
+	faces = main.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is HeroesScreen.Face)
+	if not faces.is_empty():
+		await _tap(faces[0].get_global_rect().get_center())
+		await _frames(4)
+		await _check_fit("человек после вылазки")
+		await _snap("/tmp/shots/h_after.png")
 	await _press("Память")
 	await _check_fit("память")
 	await _snap("/tmp/shots/h_memory.png")
-	DirAccess.remove_absolute(HeroStore.path)
+	HeroStore.wipe()

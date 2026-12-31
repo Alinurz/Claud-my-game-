@@ -264,35 +264,45 @@ func arena(n: int) -> void:
 
 
 ## Лагерь героев: люди, призыв, память.
-func heroes(store: HeroStore = null) -> void:
+func heroes(store: HeroStore = null, news := []) -> void:
+	if store == null:
+		store = HeroStore.load_saved()
+		var saved := SortieSave.read()
+		if not saved.is_empty():   # игру закрыли посреди вылазки
+			sortie(store, [], saved)
+			return
 	await open_world("shore_01", "tide")
 	world.camera.input_enabled = false
 	var s := HeroesScreen.new()
 	_set_screen(s)
-	s.setup(store if store else HeroStore.load_saved(), world)
+	s.setup(store, world, news)
 	s.left.connect(menu)
 	s.go.connect(func(team: Array) -> void: sortie(s.store, team))
 	_cover(0.0)
 
 
 ## Вылазка пятёрки. Погибшие погибают навсегда, итог пишется сразу.
-func sortie(store: HeroStore, team: Array) -> void:
+func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	await open_world("shore_01", "tide")
 	var b := SortieScreen.new()
 	_set_screen(b)
-	b.setup(world, team, randi(), 0.85 if store.runs == 0 else 1.0)
+	b.setup(world, team, randi(), store.threat(), saved)
 	b.so.event.connect(func(kind: String, _at: Vector3, who: Variant) -> void:
 		if kind == "death" and who.team == 0:
-			store.bury(who))
+			store.bury(who)
+			b.keep())
+	b.keep()
 	_cover(0.0)
 	var so: Sortie = await b.finished
 	var got := store.settle(so, "shore_01")
+	var news := Camp.new(store).evening(so, "shore_01")
+	SortieSave.clear()
 	var res := SortieResult.new()
 	add_child(res)
 	res.setup(so, got)
 	await res.closed
 	res.queue_free()
-	heroes(store)
+	heroes(store, news)
 
 
 func walk() -> void:
@@ -333,8 +343,10 @@ func apply_settings() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		sound.stream_paused = true
-		if screen is SortieScreen and not screen.paused:
-			screen.toggle_pause()
+		if screen is SortieScreen:
+			if not screen.paused:
+				screen.toggle_pause()
+			screen.keep()
 		if screen is BattleScreen and not screen.paused:
 			screen.toggle_pause()  # звонок не должен стоить острова
 		if screen is BattleScreen:

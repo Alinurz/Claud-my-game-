@@ -10,7 +10,7 @@
 | Модели и острова | `tools/art/*.py` создают `assets/` | руками assets не править |
 
 ## Герои: кто за что отвечает
-`HeroMaker` придумывает человека → `HeroStore` хранит людей, кристаллы, погибших (`user://heroes.json`) → `HeroesScreen` лагерь и призыв → `Sortie` считает вылазку без окна (`Body` один человек) → `SortieView` рисует, `SortieScreen` принимает касания → `SortieResult` итог.
+`HeroMaker` придумывает человека → `HeroStore` хранит людей, кристаллы, погибших (`user://heroes.json`) → `HeroesScreen` лагерь и призыв → `Sortie` считает вылазку без окна (`Body` один человек, `Mind` его решения, `SortieSave` снимок посреди вылазки) → `SortieView` рисует, `SortieScreen` принимает касания → `SortieResult` итог → `Camp` вечер в лагере (связывает `HeroStore` и `Life`).
 Внешность: `HeroLook` собирает и красит, `HeroRig` ставит позы, `Portrait` лицо для карточек. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
 
 ## Где менять
@@ -19,7 +19,10 @@
 | ремесло, черты, страхи, мечты, имена, прошлое, шансы, цены, волны | `assets/content/*.json`, читает `content.gd` |
 | как собирается человек, перевод старых сохранений | `hero_maker.gd` (`make`, `upgrade`) |
 | чувства, дружба, горе, отказы, отставка, Горнило без графики | `life.gd`, `person.gd`, `assets/content/life.json` |
-| решения героя | `sortie.gd`, `_mind` (сам), `_pick` (кого бить), `_skill` (приёмы) |
+| решения героя | `mind.gd`, `think`; в `sortie.gd` `_pick` (кого бить), `_skill` (приёмы) |
+| слушает ли герой знак, слова отказа | `mind.gd`, `heed`, `words`; знаки `Sortie.sign_to` |
+| события вечера, готовность плыть, просьбы | `camp.gd` |
+| награды, цена призыва, подстройка силы врага | `economy.json`, `HeroStore.threat` |
 | поведение врага на вылазке | `sortie.gd`, `_foe_mind`, `_warn` |
 | силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG` |
 | сохранение, итог вылазки | `hero_store.gd` |
@@ -35,7 +38,7 @@
 - Приказ отрядам в больших битвах важнее всего. Герои по новой концепции решают сами.
 
 ## Проверить и собрать
-Герои: `tools/check.sh`, `sortie_sim.gd -- 16`, `-- heroes`, `-- fits`. Поведение менялось нарочно: `print_test.gd -- save`. Общая основа: ещё `run_tests.gd`, `battle_tests.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
+Герои: `tools/check.sh`, `tools/sim.sh 48` (вылазки на четырёх ядрах), `camp_test.gd -- ЗЕРНО ВЫЛАЗОК` (бот живёт в лагере), `-- heroes`, `-- fits`. Поведение менялось нарочно: `print_test.gd -- save`. Общая основа: ещё `run_tests.gd`, `battle_tests.gd`, `-- flow`. Все команды: CLAUDE.md. Сборка: docs/ENVIRONMENT.md, `tools/build_apk.sh`.
 
 ## Что читать дальше
 PROGRESS.md (где мы), GAME_DESIGN.md часть 1 (что хочет Alinur), docs/CONCEPT_REVIEW.md (порядок версий), docs/TECH_PLAN.md (технические этапы), BUGS.md. Остальное по теме.

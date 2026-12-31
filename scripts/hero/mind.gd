@@ -1,0 +1,296 @@
+class_name Mind
+extends RefCounted
+## Ум героя на вылазке. Каждое желание получает оценку числом, побеждает сильнейшее.
+## Черты, слабость и мечта меняют оценки через числа soul (Content.soul). У выбора всегда есть причина b.why.
+## Само исполнение (удары, шаги, перевязка) остаётся в Sortie.
+
+const HOLD := 0.15            ## привычка: начатое бросают не сразу
+
+
+## Черта человека, которая сильнее всего толкает число key вверх (up) или вниз.
+static func cause(b: Body, key: String, up := true) -> String:
+	var best := ""
+	var top := 0.0
+	for t: String in b.hero.get("traits", []):
+		var d: float = (Content.traits[t].do.get(key, Content.usual[key]) - Content.usual[key]) * (1.0 if up else -1.0)
+		if d > top:
+			top = d
+			best = t
+	return best
+
+
+## Черта проявилась на деле: игрок узнаёт о ней.
+static func reveal(s: Sortie, b: Body, t: String) -> void:
+	if t == "" or b.hero.get("known", [t]).has(t):
+		return
+	b.hero.known.append(t)
+	s.event.emit("trait", b.v3(), [b, t])
+
+
+static func think(s: Sortie, b: Body) -> void:
+	_tidy(s, b)
+	b.goal = Vector2.INF
+	if b.carried:   # раненого на руках не бросают ради новых мыслей
+		b.plan = "carry" if b.ordered not in ["go", "boat"] else {"go": "go", "boat": "boat"}[b.ordered]
+		b.goal = s._haven(b) if b.ordered == "" else b.order_at if b.ordered == "go" else s.pier
+		b.foe = null
+		b.why = "несёт раненого"
+		return
+	var near := s._nearest(s.foes, b.pos, s.SEE)
+	var gap := near.pos.distance_to(b.pos) if near else 99.0
+	_weakness(s, b, near)
+	var part := b.hp / b.max_hp
+	var soul := b.soul
+	# оценки: [число, причина, черта, цель]
+	var list := {"idle": [0.2, "", "", null]}
+	if b.ordered != "":
+		list.voice = [1.75 + 0.6 * b.trust + 0.4 * b.awe, "[послушал|послушала] Голос", "", null]
+	var hurt := _patient(s, b, near)
+	if hurt[1] != null:
+		var o: Body = hurt[1]
+		var friend: bool = b.hero.bonds.get(str(o.hero.id), 0) >= 4
+		var t := cause(b, "save")
+		list.save = [0.7 + hurt[0], "там друг, %s" % o.hero.name if friend else "не бросает раненых" if t != "" else "рядом раненый, %s" % o.hero.name, "" if friend else t, o]
+	if soul.steady < 0.5 and (b.fear > 1.0 or b.plan == "flee" and b.fear > 0.7):
+		list.flee = [1.45 + b.fear, b.dread if b.dread != "" else "страх сильнее", cause(b, "alarm"), null]
+	if part < soul.rest and gap < 5.0 and s._count(s.heroes, b.pos, 99.0) > 1 and b.rage <= 0.0:
+		var t := cause(b, "rest")
+		list.rest = [1.3 + (soul.rest - part) * 1.5, "бережёт себя" if t != "" else "еле стоит на ногах", t, null]
+	for z in s.zones:
+		if z.who.has(b.id) and b.pos.distance_to(z.pos) < z.r:
+			list.avoid = [1.9, "[послушал|послушала] Голос: здесь опасно", "", z]
+	if s.leaving or s.boat_in and s.boat_left < 84.0:
+		list.leave = [1.25, "лодка не будет ждать", "", null]
+	var foe := _enemy(s, b, near, gap)
+	if foe:
+		list.fight = [1.0, "", "", foe]
+	# сильнейшее желание
+	var best := "idle"
+	var top := -INF
+	for k: String in list:
+		var v: float = list[k][0] + (HOLD if k == b.wish else 0.0)
+		if v > top:
+			top = v
+			best = k
+	var c: Array = list[best]
+	var fresh := best != b.wish
+	b.wish = best
+	if best != "fight":
+		b.why = Content.say(c[1], b.hero.fem)
+	reveal(s, b, c[2])
+	if best != "save":
+		b.mend = null
+	match best:
+		"voice":
+			_heeding(s, b, near, gap)
+		"save":
+			if fresh:
+				s._say(b, "help", "%s спешит на помощь: %s" % [b.hero.name, (c[3] as Body).hero.name])
+			b.plan = "save"
+			b.mend = c[3]
+		"flee":
+			if fresh:
+				s._say(b, "fear", "%s отступает: %s" % [b.hero.name, b.why])
+				s.deed("fled", b)
+				b.ordered = ""
+			b.plan = "flee"
+			b.goal = s.pier if s.boat_in else s._haven(b)
+			b.foe = near if gap < 1.5 and s._facing(b, near) else null
+		"rest":
+			if fresh:
+				s._say(b, "pain", "%s отходит: %s" % [b.hero.name, b.why])
+			b.plan = "rest"
+			b.goal = s._haven(b)
+			b.foe = near if gap < 0.9 else null
+		"avoid":
+			b.plan = "go"
+			b.foe = null
+			var z: Dictionary = c[3]
+			var out: Vector2 = (b.pos - z.pos).normalized() if b.pos.distance_to(z.pos) > 0.1 else Vector2.DOWN
+			b.goal = s.data.nearest_stand(z.pos + out * (z.r + 0.8), b.y + 0.1)
+		"leave":
+			b.ordered = "boat"
+			b.own_will = true
+			_heeding(s, b, near, gap)
+		"fight":
+			b.foe = foe
+			b.plan = "fight"
+			_why_foe(s, b, foe)
+		_:
+			b.foe = null
+			b.why = ""
+			_quiet(s, b)
+
+
+## Знак Голоса больше не нужен: дело сделано, враг убит, место удержано.
+static func _tidy(s: Sortie, b: Body) -> void:
+	if b.ordered == "kill" and (b.order_foe == null or b.order_foe.dead):
+		b.ordered = ""
+	if b.ordered == "save" and (b.order_foe == null or not b.order_foe.down or b.order_foe.dead) and b.carried == null:
+		b.ordered = ""
+	if b.ordered == "go" and b.pos.distance_to(b.order_at) < 0.5:
+		b.hold_t -= 0.28
+		if b.hold_t <= 0.0:
+			b.ordered = ""
+
+
+static func _heeding(s: Sortie, b: Body, near: Body, gap: float) -> void:
+	match b.ordered:
+		"go":
+			b.goal = b.order_at
+			if b.pos.distance_to(b.order_at) > 0.9 and b.hold_t > 21.0:
+				b.plan = "go"
+				b.foe = null
+				return
+			b.hold_t = minf(b.hold_t, 20.9)
+			b.foe = s._pick(b, b.order_at, 2.6 if b.style != "bow" and b.trade != "mage" else 7.0)
+			b.plan = "fight" if b.foe else "go"
+		"boat":
+			b.goal = s.pier
+			if s.boat_in or near == null:
+				b.plan = "boat"
+				b.foe = near if gap < 1.5 and b.pos.distance_to(s.pier) > 1.0 and s._facing(b, near) else null   # дорогу преградили
+				if not s.boat_in and b.pos.distance_to(s.pier) < 2.0:
+					b.foe = s._pick(b, s.pier, 4.0)
+					b.plan = "fight" if b.foe else "boat"
+				return
+			b.foe = s._pick(b, b.pos if b.pos.distance_to(s.pier) < 3.0 else s.pier, 4.0)
+			b.plan = "fight" if b.foe else "boat"
+		"kill":
+			b.foe = b.order_foe
+			b.plan = "fight"
+		"save":
+			b.plan = "save"
+			b.mend = b.order_foe
+
+
+## Раненый товарищ, к которому тянет сильнее всего: [сила желания, кто].
+static func _patient(s: Sortie, b: Body, near: Body) -> Array:
+	var best: Body = null
+	var top := 0.0
+	for o in s.heroes:
+		if not o.down or o.dead or o.carrier or o == b:
+			continue
+		var d := o.pos.distance_to(b.pos)
+		var v: float = b.soul.save + float(b.hero.bonds.get(str(o.hero.id), 0)) * 0.12
+		v += 0.8 if b.trade == "healer" else 0.0
+		v += 0.5 * (1.0 - o.bleed / s.BLEED) - d * 0.06 - 0.25 * s._count(s.foes, o.pos, 2.0)
+		for q in s.heroes:
+			if q != b and q.up() and q.mend == o and q.plan == "save":
+				v -= 1.3
+		if v > top and d < 16.0:
+			top = v
+			best = o
+	return [top, best if top > (0.55 if near == null else 0.9) else null]
+
+
+static func _enemy(s: Sortie, b: Body, near: Body, gap: float) -> Body:
+	# держатся друг друга: гонятся недалеко, смелые дальше остальных
+	var leash: float = b.soul.leash
+	if b.style == "bow" or b.trade in ["mage", "healer"]:
+		leash += 1.5
+	var f := s._pick(b, (b.pos + s._middle(b)) * 0.5, leash)
+	return f if f else near if gap < 2.6 else null
+
+
+static func _why_foe(s: Sortie, b: Body, f: Body) -> void:
+	if f.cls == "e_brute" and b.soul.big > 0.5:
+		b.why = "выбирает самого сильного"
+		reveal(s, b, cause(b, "big"))
+	elif f.foe and f.foe != b and f.foe.team == 0:
+		b.why = "прикрывает: %s" % f.foe.hero.name
+	elif f.hp < f.max_hp * 0.4 and b.soul.finish > 1.5:
+		b.why = "добивает раненого"
+		reveal(s, b, cause(b, "finish"))
+	elif b.rage > 0.0:
+		b.why = "в ярости"
+		reveal(s, b, cause(b, "wrath"))
+	else:
+		b.why = ""
+
+
+## Слабость: у каждого своя. Страх растёт, пока причина рядом.
+static func _weakness(s: Sortie, b: Body, near: Body) -> void:
+	var w: Dictionary = Content.people.weak.get(b.hero.get("weak", ""), {})
+	var on := false
+	match b.hero.get("weak", ""):
+		"brute": on = s.foes.any(func(f: Body) -> bool: return not f.dead and f.cls == "e_brute" and f.pos.distance_to(b.pos) < 3.5)
+		"arrows": on = s.shots.any(func(a: Dictionary) -> bool: return a.team == 1 and Vector2(a.p.x, a.p.z).distance_to(b.pos) < 2.0)
+		"blood": on = s.heroes.any(func(o: Body) -> bool: return o.down and not o.dead and o.carrier == null and o.pos.distance_to(b.pos) < 3.0)
+		"alone": on = near != null and not s.heroes.any(func(o: Body) -> bool: return o != b and o.up() and o.pos.distance_to(b.pos) < 4.5)
+		"crowd": on = s._count(s.foes, b.pos, 1.7) >= 3
+		"fire": on = b.burn > 0.0 or s.pyres.any(func(p: Dictionary) -> bool: return Vector2(p.pos.x, p.pos.z).distance_to(b.pos) < 2.2)
+	if on:
+		scare(s, b, float(w.rate) * 0.28 * 2.2)
+	elif b.fear < 0.5:
+		b.dread = ""
+
+
+static func scare(s: Sortie, b: Body, k: float) -> void:
+	var w: Dictionary = Content.people.weak[b.hero.weak]
+	b.fear = minf(1.8, b.fear + k * s.comfort(b))
+	b.dread = w.why
+	if b.fear > 0.55 and not b.weak_seen:
+		b.weak_seen = true
+		b.hero["weak_known"] = true
+		s._say(b, "fear", "%s бледнеет: %s" % [b.hero.name, w.why])
+
+
+## Пока тихо: вместе, но не вплотную, каждый занят своим.
+static func _quiet(s: Sortie, b: Body) -> void:
+	b.plan = "idle"
+	if b.last_act < s.time:
+		b.last_act = s.time + s.rng.randf_range(4.0, 9.0)
+		var spots: Array[Vector2] = [s.camp, s.camp + Vector2(1.5, 1.6), s.camp + Vector2(2.6, 1.5), s.camp + Vector2(-3.0, 0.8), s.pier + Vector2(0.8, -1.2), s.camp + Vector2(0.5, -2.2)]
+		var p: Vector2 = spots[s.rng.randi() % spots.size()]
+		var mate := s._middle(b)
+		if not s.foes.is_empty():   # враг на берегу: собираются вместе
+			p = s._middle(null).lerp(s.camp, 0.4)
+		elif b.soul.solo < 0.5 and b.pos.distance_to(mate) > 6.0:
+			p = mate
+		b.order_at = s.data.nearest_stand(p + Vector2.from_angle(s.rng.randf() * TAU) * 1.1, s.data.height_at(p) + 0.1)
+		if s.foes.is_empty() and s.time - s._spoke > 7.0 and s.rng.randf() < 0.5:
+			s._chat(b)
+	b.goal = b.order_at
+
+
+# ---------- Голос ----------
+## Послушает ли герой знак: {p: вероятность, no: главная причина сомнений, trait}. Одинаково считается для игры и для подсказки.
+static func heed(s: Sortie, b: Body, kind: String, at := Vector2.INF, who: Body = null) -> Dictionary:
+	var parts: Array = [[(b.trust - 0.5) * 0.55, "не доверяет Голосу", ""], [b.soul.obey, "[привык|привыкла] решать [сам|сама]", cause(b, "obey", false)], [0.22 * b.awe, "", ""]]
+	var shy: float = b.soul.danger
+	match kind:
+		"go":
+			parts.append([-shy * 0.3 * mini(s._count(s.foes, at, 3.0), 4), "там слишком опасно", cause(b, "danger")])
+		"kill":
+			if who and who.cls == "e_brute":
+				parts.append([-shy * 1.4 - (0.2 if b.hero.get("weak", "") == "brute" else 0.0), "громила слишком страшен", cause(b, "danger")])
+		"save":
+			parts.append([(b.soul.save - 1.0) * 0.35, "своя жизнь дороже", cause(b, "save", false)])
+			if who:
+				var bond := float(b.hero.bonds.get(str(who.hero.id), 0))
+				parts.append([bond * 0.03 if bond > 0.0 else bond * 0.07, "давняя вражда с человеком по имени %s" % who.hero.name, ""])
+		"boat":
+			parts.append([0.08, "", ""])
+			if b.rage > 0.0:
+				parts.append([-0.3, "[ослеплён|ослеплена] яростью", cause(b, "avenge")])
+			for o in s.heroes:
+				if o.down and not o.dead and o.carrier == null and o != b:
+					parts.append([-0.12 * maxf(0.0, b.soul.save - 0.6) - 0.05 * maxf(0.0, float(b.hero.bonds.get(str(o.hero.id), 0))), "не уйдёт без раненого, %s" % o.hero.name, cause(b, "save")])
+	if b.fear > 0.8 and kind in ["go", "kill", "save"] and b.soul.steady < 0.5:
+		parts.append([-0.25, b.dread if b.dread != "" else "страх сильнее", cause(b, "alarm")])
+	var p := 0.93
+	var low := 0.0
+	var no := ["[решил|решила] по-своему", ""]
+	for a: Array in parts:
+		p += a[0]
+		if a[0] < low:
+			low = a[0]
+			no = [a[1], a[2]]
+	if b.last_sign == kind and s.time - b.sign_t < 12.0:   # Голос настаивает
+		p += 0.35
+	return {"p": clampf(p, 0.05, 0.99), "no": Content.say(no[0], b.hero.fem), "trait": no[1]}
+
+
+static func words(p: float) -> String:
+	return "послушает почти наверняка" if p > 0.88 else "скорее послушает" if p > 0.7 else "может ослушаться" if p > 0.45 else "вряд ли послушает"

@@ -9,7 +9,7 @@ static var FREE_EVERY := int(Content.economy.free_hours) * 3600
 static var PITY := int(Content.economy.pity)                    ## после стольких 1★ подряд следующий не ниже 2★
 static var MAX_LEVEL := int(Content.economy.max_level)
 
-const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done"]
+const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done", "camp", "streak"]
 
 static var path := PATH
 var list: Array = []
@@ -20,7 +20,9 @@ var dry := 0
 var free_at := 0
 var runs := 0
 var lost := 0                 ## провалов подряд
+var streak := 0               ## побед подряд без погибших
 var done: Array = []          ## пройденные острова
+var camp: Dictionary = {}     ## жизнь лагеря между вылазками, см. Camp
 
 
 ## Читает людей. Испорченный файл заменяет запасной копией, старый вид переводит в новый и хранит его копию рядом.
@@ -42,6 +44,12 @@ static func load_saved() -> HeroStore:
 		HeroMaker.upgrade(h)
 	s.team = s.team.map(func(i: Variant) -> int: return int(i)).filter(func(i: int) -> bool: return not s.by_id(i).is_empty())
 	return s
+
+
+## Стереть всё, для проверок.
+static func wipe() -> void:
+	for e: String in ["", ".bak", ".v1"]:
+		DirAccess.remove_absolute(path + e)
 
 
 static func _read(file: String) -> Dictionary:
@@ -74,9 +82,14 @@ func crew() -> Array:
 	return team.map(func(i: int) -> Dictionary: return by_id(i))
 
 
+## Сколько людей ещё сражается.
+func fit() -> int:
+	return list.filter(func(h: Dictionary) -> bool: return h.get("mind", {}).get("state", "") != "retired").size()
+
+
 func free_in(now := int(Time.get_unix_time_from_system())) -> int:
-	if list.is_empty() and crystals < PRICE:
-		return 0   # совсем без людей не оставляем
+	if fit() < 5 and crystals < PRICE:
+		return 0   # маяк не оставляет лагерь пустым: до полной пятёрки зовёт бесплатно
 	return clampi(free_at - now, 0, FREE_EVERY)
 
 
@@ -85,7 +98,8 @@ func summon(rng: RandomNumberGenerator, free := false) -> Dictionary:
 	if free:
 		if free_in() > 0:
 			return {}
-		free_at = int(Time.get_unix_time_from_system()) + FREE_EVERY
+		if fit() >= 5:
+			free_at = int(Time.get_unix_time_from_system()) + FREE_EVERY
 	elif crystals < PRICE:
 		return {}
 	else:
@@ -143,7 +157,7 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 			bury(b)
 			continue
 		var h := by_id(b.hero.id)
-		h.bonds = b.hero.bonds
+		_learned(h, b)
 		h.kills += b.kills
 		h.saved += b.saves
 		h.runs += 1
@@ -154,9 +168,20 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 			got.ups.append(h.id)
 		b.hero = h
 		got.safe.append(b)
+	streak = streak + 1 if won and got.dead.is_empty() else maxi(0, streak - 2)
 	crystals += got.crystals
 	save()
 	return got
+
+
+## Что вылазка узнала о человеке: связи, раскрытые черты, слабость.
+static func _learned(h: Dictionary, b: Body) -> void:
+	h.bonds = b.hero.bonds
+	h.known = b.hero.get("known", h.known)
+	if b.hero.has("weak_known"):
+		h.weak_known = true
+	if h.runs >= 2:   # за три вылазки человека узнают и так
+		h.known = h.traits.duplicate()
 
 
 ## Смерть записывается сразу: закрыв игру посреди вылазки, погибшего не вернуть.
@@ -164,7 +189,7 @@ func bury(b: Body) -> void:
 	var h := by_id(b.hero.id)
 	if h.is_empty():
 		return
-	h.bonds = b.hero.bonds
+	_learned(h, b)
 	h.kills += b.kills
 	h.saved += b.saves
 	h["end"] = last_minutes(b)
@@ -173,6 +198,19 @@ func bury(b: Body) -> void:
 	list.erase(h)
 	team.erase(h.id)
 	save()
+
+
+## Во сколько раз враг сильнее обычного: первая вылазка легче, Прилив крепнет с уровнем людей
+## и с каждой победой без потерь, а после поражений слабеет.
+func threat() -> float:
+	var eco := Content.economy
+	if runs == 0:
+		return eco.foe_first
+	var sum := 0.0
+	for h: Dictionary in crew():
+		sum += int(h.level) - 1
+	var few := pow(maxi(team.size(), 1) / 5.0, 0.6)   # на неполную пятёрку и врагов слабее
+	return few * (1.0 + eco.foe_per_level * sum / maxi(team.size(), 1) + eco.foe_per_streak * mini(streak, eco.foe_streak_max) - eco.foe_mercy * mini(lost, 3))
 
 
 static func need(level: int) -> int:

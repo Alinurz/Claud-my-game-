@@ -15,7 +15,7 @@ func _init() -> void:
 	Sfx.enabled = false
 	seed(5)
 	HeroStore.path = "user://shots_heroes.json"
-	DirAccess.remove_absolute(HeroStore.path)
+	HeroStore.wipe()
 	var w := World.create("shore_01", "tide")
 	root.add_child(w)
 	var store := HeroStore.load_saved()
