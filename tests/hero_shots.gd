@@ -60,7 +60,7 @@ func _init() -> void:
 	for r in rigs: r.visible = false
 	# бой у корабля
 	var at := _ground(Vector3(4.6, 0, 8.4))
-	var plan := [[0, "thrust", 0.45, Vector3(-1.2, 0, 0.5), 1.5], [1, "slash", 0.44, Vector3(0.3, 0, 1.2), 0.7], [8, "left", 0.43, Vector3(-0.15, 0, 0.1), 1.3], [9, "spin", 0.44, Vector3(1.5, 0, 0.2), -0.6], [11, "cast", 0.52, Vector3(-2.0, 0, -0.4), 1.4]]
+	var plan := [[0, "stab", 1.05, Vector3(-1.2, 0, 0.5), 1.5], [1, "swing", 1.05, Vector3(0.3, 0, 1.2), 0.7], [8, "left", 1.02, Vector3(-0.15, 0, 0.1), 1.3], [9, "spin", 0.9, Vector3(1.5, 0, 0.2), -0.6], [11, "cast", 1.04, Vector3(-2.0, 0, -0.4), 1.4]]
 	for q: Array in plan:
 		var r := rigs[q[0]]
 		r.visible = true

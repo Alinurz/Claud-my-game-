@@ -62,7 +62,7 @@ func _init() -> void:
 		# по кадру на каждое движение: у героев и у врагов
 		b._root.visible = false
 		var want := {}
-		for n: String in ["shove", "trip", "head", "stomp", "tackle", "toss", "leap", "flail", "hop", "stumble", "kick"]:
+		for n: String in ["shove", "trip", "head", "stomp", "tackle", "toss", "leap", "flail", "back", "stumble", "kick"]:
 			want["h_" + n] = true
 			want["e_" + n] = true
 		RenderingServer.render_loop_enabled = false
@@ -74,7 +74,7 @@ func _init() -> void:
 			for q: Body in b.so.heroes + b.so.foes:
 				var n := ("h_" if q.team == 0 else "e_") + q.act
 				var part := q.act_t / maxf(q.act_len, 0.01)
-				if want.has(n) and part > (0.38 if q.act in ["leap", "hop"] else 0.46) and part < 0.6:
+				if want.has(n) and part > (0.38 if q.act in ["leap", "back"] else 0.46) and part < 0.6:
 					want.erase(n)
 					var yaw := q.face + 1.2
 					var at := q.v3(0.35)

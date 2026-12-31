@@ -30,6 +30,7 @@ static func wound(so: Sortie, o: Body, a: Body, pow: float, by: String) -> void:
 			if Content.foe(o.cls, "big"):
 				so.deed("giant", a)
 			a.kills += 1
+			a.heart = 7.0
 			a.fear = maxf(0.0, a.fear - 0.15)
 		so.event.emit("kill", o.v3(), [a, o])
 		return

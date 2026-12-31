@@ -26,6 +26,8 @@ xvfb-run -a godot --path . --resolution 1560x720 -- flow        # меню и п
 xvfb-run -a godot --path . --resolution 1560x720 -- heroes      # призыв, вылазка, итог касаниями
 xvfb-run -a godot --path . --resolution 1560x720 -- away        # свернул игру, вернулся через сутки
 xvfb-run -a godot --path . --resolution 1560x720 -- lab         # мастерская, регуляторы, «Сообщить»
+xvfb-run -a godot --path . --resolution 1560x720 -- trial       # «Проба оружия»
+xvfb-run -a godot --path . --resolution 1560x900 --script tests/clip_shots.gd -- ФАЙЛ.png РЕМЕСЛО движение ...   # движения лентой кадров
 godot --headless --path . --script tests/replay.gd -- ФАЙЛ      # повтор вылазки из рассказа игрока; lab_test.gd: запись и мастерская
 xvfb-run -a godot --path . --resolution 1560x720 -- fits        # все кнопки на всех экранах видны
 xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village low sunset fog rain menu isle_07 new_5 ...)

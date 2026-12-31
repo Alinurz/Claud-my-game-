@@ -14,6 +14,7 @@ static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
 static var foes: Dictionary = _read("foes")     ## враги вылазки: ум, умение, оружие, вид
 static var combat: Dictionary = _read("combat") ## удары, серии и общие числа боя
+static var clips: Dictionary = _read("clips")   ## движения тела, см. HeroRig
 static var look: Dictionary = _read("look")     ## цвета, размеры и эффекты, см. Look
 static var sounds: Dictionary = _read("sounds") ## звуки и случаи, когда они играют
 static var weather: Dictionary = _read("weather")
@@ -88,15 +89,26 @@ static func problems() -> Array[String]:
 		for k: String in ["name", "one", "max", "style", "hp", "speed", "dmg", "reach", "mass", "size", "craft", "wit", "look"]:
 			if not foes[c].has(k):
 				bad.append("враг %s: нет поля %s" % [c, k])
-		if not combat.combo.has(foes[c].get("style", "")):
-			bad.append("враг %s: нет серии ударов для оружия" % c)
+		if not combat.arms.has(foes[c].get("style", "")):
+			bad.append("враг %s: его оружие не описано в combat.json" % c)
 	for t: String in trades:
-		if not combat.reach.has(trades[t].style) or not combat.combo.has(trades[t].style):
+		if not combat.reach.has(trades[t].style) or not combat.arms.has(trades[t].style):
 			bad.append("ремесло %s: оружие %s не описано в combat.json" % [t, trades[t].style])
-	for style: String in combat.combo:
-		for m: String in combat.combo[style]:
+	for style: String in combat.arms:
+		for m: String in combat.arms[style].moves:
 			if not combat.moves.has(m):
-				bad.append("серия %s: нет удара %s" % [style, m])
+				bad.append("оружие %s: нет удара %s" % [style, m])
+		for m: Dictionary in combat.moves.values():
+			if m.kind != "aid" and not combat.answers.has(combat.arms[style].answer.get(m.kind, "")):
+				bad.append("оружие %s: нет ответа на %s" % [style, m.kind])
+	for m: String in combat.answers:
+		if not clips.has(m):
+			bad.append("ответ %s: нет движения в clips.json" % m)
+	for m: String in combat.moves:
+		if not clips.has(combat.moves[m].get("clip", m)):
+			bad.append("удар %s: нет движения в clips.json" % m)
+		if combat.moves[m].has("next") and not combat.moves.has(combat.moves[m].next):
+			bad.append("удар %s: нет продолжения %s" % [m, combat.moves[m].next])
 	for c: String in combat.reinforce:
 		if not foes.has(c):
 			bad.append("подкрепление: нет врага %s" % c)

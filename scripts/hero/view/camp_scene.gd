@@ -96,7 +96,7 @@ static func stroll(s: HeroesScreen, f: Dictionary, dt: float) -> void:
 		f.wait = 9.0
 		f.walk += dt
 		var k := fmod(f.walk, 2.2)
-		g = r.clip({"bow": "shoot", "staff": "cast", "spear": "thrust"}.get(r.style, "chop" if int(f.walk / 2.2) % 3 == 0 else "slash"), k / 0.9) if k < 0.9 else HeroRig.guard(r.style)
+		g = r.clip({"bow": "shoot", "staff": "cast", "spear": "thrust"}.get(r.style, "chop" if int(f.walk / 2.2) % 3 == 0 else "slash"), k / 0.45) if k < 0.9 else HeroRig.guard(r.style)
 		r.phase = 0.0
 	r.gait(g, f.amp, false)
 	r.goal = g

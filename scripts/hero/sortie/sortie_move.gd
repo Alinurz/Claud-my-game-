@@ -57,32 +57,51 @@ static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 
 
 static func route(so: Sortie, b: Body, to: Vector2) -> Array[Vector2]:
-	# осторожный обходит место, о котором предупредил Голос, если ему не туда
-	for z in so.zones:
-		if b.team == 0 and b.plan not in ["save", "carry", "flee"] and z.how.get(b.id, "") in ["shun", "watch"] and to.distance_to(z.pos) > z.r and b.pos.distance_to(z.pos) > z.r * 0.8 and Geometry2D.get_closest_point_to_segment(z.pos, b.pos, to).distance_to(z.pos) < z.r:
-			var side := (to - b.pos).orthogonal().normalized()
-			for k: float in [1.0, -1.0] if side.dot(b.pos - z.pos) >= 0.0 else [-1.0, 1.0]:
-				var w: Vector2 = so.data.nearest_stand(z.pos + side * k * (z.r + 0.7), b.y)
-				if w.distance_to(z.pos) > z.r and so.data.clear_line(b.pos, b.y, w):
-					return [w, to]
-	if so.data.clear_line(b.pos, b.y, to):
-		return [to]
-	if Sortie.trails == null or Sortie.trails.data != so.data:
-		Sortie.trails = Trails.new(so.data)
-	var pts := Sortie.trails.path(b.pos, b.y, to, so.data.floor_at(to, so.data.height_at(to) + 0.2))
-	if not pts.is_empty() and pts[-1].distance_to(to) < 1.0:
-		pts.append(to)
-	elif pts.is_empty():
-		pts.append(to)
-	# срезаем углы: идём сразу к самой дальней видимой точке
-	while pts.size() > 1 and so.data.clear_line(b.pos, b.y, pts[1]):
-		pts.pop_front()
+	var pts: Array[Vector2] = [to]
+	if not so.data.clear_line(b.pos, b.y, to):
+		if Sortie.trails == null or Sortie.trails.data != so.data:
+			Sortie.trails = Trails.new(so.data)
+		pts = Sortie.trails.path(b.pos, b.y, to, so.data.floor_at(to, so.data.height_at(to) + 0.2))
+		if pts.is_empty() or pts[-1].distance_to(to) < 1.0:
+			pts.append(to)
+		# срезаем углы: идём сразу к самой дальней видимой точке
+		while pts.size() > 1 and so.data.clear_line(b.pos, b.y, pts[1]):
+			pts.pop_front()
+	if b.team == 0 and b.plan not in ["save", "carry", "flee"]:
+		for z in so.zones:
+			if z.how.get(b.id, "") in ["shun", "watch"]:
+				pts = _around(so, b, z, pts)
+	return pts
+
+
+## Осторожный огибает по дуге место, о котором предупредил Голос. Если сама цель внутри, идёт как шёл.
+static func _around(so: Sortie, b: Body, z: Dictionary, pts: Array[Vector2]) -> Array[Vector2]:
+	var mid: Vector2 = z.pos
+	var r: float = z.r + 0.5
+	if pts[-1].distance_to(mid) < r or b.pos.distance_to(mid) < z.r * 0.8:
+		return pts
+	var from := b.pos
+	for i in pts.size():
+		if Geometry2D.get_closest_point_to_segment(mid, from, pts[i]).distance_to(mid) < z.r:
+			var last := i   # точка дороги уже за опасным местом
+			while pts[last].distance_to(mid) < r:
+				last += 1
+			var turn_ := angle_difference((from - mid).angle(), (pts[last] - mid).angle())
+			for all: float in [turn_, turn_ - signf(turn_) * TAU]:   # сперва короткой стороной
+				var arc: Array[Vector2] = []
+				var steps := ceili(absf(all) / 0.5)
+				for k in range(1, steps):
+					arc.append(so.data.nearest_stand(mid + Vector2.from_angle((from - mid).angle() + all * k / steps) * r, b.y))
+				if arc.all(func(p: Vector2) -> bool: return p.distance_to(mid) > z.r and absf(p.distance_to(mid) - r) < 0.6):
+					return pts.slice(0, i) + arc + pts.slice(last)
+			return pts
+		from = pts[i]
 	return pts
 
 
 ## Двигает тело с учётом толчка, полёта, стен и обрывов.
 static func body(so: Sortie, b: Body, v: Vector2, dt: float) -> void:
-	b.run = v if b.act != "roll" else b.run
+	b.run = v
 	var all := v + b.push
 	b.push *= exp(-dt * (1.6 if b.air else 6.5))
 	if b.push.length_squared() < 0.0025:
@@ -129,7 +148,7 @@ static func body(so: Sortie, b: Body, v: Vector2, dt: float) -> void:
 			b.pos += b.push.normalized() * 0.35
 			b.vy = 0.6
 	var s := v.length()
-	b.amp = lerpf(b.amp, clampf(s / 2.1, 0.0, 1.1) if b.act != "roll" else 0.0, 1.0 - exp(-dt * 12.0))
+	b.amp = lerpf(b.amp, clampf(s / 2.1, 0.0, 1.1), 1.0 - exp(-dt * 12.0))
 	b.walk += dt * (3.2 + s * 3.9) if s > 0.05 else 0.0
 	if s > 0.1:
 		b.side = clampf(v.normalized().dot(Vector2(cos(b.face), -sin(b.face))), -1.0, 1.0)

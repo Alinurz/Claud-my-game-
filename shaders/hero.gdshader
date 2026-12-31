@@ -1,10 +1,10 @@
-// Герой с именем: 14 костей приходят готовыми из hero_rig.gd (по три строки матрицы на кость).
+// Герой с именем: 16 костей приходят готовыми из hero_rig.gd (по три строки матрицы на кость).
 // UV.x затенение, UV.y номер кости, COLOR.a = 0 светится само.
 shader_type spatial;
 render_mode specular_disabled, ambient_light_disabled, cull_back;
 #include "tide_common.gdshaderinc"
 
-uniform vec4 bones[42];
+uniform vec4 bones[48];
 uniform vec3 shade_color : source_color = vec3(0.73, 0.75, 0.84);
 uniform vec3 flash = vec3(0.0);     // вспышка от удара или лечения
 uniform float pale = 0.0;           // раненый бледнеет
@@ -14,7 +14,7 @@ varying vec3 wpos;
 varying float cloud;
 
 void vertex() {
-	int b = clamp(int(UV.y + 0.5), 0, 13) * 3;
+	int b = clamp(int(UV.y + 0.5), 0, 15) * 3;
 	vec4 v = vec4(VERTEX, 1.0);
 	VERTEX = vec3(dot(bones[b], v), dot(bones[b + 1], v), dot(bones[b + 2], v));
 	NORMAL = normalize(vec3(dot(bones[b].xyz, NORMAL), dot(bones[b + 1].xyz, NORMAL), dot(bones[b + 2].xyz, NORMAL)));

@@ -13,10 +13,10 @@
 ## Герои: четыре папки в `scripts/hero`
 | Папка | Что внутри | Знает о картинке |
 |---|---|---|
-| `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская | нет |
-| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `SortieStrike`, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
+| `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская, `Trial` проба оружия | нет |
+| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `SortieStrike`, `Spirit` дух, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
 | `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence` | нет |
-| `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `HeroLook` | это она и есть |
+| `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `StrikeFx`, `MoodIcon`, `HeroLook`, `TrialScreen` | это она и есть |
 
 Порядок людей: `HeroMaker` → `HeroStore` (`user://heroes.json`) → `HeroesScreen` → `Sortie` → `SortieView`. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
 `tests/arch_test.gd` следит: расчёт не обращается к картинке, названий врагов и ремёсел в коде нет, файлы не длиннее 600 строк.
@@ -25,7 +25,8 @@
 | Хочу поменять | Файл |
 |---|---|
 | нового врага вылазки или его нрав, вид, предел в мастерской | `assets/content/foes.json` |
-| удары, серии, длину оружия, общие числа боя | `assets/content/combat.json` |
+| удары, их время и дальность, набор ударов оружия, ответы на удар, общие числа боя | `assets/content/combat.json` (`moves`, `arms`, `answers`) |
+| движения тела в ударе и защите | `assets/content/clips.json`; посмотреть лентой: `tests/clip_shots.gd` |
 | ремесло: приём, кто лечит, кто жжёт, внешность | `assets/content/trades.json` (`special`, `heals`, `casts`, `prey`, `beards`, `hat`) |
 | черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
 | шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
@@ -43,10 +44,13 @@
 | решения героя, слушает ли знак | `sortie/mind.gd` (`think`, `heed`, `words`) |
 | кого бить, приёмы ремёсел, спасение | `sortie/sortie_hero.gd` |
 | поведение врага, замыслы высадки | `sortie/sortie_foe.gd` |
-| удары, защита, стрелы | `sortie/sortie_strike.gd` |
+| какой удар и какой ответ выбрать, дистанция | `sortie/duel.gd` |
+| попадание, отбив, стрелы | `sortie/sortie_strike.gd` |
+| страх, отвага, паника, ярость | `sortie/spirit.gd`, значки `moods` в `look.json` |
+| остров и пределы «Пробы оружия» | `rules.json`, раздел `trial`, `core/trial.gd` |
 | раны и смерть | `sortie/sortie_hurt.gd` |
 | ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |
-| позы и удары на экране | `view/hero_rig.gd`, модели `tools/art/heroes.py` |
+| перевод движений в кости и след удара | `view/hero_rig.gd`, `view/strike_fx.gd`, модели `tools/art/heroes.py` |
 | парящий осколок: рваный край, каменный клин, обломки, туманная бездна | `tools/art/torn.py`, ключ `torn` в `shores.py` (только вид, клетки и высоты не меняет; лодки на высоте `sea`); бездна: `shaders/abyss.gdshader`, `IslandView._abyss` |
 
 ## Неочевидное

@@ -34,6 +34,9 @@ func _ready() -> void:
 		await _heroes()
 	elif args[0] == "lab":
 		await _lab()
+	elif args[0] == "trial":
+		main.menu()
+		await _trial()
 	elif args[0] == "fits":
 		await _fits()
 	else:
@@ -254,6 +257,64 @@ func _away() -> void:
 
 
 ## Мастерская касаниями: человек, лагерь, враг, регуляторы, вылазка и «Сообщить».
+## «Проба оружия» касаниями: выбор, бой, ещё раз, обратно.
+func _trial() -> void:
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	HeroStore.use("lab")
+	HeroStore.wipe()
+	SortieSave.clear()
+	HeroStore.use("")
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
+	await _press("Мастерская")
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "мастерская")
+	var before := FileAccess.get_file_as_string(HeroStore.path)
+	await _press("Проба оружия")
+	await _until(func() -> bool: return main.screen is TrialScreen and main.fade.color.a < 0.05, "проба оружия")
+	for n: String in ["more_bow", "more_e_grunt", "more_e_bow"]:
+		await _tap((main.screen._root.find_child(n, true, false) as Control).get_global_rect().get_center())
+		await _frames(3)
+	print("ok состав выбран" if Trial.count(Trial.ours) == 3 and Trial.count(Trial.them) == 4 else "FAIL состав: %s %s" % [Trial.ours, Trial.them])
+	await _check_fit("выбор для пробы")
+	await _snap("/tmp/shots/t_pick.png")
+	await _press("Бой")
+	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "бой")
+	var b: SortieScreen = main.screen
+	b.set_process(false)
+	while b.so.foes.is_empty():
+		b.so.step(1.0 / 60.0)
+	print("ok только выбранные" if b.so.heroes.all(func(o: Body) -> bool: return o.style in ["shield", "great", "bow"]) and b.so.foes.size() == 4 else "FAIL бойцы: %s, врагов %d" % [b.so.heroes.map(func(o: Body) -> String: return o.style), b.so.foes.size()])
+	var shot := 0
+	RenderingServer.render_loop_enabled = false   # между снимками рисовать незачем
+	while b.so.result == 0 and b.so.time < 90.0:
+		b._process(1.0 / 60.0)
+		main.world.camera._process(1.0 / 60.0)
+		var hot := b.so.heroes.filter(func(o: Body) -> bool: return Duel.MOVES.has(o.act) and o.foe != null and o.foe.pos.distance_to(o.pos) < 1.6)
+		if shot < 12 and b.so.steps % 8 == 0 and not hot.is_empty():
+			var at: Vector3 = hot[0].v3(0.35)
+			main.world.camera.view(0.4, 0.5, 3.0, Vector3(at.x, 0, at.z) + Vector3(sin(0.4), 0, cos(0.4)) * ((2.2 - at.y) / tan(0.5)))
+			RenderingServer.render_loop_enabled = true
+			await _snap("/tmp/shots/t_%d.png" % shot)
+			RenderingServer.render_loop_enabled = false
+			shot += 1
+	RenderingServer.render_loop_enabled = true
+	b.set_process(true)
+	await _frames(3)
+	print("ok бой кончился за %d с" % b.so.time if b.so.result != 0 else "FAIL бой не кончился")
+	await _check_fit("конец пробы")
+	await _snap("/tmp/shots/t_end.png")
+	var old := b.get_instance_id()
+	await _press("Заново")
+	await _until(func() -> bool: return main.screen is SortieScreen and main.screen.get_instance_id() != old and main.fade.color.a < 0.05, "ещё раз")
+	print("ok тот же бой заново" if main.screen.so.heroes.size() == 3 else "FAIL заново")
+	await _press("Настроить")
+	await _until(func() -> bool: return main.screen is TrialScreen and main.fade.color.a < 0.05, "снова выбор")
+	await _press("Назад")
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "обратно в мастерскую")
+	print("ok мастерская не тронута" if FileAccess.get_file_as_string(HeroStore.path) == before and HeroRules.now.them.is_empty() else "FAIL мастерская изменилась")
+	HeroStore.wipe()
+	HeroStore.use("")
+
+
 func _lab() -> void:
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
 	HeroStore.use("lab")

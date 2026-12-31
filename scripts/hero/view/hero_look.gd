@@ -24,6 +24,16 @@ static func foe(cls: String, n: int) -> Dictionary:
 		"weapon": c.weapon, "off": c.off, "skin": ["d9b79a", "c9a58c", "b08a72"][n % 3], "hair_color": ["4a4254", "8a5a34", "9a9aa2"][n % 3], "cloth": c.cloth, "trim": c.trim, "shield": c.trim}
 
 
+## На сколько оружие выступает вперёд от кисти.
+static func reach(look: Dictionary) -> float:
+	_load()
+	var part: Array = _parts.get("w_" + String(look.weapon), [])
+	var far := 0.0
+	for v: Vector3 in part[Mesh.ARRAY_VERTEX] if not part.is_empty() else PackedVector3Array():
+		far = maxf(far, v.z)
+	return maxf(0.0, far - HeroRig.P_HA[1].z)
+
+
 ## look: sex "m"/"f", trade, face, hair, beard, weapon, off, skin, hair_color, cloth, trim (цвета строками).
 static func build(look: Dictionary) -> ArrayMesh:
 	var key := str(look)

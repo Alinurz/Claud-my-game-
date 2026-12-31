@@ -2,7 +2,7 @@ class_name Sortie
 extends RefCounted
 ## Вылазка: пятеро с именами против отрядов врага. Правила боя и решения бойцов. Работает без окна.
 ## Здесь состояние, знаки Голоса и ход времени. Правила разложены рядом: SortieHero, SortieFoe, SortieStrike,
-## SortieHurt, SortieMove. Решения героев считает Mind. Голос только подаёт знаки: послушать или нет, каждый решает сам.
+## Duel, SortieHurt, SortieMove. Решения героев считает Mind. Голос только подаёт знаки: послушать или нет, каждый решает сам.
 
 signal event(kind: String, at: Vector3, who: Variant)   ## удары, падения, приёмы: для звука и брызг
 signal said(who: Body, mood: String, gist: String)       ## разговоры: слова непонятны, виден только смысл
@@ -10,10 +10,6 @@ signal said(who: Body, mood: String, gist: String)       ## разговоры: 
 static var BLEED: float = Content.combat.bleed     ## столько секунд живёт тяжелораненый без перевязки
 static var CROWD := int(Content.combat.crowd)      ## сколько врагов бьют одного героя одновременно, остальные кружат
 static var SEE: float = Content.combat.see
-## Числа боя лежат в assets/content/combat.json. Удар там: длительность, доля попадания, рывок вперёд, урон,
-## толчок, подброс, скольких задевает, половина угла.
-static var MOVES: Dictionary = Content.combat.moves
-static var COMBO: Dictionary = Content.combat.combo
 static var FOE_HP: float = Content.combat.foe_hp    ## во столько раз враг живучее, чем в больших битвах
 static var FOE_DMG: float = Content.combat.foe_dmg
 
@@ -32,6 +28,7 @@ var camp := Vector2.ZERO
 var pier := Vector2.ZERO
 var pier_end := Vector2.ZERO
 var boat_t := 0.0
+var trial := false            ## «Проба оружия»: ни лодки, ни подкреплений, бой до последнего
 var boat_in := false
 var boat_left := 0.0
 var leaving := false
@@ -71,7 +68,8 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 	camp = Content.v2(isle.camp)
 	pier = Content.v2(isle.pier)
 	pier_end = Content.v2(isle.pier_end)
-	boat_t = isle.boat_at
+	boat_t = isle.get("boat_at", INF)
+	trial = isle.has("trial")
 	var i := 0
 	for h: Dictionary in team:
 		var b := Body.new()
@@ -167,8 +165,11 @@ func _warned(asked: Array, at: Vector2) -> Array[Body]:
 		b.sign_t = time
 		b.agreed = w[0] != "deaf"
 		b.think = 0.0
+		b.path_t = 0.0
+		if w[0] != "bold":   # решил сейчас, значит и идёт сейчас, а не когда надоест стоять
+			b.last_act = 0.0
 		Mind.reveal(self, b, w[2])
-		say(b, {"deaf": "refuse", "bold": "angry", "shun": "alarm"}.get(w[0], "alarm"), w[1])
+		say(b, w[0], w[1])
 		if b.agreed:
 			yes.append(b)
 			z.who.append(b.id)
@@ -310,7 +311,10 @@ func _story(dt: float) -> void:
 	while wave < waves.size() and time >= float(waves[wave][0]):
 		SortieFoe.land(self, waves[wave][1], waves[wave][2])
 		wave += 1
-	if not boat_in:
+	if trial:
+		if wave >= waves.size() and foes.all(func(f: Body) -> bool: return f.dead):
+			result = 1
+	elif not boat_in:
 		boat_t = maxf(0.0, float(isle.boat_at) - time)
 		if boat_t <= 0.0:
 			boat_in = true
@@ -350,6 +354,8 @@ func _live(b: Body, dt: float) -> void:
 	b.cool -= dt
 	b.skill_cd -= dt
 	b.guard_t -= dt
+	if b.team == 0:
+		Spirit.live(self, b, dt)
 	b.turn_t -= dt
 	b.slow -= dt
 	b.stun = maxf(0.0, b.stun - dt)

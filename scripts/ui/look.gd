@@ -17,6 +17,11 @@ static func px(name: String) -> int:
 	return int(_t.px[name])
 
 
+## Цвет значка настроения или решения.
+static func mood(kind: String) -> Color:
+	return _colors[_t.moods[kind]]
+
+
 ## Брызги: [цвет, размер, скорость].
 static func puff(kind: String) -> Array:
 	var p: Array = _puffs[kind]

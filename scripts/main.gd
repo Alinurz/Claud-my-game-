@@ -122,6 +122,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 	_set_screen(s)
 	s.setup(store, world, news)
 	s.left.connect(menu)
+	s.trial.connect(trial)
 	s.go.connect(func(team: Array) -> void: sortie(s.store, team))
 	_cover(0.0)
 
@@ -148,6 +149,33 @@ func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	await res.closed
 	res.queue_free()
 	heroes(store, news)
+
+
+## «Проба оружия»: выбор и бой на ровной площадке. Ничего не сохраняет, обратно в мастерскую.
+func trial() -> void:
+	await open_world(Trial.ISLE, "clear")
+	world.camera.view(0.0, deg_to_rad(41), 9.0, Vector3.ZERO)
+	world.camera.input_enabled = false
+	var s := TrialScreen.new()
+	_set_screen(s)
+	s.setup()
+	s.left.connect(heroes)
+	s.go.connect(_trial_fight)
+	_cover(0.0)
+
+
+func _trial_fight() -> void:
+	await open_world(Trial.ISLE, "clear")
+	HeroRules.now = Trial.rules()
+	var b := SortieScreen.new()
+	b.demo = true
+	_set_screen(b)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	b.setup(world, Trial.team(rng), randi(), 1.0, {}, Trial.foe_level())
+	b.again.connect(_trial_fight)
+	b.left.connect(trial)
+	_cover(0.0)
 
 
 func walk(told := "") -> void:

@@ -2,7 +2,8 @@
 
 Герой смотрит в +Z, рост около 0,64, руки опущены, оружие в кулаке смотрит вперёд.
 UV.y = номер кости + 16 * краска. Кости: 0 грудь, 1 таз, 2 левое бедро, 3 левая голень, 4 правое бедро, 5 правая голень,
-6 левое плечо, 7 левое предплечье, 8 правое плечо, 9 правое предплечье, 10 голова, 11 плащ, 12 правая кисть с оружием, 13 левая кисть.
+6 левое плечо, 7 левое предплечье, 8 правое плечо, 9 правое предплечье, 10 голова, 11 плащ, 12 правая кисть с оружием, 13 левая кисть,
+14 середина тетивы (за неё тянет правая рука), 15 стрела на тетиве.
 Краска: 0 как есть, 1 кожа, 2 волосы, 3 ткань, 4 вторая ткань. Крашеные детали здесь серые, цвет даёт игра.
 Левая сторона +X, правая -X.
 """
@@ -11,7 +12,7 @@ import numpy as np
 from common import Mesh, box, beam, lathe, blob, rot, hexc, save
 from props import OUT
 
-CHEST, PELV, THL, SHL, THR, SHR, UAL, FAL, UAR, FAR, HEAD, CAPE, WR, WL = range(14)
+CHEST, PELV, THL, SHL, THR, SHR, UAL, FAL, UAR, FAR, HEAD, CAPE, WR, WL, STRING, ARROW = range(16)
 SKIN, HAIR, CLOTH, TRIM = 1, 2, 3, 4
 STEEL, STEEL_D, IRON, LEATHER, LEATHER_D, WOOD, WOOD_D, GOLD = '#cbd3dc', '#8f9bab', '#6d7686', '#8f6547', '#5f4437', '#9a6e4c', '#6b4b3a', '#e3b84f'
 HAND_R, HAND_L = np.array([-.135, .19, .02]), np.array([.135, .19, .02])
@@ -176,7 +177,7 @@ def blade(m, h, L, w=.036, bone=WR, col=STEEL, guard=.05, grip=.05, tip=.82):
     z = h[2]; m.p(beam(h - [0, 0, grip], h + [0, 0, .035], .019), LEATHER_D, bone); m.p(blob(.016, 1, (1, 1, 1), 0, rng(1), h - [0, 0, grip + .008]), GOLD, bone)
     m.p(beam(h + [0, guard, .035], h + [0, -guard, .035], .017), GOLD, bone)
     a = h + [0, 0, .04]; k = .0075
-    V = [a + [0, w / 2, 0], a + [0, -w / 2, 0], a + [k, 0, 0], a - [k, 0, 0], a + [0, w * .42, L * tip], a + [0, -w * .42, L * tip], a + [k, 0, L * tip], a - [k, 0, L * tip], a + [0, 0, L]]
+    V = [a + [0, w / 2, 0], a + [0, -w / 2, 0], a + [k, 0, 0], a - [k, 0, 0], a + [0, w * .42, L * tip], a + [0, -w * .42, L * tip], a + [k, 0, L * tip], a + [-k, 0, L * tip], a + [0, 0, L]]
     F = [(0, 6, 2), (0, 4, 6), (1, 2, 6), (1, 6, 5), (0, 3, 7), (0, 7, 4), (1, 7, 3), (1, 5, 7), (4, 8, 6), (6, 8, 5), (4, 7, 8), (7, 5, 8)]
     F = F + [(p, r_, q) for p, q, r_ in F]; m.p((np.array(V), F), col, bone, 0, .05)
 
@@ -234,7 +235,14 @@ def weapon(kind):
         h = HAND_L; pts = [h + np.array([0, .235 * math.sin(t), .085 * math.cos(t) - .035]) for t in np.linspace(-1.4, 1.4, 9)]
         for i, (a, b) in enumerate(zip(pts, pts[1:])):
             m.p(beam(a, b, .017 + .008 * (i in (3, 4)), .016), WOOD if i not in (3, 4) else LEATHER, WL)
-        m.p(beam(pts[0], pts[-1], .004), '#f3ecda', WL)
+        mid = (pts[0] + pts[-1]) / 2                 # середина тетивы идёт за рукой, концы держит лук
+        for q in (pts[0], pts[-1]):
+            for e in ([.002, 0, 0], [0, 0, .002]):
+                e = np.array(e); V = np.array([q - e, q + e, mid - e, mid + e])
+                m.p((V, [(0, 1, 3), (0, 3, 2), (0, 3, 1), (0, 2, 3)]), '#f3ecda', WL); w = m.wind[-1]; w[np.abs(m.tri[-1][:, :, 1] - mid[1]) < .001] = STRING
+        m.p(beam(mid, mid + [0, 0, .36], .009), WOOD, ARROW); m.p(beam(mid + [0, 0, .35], mid + [0, 0, .4], .02, .008), STEEL, ARROW)
+        for r in (0, math.pi / 2):
+            m.p((np.array([[-.018, .012, 0], [.018, .012, 0], [.012, .075, 0], [-.012, .075, 0]]) @ rot(ry=r).T @ rot(rx=math.pi / 2).T + mid, [(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)]), '#efe6d2', ARROW)
     return m
 
 

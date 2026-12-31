@@ -5,7 +5,6 @@ extends Node3D
 signal shaken(k: float)
 
 const LOOKS := 3                   ## разных лиц у каждого вида врагов
-static var MOODS := {"talk": Look.color("teal"), "laugh": Look.color("mood_laugh"), "sad": Look.color("mood_sad"), "angry": Look.color("life_low"), "alarm": Look.color("mood_alarm"), "help": Look.color("good"), "pain": Look.color("life_bleeding"), "fear": Look.color("feeling"), "joy": Look.color("mood_laugh")}
 static var SHOT_COLORS := {"arrow": Look.color("trail_arrow"), "harpoon": Look.color("trail_harpoon"), "fire": Look.color("trail_fire"), "spark": Look.color("trail_spark")}
 
 var so: Sortie
@@ -15,26 +14,20 @@ var slow := 1.0                    ## замедление ярких мгнов
 var chosen: Array = []             ## кого выбрал Голос
 var _idle: Dictionary = {}         ## свободные тела врагов: вид -> [HeroRig]
 var _rings: MultiMesh
-var _stains: MultiMesh
-var _dry: MultiMesh
-var _slashes: MultiMesh
 var _arrows: MultiMesh
 var _trails: MultiMesh
-var _stain: Array = []
-var _dry_n := 0
-var _cuts: Array = []
 var _stuck: Array = []
-var _puffs: Array[CPUParticles3D] = []
-var _puff := 0
 var _fires: Array[CPUParticles3D] = []
 var _arrow: MultiMesh
 var _boat: Node3D
 var _climbs := Climbs.new()
+var fx := StrikeFx.new()           ## следы ударов, кровь, пыль
 var _boat_k := 0.0
 var _sail := 0.0
 var _slow_t := 0.0
 var _slow_gap := 0.0
 var _clock := 0.0
+var _uncover_t := 0.0
 var _bubbles: Dictionary = {}
 var _graves: Dictionary = {}
 
@@ -51,17 +44,8 @@ func setup(s: Sortie, w: World) -> void:
 		for i in LOOKS:
 			_idle["%s%d" % [c, i]] = [_raider(c, i)]
 	_rings = Draw.marks(self, 1.0, 0.9, 12, 0.3)
-	_stains = Draw.marks(self, 0.0, 0.9, 120, 0.12)
-	var flat := PlaneMesh.new()
-	flat.size = Vector2.ONE
-	var dried := ShaderMaterial.new()
-	dried.shader = preload("res://shaders/blood.gdshader")
-	dried.render_priority = -1
-	_dry = Draw.multi(self, flat, dried, 90, true, false, false)
-	var arc := ShaderMaterial.new()
-	arc.shader = preload("res://shaders/slash.gdshader")
-	arc.render_priority = 2
-	_slashes = Draw.multi(self, flat, arc, 40, true, false, false)
+	add_child(fx)
+	fx.setup(so.data)
 	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), world.island.surface, 80)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.022, 0.022, 0.6)
@@ -75,19 +59,18 @@ func setup(s: Sortie, w: World) -> void:
 	am.vertex_color_use_as_albedo = true
 	am.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_arrow = Draw.multi(self, FxShapes.arrow_mesh(), am, 6, true, false, false)
-	for i in 22:
-		_puffs.append(FxShapes.puff_node(self))
 	for i in 3:
 		_fires.append(FxShapes.fire_node(self, 0.8))
-	var camp := FxShapes.fire_node(self, 0.55)
-	camp.position = Vector3(so.camp.x, so.data.height_at(so.camp) + 0.12, so.camp.y)
-	camp.emitting = true
-	var glow := OmniLight3D.new()
-	glow.light_color = Look.color("camp_glow")
-	glow.light_energy = 1.4
-	glow.omni_range = 5.0
-	glow.position = camp.position + Vector3(0, 0.9, 0)
-	add_child(glow)
+	if not so.trial:
+		var camp := FxShapes.fire_node(self, 0.55)
+		camp.position = Vector3(so.camp.x, so.data.height_at(so.camp) + 0.12, so.camp.y)
+		camp.emitting = true
+		var glow := OmniLight3D.new()
+		glow.light_color = Look.color("camp_glow")
+		glow.light_energy = 1.4
+		glow.omni_range = 5.0
+		glow.position = camp.position + Vector3(0, 0.9, 0)
+		add_child(glow)
 	_boat = MeshInstance3D.new()
 	_boat.mesh = IslandView.mesh_of("boat")
 	_boat.material_override = world.island.surface
@@ -108,6 +91,11 @@ func present(dt: float) -> void:
 	for b: Body in so.heroes:
 		_hero(b, rigs[b], dt * slow)
 	_foes(dt * slow)
+	fx.present(dt * slow)
+	_uncover_t -= dt
+	if _uncover_t <= 0.0:
+		_uncover_t = 0.15
+		_uncover()
 	_draw_marks()
 	_draw_shots()
 	_draw_boat(dt)
@@ -124,6 +112,15 @@ func present(dt: float) -> void:
 			_bubbles.erase(b)
 
 
+## Деревья, шатры и стены перед бойцами просвечивают.
+func _uncover() -> void:
+	var people := PackedVector3Array()
+	for b: Body in so.heroes + so.foes:
+		if not b.dead and not b.aboard:
+			people.append(b.v3(0.35))
+	world.island.uncover(world.camera.global_position, people)
+
+
 func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	if b.dead and _graves.has(b):
 		return
@@ -133,7 +130,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	r.stiff = 240.0
 	r.damp = 22.0
 	var xf := Transform3D(Basis(Vector3.UP, b.face), Vector3(b.pos.x, b.y, b.pos.y))
-	var clip := SortieStrike.clip_of(b) if b.act != "" else ""
+	var clip := String(Duel.MOVES.get(b.act, {}).get("clip", b.act))
 	var pale := clampf(1.0 - b.hp / b.max_hp, 0.0, 1.0)
 	if b.dead and b.team == 1:
 		g = _lying(g, r, b)
@@ -149,31 +146,6 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		else:
 			xf.basis = xf.basis * Basis(Vector3.RIGHT, -PI * 0.5)
 			xf.origin.y += 0.085
-	elif b.act == "roll":
-		var k := clampf(b.act_t / b.act_len, 0.0, 1.0)
-		if b.act_t > 0.0:
-			g[HeroRig.ROOT] = Vector3(0, -0.07, 0)
-			g[HeroRig.CHEST] = Vector3(0.9, 0, 0)
-			g[HeroRig.HEAD] = Vector3(0.5, 0, 0)
-			g[HeroRig.FOOT_L] = Vector3(0.05, 0.1, 0.1)
-			g[HeroRig.FOOT_R] = Vector3(-0.05, 0.12, 0.08)
-			g[HeroRig.HAND_R] = Vector3(-0.13, 0.28, 0.1)
-			g[HeroRig.HAND_L] = Vector3(0.13, 0.28, 0.1)
-			r.stiff = 700.0
-			r.damp = 40.0
-			xf.basis = Basis(Vector3.UP, atan2(b.run.x, b.run.y))
-			xf = _spin(xf, TAU * (k * k * (3.0 - 2.0 * k)), 0.2)
-	elif b.act == "hop":   # отскок: ноги вместе, корпус назад, руки в стороны
-		var k := clampf(b.act_t / b.act_len, 0.0, 1.0)
-		if b.act_t > 0.0:
-			g[HeroRig.ROOT] = Vector3(0, 0.15 * sin(k * PI) - 0.02, -0.03)
-			g[HeroRig.CHEST] = Vector3(0.5, 0, 0)
-			g[HeroRig.HEAD] = Vector3(-0.4, 0, 0)
-			g[HeroRig.FOOT_L] = Vector3(0.05, 0.08 + 0.12 * sin(k * PI), 0.1)
-			g[HeroRig.FOOT_R] = Vector3(-0.05, 0.06 + 0.12 * sin(k * PI), 0.05)
-			g[HeroRig.HAND_L] = Vector3(0.24, 0.4, 0.05)
-			r.stiff = 700.0
-			r.damp = 40.0
 	elif b.lying > 0.0 or b.air:
 		g = _lying(g, r, b)
 		if b.air:
@@ -193,22 +165,31 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		g[HeroRig.FOOT_R] = Vector3(-0.06, 0.05, -0.12)
 		g[HeroRig.HAND_L] = Vector3(0.05, 0.25 + 0.02 * sin(_clock * 6.0), 0.2)
 		g[HeroRig.HAND_R] = Vector3(-0.06, 0.25 + 0.02 * cos(_clock * 6.0), 0.2)
-	elif clip != "" and r.has_clip(clip):
-		g = r.clip(clip, clampf(b.act_t / b.act_len, 0.0, 1.0))
+	elif clip != "" and b.act_t > 0.0 and r.has_clip(clip):
+		g = r.clip(clip, Duel.beat(b))
+		if b.act == "roll":
+			var k := b.act_t / b.act_len
+			xf.basis = Basis(Vector3.UP, atan2(b.run.x, b.run.y))
+			xf = _spin(xf, TAU * (k * k * (3.0 - 2.0 * k)), 0.2)
+		elif b.act in ["aside", "lean"] and b.run.dot(b.dir().orthogonal()) > 0.0:   # в другую сторону
+			g[HeroRig.ROOT].x *= -1.0
+			g[HeroRig.TURN].z *= -1.0
+			g[HeroRig.PELV].z *= -1.0
+			g[HeroRig.CHEST].z *= -1.0
+			g[HeroRig.HEAD].z *= -1.0
 		r.stiff = 1100.0
 		r.damp = 52.0
 	elif b.jolt_t < 0.4 and b.stun > 0.0:
-		g = r.clip("hurt", clampf(b.jolt_t / 0.4, 0.0, 1.0))
+		g = r.clip("hurt", clampf(b.jolt_t / 0.2, 0.0, 2.0))
 		r.stiff = 600.0
 		r.damp = 32.0
-	elif b.guard_t > 0.0:
-		g = r.clip("parry", 0.3)
 	else:
 		if b.amp > 0.02:
 			r.phase = b.walk
 		r.gait(g, b.amp, ready, b.side)
 		if b.plan == "flee" or b.falls > 0:
 			g[HeroRig.CHEST] += Vector3(0.18, 0.0, 0.1)
+		_bearing(b, g)
 		if b.carried:
 			g[HeroRig.HAND_L] = Vector3(0.14, 0.48, 0.04)
 			g[HeroRig.CHEST] += Vector3(0.22, 0, -0.08)
@@ -226,12 +207,36 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	if b.size != 1.0:
 		xf.basis = xf.basis.scaled_local(Vector3.ONE * b.size)
 	r.transform = xf
-	r.mat.set_shader_parameter("flash", Vector3(0.75, 0.55, 0.5) * b.flash * 0.7)
+	r.mat.set_shader_parameter("flash", Vector3(0.75, 0.55, 0.5) * b.flash * 0.4)
 	r.mat.set_shader_parameter("pale", 1.0 if b.dead else pale * 0.8 if b.down else maxf(0.0, pale - 0.4))
 	r.mat.set_shader_parameter("rim", 1.6 if chosen.has(b) else 0.0)
 	r.settle(dt)
+	var m: Dictionary = Duel.MOVES.get(b.act, {})
+	if m.get("kind", "") in ["cut", "stab", "chop"] and not m.has("bare"):
+		var beat := Duel.beat(b)
+		if beat > 0.72 and beat < 1.4:
+			fx.sweep(b, r)
 	if b.team == 0 and b.dead and b.dead_t > 5.0:
 		_bury(b, r)
+
+
+## Осанка по духу: испуганный сжался и дрожит, храбрый расправил плечи, разъярённый подался вперёд.
+func _bearing(b: Body, g: PackedVector3Array) -> void:
+	match b.spirit:
+		"fear", "panic":
+			var shake := Vector3(sin(_clock * 47.0 + b.id), cos(_clock * 53.0), 0) * (0.007 if b.spirit == "fear" else 0.012)
+			g[HeroRig.ROOT].y -= 0.025
+			g[HeroRig.CHEST].x += 0.2
+			g[HeroRig.HEAD] += Vector3(-0.12, 0.25 * sin(_clock * 3.1 + b.id), 0)
+			g[HeroRig.HAND_R] += shake
+			g[HeroRig.HAND_L] += Vector3(-0.02, 0.04, -0.02) - shake
+		"brave":
+			g[HeroRig.CHEST].x -= 0.14
+			g[HeroRig.HEAD].x -= 0.04
+			g[HeroRig.HAND_R].y += 0.02
+		"rage":
+			g[HeroRig.CHEST].x += 0.16 + 0.05 * sin(_clock * 9.0)
+			g[HeroRig.HEAD].x -= 0.1
 
 
 func _spin(xf: Transform3D, a: float, h := 0.26) -> Transform3D:
@@ -262,7 +267,7 @@ func _bury(b: Body, r: HeroRig) -> void:
 	m.rotation.y = b.face
 	add_child(m)
 	_graves[b] = m
-	puff(b.v3(0.2), "grave")
+	fx.puff(b.v3(0.2), "grave")
 
 
 ## Враг сделан из тех же костей, что и герой, поэтому замахивается рукой, а не всем телом.
@@ -319,50 +324,26 @@ func _fallen(b: Body, g: PackedVector3Array, r: HeroRig, xf: Transform3D) -> Tra
 	return xf
 
 
-func _mark(mm: MultiMesh, i: int, p: Vector3, size: float, c: Color) -> void:
-	mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(size, 1, size)), p))
-	mm.set_instance_color(i, Color(c.srgb_to_linear(), c.a))
-
-
 func _draw_marks() -> void:
 	var n := 0
 	for b: Body in so.heroes:
 		if b.dead or b.aboard or b.board > 0.0:
 			continue
 		if chosen.has(b):
-			_mark(_rings, n, b.v3(0.04), 0.78 + 0.05 * sin(_clock * 5.0), Look.color("ring_chosen"))
+			Draw.mark(_rings, n, b.v3(0.04), 0.78 + 0.05 * sin(_clock * 5.0), Look.color("ring_chosen"))
 			n += 1
 			if b.ordered == "go" and n < 9:
-				_mark(_rings, n, Vector3(b.order_at.x, so.data.height_at(b.order_at) + 0.05, b.order_at.y), 0.5, Look.color("ring_order"))
+				Draw.mark(_rings, n, Vector3(b.order_at.x, so.data.height_at(b.order_at) + 0.05, b.order_at.y), 0.5, Look.color("ring_order"))
 				n += 1
 		elif b.down:
-			_mark(_rings, n, b.v3(0.04), 0.95 + 0.1 * sin(_clock * 6.0), Look.color("ring_down"))
+			Draw.mark(_rings, n, b.v3(0.04), 0.95 + 0.1 * sin(_clock * 6.0), Look.color("ring_down"))
 			n += 1
 	for z in so.zones:
 		if n < 12:
-			_mark(_rings, n, Vector3(z.pos.x, so.data.height_at(z.pos) + 0.06, z.pos.y), z.r * 2.0, Color(Look.color("ring_danger"), 0.32 * minf(1.0, z.t * 0.3)))
+			Draw.mark(_rings, n, Vector3(z.pos.x, so.data.height_at(z.pos) + 0.06, z.pos.y), z.r * 2.0, Color(Look.color("ring_danger"), 0.32 * minf(1.0, z.t * 0.3)))
 			n += 1
 	_rings.visible_instance_count = n
 	_draw_signs()
-	while not _stain.is_empty() and _clock - float(_stain[0][2]) > 9.0:
-		_stain.pop_front()
-	for i in _stain.size():
-		var s: Array = _stain[i]
-		var age := (_clock - float(s[2])) / 9.0
-		_mark(_stains, i, s[0], s[1] * minf(1.0, 0.4 + age * 12.0), Color(Look.color("blood"), 0.75 * (1.0 - age * age)))
-	_stains.visible_instance_count = _stain.size()
-	while not _cuts.is_empty() and _clock - float(_cuts[0][4]) > 0.22:
-		_cuts.pop_front()
-	while _cuts.size() > 40:
-		_cuts.pop_front()
-	for i in _cuts.size():
-		var s: Array = _cuts[i]
-		var age := clampf((_clock - float(s[4])) / 0.22, 0.0, 1.0)
-		var to: Vector3 = s[1]
-		var k: float = s[2] * (0.75 + 0.45 * age)
-		_slashes.set_instance_transform(i, Transform3D(Basis(Vector3(k, 0, 0), Vector3.UP, to), s[0] + to * age * 0.15))
-		_slashes.set_instance_color(i, Color((s[3] as Color).srgb_to_linear(), 1.0 - age))
-	_slashes.visible_instance_count = _cuts.size()
 
 
 ## Стрелка с неба: падает на место и растворяется.
@@ -389,7 +370,7 @@ func _draw_shots() -> void:
 			_arrows.set_instance_transform(n, xf)
 			n += 1
 		elif s.kind == "fire":
-			puff(s.p, "fire_trail")
+			fx.puff(s.p, "fire_trail")
 		_trails.set_instance_transform(t, Transform3D(xf.basis * (1.6 if s.kind == "fire" else 0.7), (s.p as Vector3) - (s.v as Vector3).normalized() * 0.4))
 		_trails.set_instance_color(t, SHOT_COLORS[s.kind])
 		t += 1
@@ -440,20 +421,26 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			var o: Body = who[1]
 			var heavy: bool = who[2]
 			var to := Vector3(o.jolt.x, 0.0, o.jolt.y).normalized() if o.jolt != Vector2.ZERO else Vector3.UP
-			puff(at, "blood_heavy" if heavy else "blood", Vector3(to.x, 0.55, to.z))
-			_bleed(o, to, heavy)
-			if a and _cuts.size() < 40:
-				_cuts.append([at + Vector3(0, 0.05, 0), to.rotated(Vector3.UP, randf_range(-0.8, 0.8)), randf_range(0.8, 1.0) * (1.5 if heavy else 1.0), Look.color("cut_ours") if a.team == 0 else Look.color("cut_theirs"), _clock])
+			fx.puff(at, "blood_heavy" if heavy else "blood", Vector3(to.x, 0.55, to.z))
+			fx.bleed(o, to, heavy)
 			Sfx.at("hit_heavy" if heavy else "hit", at)
 			if rigs.has(o):
 				rigs[o].vel[HeroRig.CHEST] += Vector3(-9.0, randf_range(-8, 8), randf_range(-5, 5))
 			if heavy:
 				shaken.emit(0.25)
-		"clash":
-			puff(at, "clash")
-			_cuts.append([at, Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU), 0.7, Look.color("cut_clash"), _clock])
-			Sfx.at("clash", at)
-			shaken.emit(0.15)
+		"block", "clash":
+			fx.puff(at, "sparks", Vector3(0, 0.6, 0) + (who[1] as Body).v3().direction_to((who[0] as Body).v3()))
+			Sfx.at(kind, at)
+			if who[2]:
+				fx.puff((who[1] as Body).v3(0.05), "land")
+				shaken.emit(0.2)
+		"broken":
+			fx.puff(at, "clash")
+			Sfx.at("hit_heavy", at)
+		"miss":
+			fx.missed(who)
+			if Duel.MOVES[(who as Body).act].kind == "chop":   # тяжёлое ушло в землю
+				fx.puff((who as Body).v3() + Vector3(sin(who.face), 0.1, cos(who.face)) * 0.7, "land")
 		"kill":
 			Sfx.at("kill", at)
 		"many":
@@ -461,28 +448,33 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			shaken.emit(0.5)
 			Sfx.at("many", at)
 		"slam":
-			puff(at + Vector3(0, 0.1, 0), "slam")
+			fx.puff(at + Vector3(0, 0.1, 0), "slam")
 			shaken.emit(0.7)
 			Sfx.at("slam", at)
 		"blast":
-			puff(at, "blast")
-			puff(at + Vector3(0, 0.2, 0), "blast_core")
+			fx.puff(at, "blast")
+			fx.puff(at + Vector3(0, 0.2, 0), "blast_core")
 			shaken.emit(0.45)
 			Sfx.at("blast", at)
+		"spirit":
+			if not _bubbles.has(who):
+				var u := RuneBubble.new()
+				u.mood = who.spirit
+				u.plain = true
+				u.life = 2.0
+				add_child(u)
+				_bubbles[who] = u
 		"stumble", "bowl":
-			puff(at + Vector3(0, 0.06, 0), "fall")
+			fx.puff(at + Vector3(0, 0.06, 0), "fall")
 			Sfx.at("stumble", at)
 		"jeer":
 			Sfx.at("jeer", at)
 		"roll", "land":
-			puff(at + Vector3(0, 0.06, 0), "land")
+			fx.puff(at + Vector3(0, 0.06, 0), "land")
 			if kind == "land":
 				Sfx.at("land", at)
 		"heal", "raise":
-			puff(at + Vector3(0, 0.35, 0), "heal")
-		"block":
-			puff(at, "block")
-			Sfx.at("block", at)
+			fx.puff(at + Vector3(0, 0.35, 0), "heal")
 		"stuck":
 			if (who as Dictionary).kind == "arrow":
 				_stuck.append([_along(at, who.v, 1.4)])
@@ -499,7 +491,7 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 		"tide":
 			_climbs.start(so, rigs)
 			for i in 5:
-				puff(at + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), "tide")
+				fx.puff(at + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), "tide")
 			Sfx.play("tide_splash")
 			Sfx.play("tide_horn")
 		"boat":
@@ -512,30 +504,11 @@ func _moment(sec: float) -> void:
 		_slow_gap = 7.0
 
 
-func _bleed(o: Body, to: Vector3, heavy: bool) -> void:
-	for i in 4 if heavy else 2:
-		var d := to.rotated(Vector3.UP, randf_range(-0.6, 0.6)) * randf_range(0.1, 0.6)
-		var p := o.v3(0.03) + d
-		p.y = so.data.floor_at(Vector2(p.x, p.z), o.y + 0.3) + 0.03
-		if absf(p.y - o.y) > 0.3:
-			continue
-		_stain.append([p, randf_range(0.12, 0.2) * (1.6 if heavy else 1.0), _clock])
-	while _stain.size() > 120:
-		_stain.pop_front()
-	if heavy or randf() < 0.16:
-		var p := o.v3(0.02)
-		if p.y > 0.06:
-			_mark(_dry, _dry_n % 90, p, randf_range(0.25, 0.5) * (1.4 if heavy else 1.0), Look.color("blood_dry"))
-			_dry_n += 1
-			_dry.visible_instance_count = mini(_dry_n, 90)
-
-
 func _on_said(b: Body, mood: String, _gist: String) -> void:
 	if _bubbles.has(b):
 		_bubbles[b].queue_free()
 	var u := RuneBubble.new()
 	u.mood = mood
-	u.tint = MOODS.get(mood, Color.GRAY)
 	u.seed_ = hash(_gist)
 	add_child(u)
 	_bubbles[b] = u
@@ -544,22 +517,3 @@ func _on_said(b: Body, mood: String, _gist: String) -> void:
 ## Облачка рисуются поверх экрана: их место считает экран вылазки.
 func bubbles() -> Dictionary:
 	return _bubbles
-
-
-## Брызги, пыль и искры. Виды лежат в look.json, раздел puffs: [цвет, размер, скорость].
-func puff(at: Vector3, kind: String, dir := Vector3.UP) -> void:
-	var how := Look.puff(kind)
-	var size: float = how[1]
-	var speed: float = how[2]
-	var p := _puffs[_puff]
-	_puff = (_puff + 1) % _puffs.size()
-	p.position = at
-	p.color = how[0]
-	p.direction = dir
-	p.spread = 75.0 if dir == Vector3.UP else 38.0
-	p.scale_amount_min = 0.6 * size
-	p.scale_amount_max = 1.3 * size
-	p.initial_velocity_min = 0.7 * speed
-	p.initial_velocity_max = 1.5 * speed
-	p.gravity = Vector3(0, -2.5 * speed * speed, 0)
-	p.restart()

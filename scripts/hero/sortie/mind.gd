@@ -56,9 +56,9 @@ static func think(s: Sortie, b: Body) -> void:
 	if part < soul.rest and gap < 5.0 and s.count(s.heroes, b.pos, 99.0) > 1 and b.rage <= 0.0:
 		var t := cause(b, "rest")
 		list.rest = [1.3 + (soul.rest - part) * 1.5, "бережёт себя" if t != "" else "еле стоит на ногах", t, null]
-	var z := s.shunned(b, b.pos)
-	if not z.is_empty():
-		list.avoid = [1.25 if z.how[b.id] == "shun" else 0.85, "Голос предупредил об этом месте", "", z]
+	var z := s.shunned(b, b.pos, 0.5 if b.wish == "avoid" else 0.0)
+	if not z.is_empty():   # спиной к врагу, который уже рядом, не уходят
+		list.avoid = [0.85 if gap < 1.6 or z.how[b.id] == "watch" else 1.25, "Голос предупредил об этом месте", "", z]
 	if s.leaving or s.boat_in and s.boat_left < 84.0:
 		list.leave = [1.25, "лодка не будет ждать", "", null]
 	var foe := _enemy(s, b, near, gap)
@@ -197,8 +197,8 @@ static func _why_foe(s: Sortie, b: Body, f: Body) -> void:
 	if Content.foe(f.cls, "big") and b.soul.big > 0.5:
 		b.why = "выбирает самого сильного"
 		reveal(s, b, cause(b, "big"))
-	elif f.foe and f.foe != b and f.foe.team == 0:
-		b.why = "прикрывает: %s" % f.foe.hero.name
+	elif f.foe and f.foe != b and f.foe.team == 0 and f.pos.distance_to(f.foe.pos) < 2.0 and f.pos.distance_to(b.pos) < 2.5:
+		b.why = "помогает: %s" % f.foe.hero.name
 	elif f.hp < f.max_hp * 0.4 and b.soul.finish > 1.5:
 		b.why = "добивает раненого"
 		reveal(s, b, cause(b, "finish"))
@@ -228,7 +228,7 @@ static func _weakness(s: Sortie, b: Body, near: Body) -> void:
 
 static func scare(s: Sortie, b: Body, k: float) -> void:
 	var w: Dictionary = Content.people.weak[b.hero.weak]
-	b.fear = minf(1.8, b.fear + k * s.comfort(b))
+	b.fear = minf(1.8, b.fear + k * s.comfort(b) * (0.5 if b.spirit == "brave" else 1.0))
 	b.dread = w.why
 	if b.fear > 0.55 and not b.weak_seen:
 		b.weak_seen = true
@@ -253,7 +253,11 @@ static func _quiet(s: Sortie, b: Body) -> void:
 				p = w.pos + (s.camp - w.pos).normalized().rotated(s.rng.randf_range(-0.7, 0.7)) * (w.r + 1.3) if w.pos.distance_to(s.camp) > 1.0 else s.camp + Vector2.from_angle(b.id * 1.3) * (w.r + 1.0)
 			elif w.how.get(b.id, "") == "shun" and p.distance_to(w.pos) < w.r + 1.0:
 				p = w.pos + (b.pos - w.pos).normalized() * (w.r + 1.4)
-		b.order_at = s.data.nearest_stand(p + Vector2.from_angle(s.rng.randf() * TAU) * 1.1, s.data.height_at(p) + 0.1)
+		p += Vector2.from_angle(s.rng.randf() * TAU) * 1.1
+		for w in s.zones:
+			if w.how.get(b.id, "") in ["shun", "watch"] and p.distance_to(w.pos) < w.r + 0.7:
+				p = w.pos + (p - w.pos).normalized() * (w.r + 0.7)
+		b.order_at = s.data.nearest_stand(p, s.data.height_at(p) + 0.1)
 		if s.foes.is_empty() and s.time - s.spoke > 7.0 and s.rng.randf() < 0.5:
 			s.chat(b)
 	b.goal = b.order_at

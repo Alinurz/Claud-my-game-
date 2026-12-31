@@ -20,12 +20,16 @@ func _initialize() -> void:
 		var was := {}
 		while so.result == 0 and so.time < 400.0:
 			so.step(1.0 / 60.0)
+			for b in so.foes:
+				if b.role != "":   # сидел в засаде: отсчёт заново
+					was.erase(b)
 			if so.steps % 600 != 0:
 				continue
 			for b in so.heroes + so.foes:
 				if was.has(b) and not b.dead and not b.down and not b.aboard and b.board <= 0.0 and b.role == "" and b.foe and b.foe.up() and (b.team == 1) and b.pos.distance_to(b.foe.pos) > 2.6 and b.pos.distance_to(was[b]) < 0.35 and not b.style == "bow":
 					bad += 1
 					print("зерно %d, %.0f с: %s стоит в (%.1f, %.1f, %.1f), цель %s в (%.1f, %.1f), путь %s" % [sd, so.time, b.cls if b.team else b.hero.name, b.pos.x, b.pos.y, b.y, b.foe.cls if b.foe.team else b.foe.hero.name, b.foe.pos.x, b.foe.pos.y, b.path])
-				was[b] = b.pos
+				if b.role == "":
+					was[b] = b.pos
 	print("Застряли: %d на %d вылазок" % [bad, int(a[1])])
 	quit(1 if bad else 0)

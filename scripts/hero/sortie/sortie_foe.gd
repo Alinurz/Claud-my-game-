@@ -10,7 +10,7 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 	var at := Vector3.ZERO
 	so._party += 1
 	list = list.duplicate()
-	for k in (so.level - 1) / 2:   # чем опаснее, тем многочисленнее и пестрее
+	for k in 0 if so.trial else (so.level - 1) / 2:   # чем опаснее, тем многочисленнее и пестрее
 		var extra: Array = Content.combat.reinforce
 		list.append(extra[(so._party + k) % extra.size()])
 	var plan := SortieFoe.scheme(so, list)
@@ -197,11 +197,6 @@ static func think(so: Sortie, b: Body) -> void:
 	b.foe = best
 
 
-## Враг подставился: оглушён, лежит, промахнулся с размаху или стоит спиной.
-static func open(h: Body, from: Vector2) -> bool:
-	return h.stun > 0.1 or h.lying > 0.0 or h.act != "" and h.struck and h.act_t > h.act_len * 0.5 and h.act_t < h.act_len * 0.85 or absf(angle_difference(h.face, atan2(from.x - h.pos.x, from.y - h.pos.y))) > 1.9
-
-
 ## Ждёт отставших своих, чтобы навалиться вместе. Под стрелами не ждёт.
 static func gather(so: Sortie, b: Body, h: Body, l: float, dt: float) -> bool:
 	if b.wit < 0.35 or l < 3.4 or l > 5.5 or b.wait_t > 4.5 or b.jolt_t < 1.5 or b.mass > 4.0:
@@ -253,8 +248,8 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 	if Content.foe(b.cls, "archer"):
 		if l < 6.0 and l > 1.4 and so.sight(b, h):
 			if b.cool <= 0.0:
-				b.cool = 2.6 + so.rng.randf()
-				SortieStrike.begin(b, "shoot", 1.0)
+				b.cool = 2.9 + so.rng.randf()
+				SortieStrike.begin(b, "shoot", float(Duel.MOVES.shoot.len) * Duel.tempo(b))
 			elif l < 2.2 + 1.4 * b.wit:   # отходит, а сообразительный ещё и за спины своих
 				var o := SortieFoe.comrade(so, b) if b.wit > 0.4 else null
 				if o and not Content.foe(o.cls, "archer") and o.pos.distance_to(b.pos) < 6.0:
@@ -267,7 +262,7 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 		if l > 1.4:
 			SortieMove.walk(so, b, h.pos, dt, 1.0)
 			return
-	var need := b.reach + 0.2
+	var need := Duel.dare(b, h)
 	if SortieFoe.gather(so, b, h, l, dt):
 		return
 	if l > 2.6:
@@ -280,31 +275,24 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 			busy += 1
 	if b.turn_t <= 0.0 and b.cool <= 0.0 and busy < Sortie.CROWD + (1 if b.wit > 0.6 else 0):
 		b.turn_t = 2.4
-	elif b.turn_t <= 0.0 and l < 2.0 and b.act == "" and b.wit > 0.15 and SortieFoe.open(h, b.pos) and so.rng.randf() < dt * 5.0 * b.wit:
+	elif b.turn_t <= 0.0 and l < 2.0 and b.act == "" and b.wit > 0.15 and Duel.open(h, b.pos) and so.rng.randf() < dt * 5.0 * b.wit:
 		b.turn_t = 1.2   # поймал на ошибке: бьёт вне очереди
 		b.cool = 0.0
 	if b.turn_t > 0.0 or h.down:
 		if l < need and b.cool <= 0.0:
-			var brute := Content.foe(b.cls, "big")
-			var n := SortieStrike.choose(so, b, h, l)
-			SortieStrike.begin(b, n, 1.35 if brute else 0.76 if Content.foe(b.cls, "stalker") else lerpf(1.05, 0.82, b.craft))
-			b.cool = b.act_len + so.rng.randf_range(0.3, 1.1) * (1.15 - 0.5 * b.craft)
+			Duel.strike(so, b, h, Duel.choose(so, b, h, l), so.rng.randf_range(0.3, 1.1) * (1.15 - 0.5 * b.craft))
 			b.turn_t = b.act_len
-			SortieStrike.warn(so, b, h)
 			return
 		if b.cool <= 0.0 and l > 1.2 and l < 2.0 and b.mass < 4.0 and absf(h.y - b.y) < 0.3 and not h.down and so.rng.randf() < dt * SortieHero.daring(b):
-			SortieStrike.begin(b, "leap" if Content.foe(b.cls, "stalker") else "tackle", 0.85)
-			b.breath -= 0.4
-			b.cool = b.act_len + 0.8
+			Duel.strike(so, b, h, "leap" if Content.foe(b.cls, "stalker") else "tackle", 0.8)
 			b.turn_t = b.act_len
-			SortieStrike.warn(so, b, h)
 			return
 		SortieMove.walk(so, b, h.pos, dt, 1.05)
 		return
 	# ударил и сразу назад, пока не ответили
 	if b.wit > 0.2 and l < 1.15 and b.cool > 0.25 and b.breath > 0.35 and b.mass < 4.0 and h.foe == b and h.ready() and so.facing(h, b) and so.rng.randf() < dt * 3.0 * b.wit * (1.8 if Content.foe(b.cls, "stalker") else 1.0):
-		SortieStrike.begin(b, "hop", 0.42)
-		b.run = -d.normalized() * 2.6
+		SortieStrike.begin(b, "back", 0.42)
+		b.run = -d.normalized() * 3.4
 		b.breath -= 0.3
 		return
 	var ring := 1.55 + 0.12 * (b.id % 4)

@@ -15,7 +15,7 @@ if [ "$1" = full ]; then
 	(t camp1 tests/camp_test.gd -- 1 12; t run tests/run_tests.gd) &
 	(t camp2 tests/camp_test.gd -- 2 12; t tiers tests/tiers_test.gd) &
 	wait
-	(w flow; w heroes) & (w fits; w away; w lab) & wait
+	(w flow; w heroes) & (w fits; w away; w trial; w lab) & wait
 fi
 bad=0
 for f in "$OUT"/*.code; do

@@ -69,29 +69,29 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 			return
 		var danger := so.count(so.foes, o.pos, 3.2)
 		if danger > 0 and not Content.job(b.trade, "heals") or danger > 1:
-			SortieHero.lift(so, b, o)
+			lift(so, b, o)
 		else:
 			SortieStrike.begin(b, "mend", 2.6 if Content.job(b.trade, "heals") else 5.0)
 		return
 	if b.carried:
-		var to := b.goal if b.goal != Vector2.INF else SortieHero.haven(so, b)
+		var to := b.goal if b.goal != Vector2.INF else haven(so, b)
 		if b.ordered == "go":
 			to = b.order_at
 		if b.pos.distance_to(to) > (0.6 if so.boat_in else 1.0):
 			SortieMove.walk(so, b, to, dt, 0.72)
 			return
 		if so.boat_in and b.pos.distance_to(so.pier) < 0.9:
-			SortieHero.board(so, b, dt)
+			board(so, b, dt)
 			return
 		if so.count(so.foes, b.pos, 3.0) == 0 or b.ordered == "go":
-			SortieHero.drop(so, b)
+			drop(so, b)
 			b.plan = "save"
 		return
 	if b.plan in ["boat", "flee"] and so.boat_in and b.pos.distance_to(so.pier) < 0.75:
-		SortieHero.board(so, b, dt)
+		board(so, b, dt)
 		return
 	if b.foe and not b.foe.dead and b.plan in ["fight", "boat", "flee", "rest"]:
-		SortieHero.duel(so, b, dt)
+		duel(so, b, dt)
 		return
 	if b.goal != Vector2.INF and b.pos.distance_to(b.goal) > 0.35:
 		SortieMove.walk(so, b, b.goal, dt, {"idle": 0.45 if so.foes.is_empty() else 0.9, "rest": 1.1, "flee": 1.3, "go": 1.2}.get(b.plan, 1.0))
@@ -150,51 +150,45 @@ static func board(so: Sortie, b: Body, dt: float) -> void:
 			so.event.emit("aboard", o.v3(), o)
 
 
-## Поединок: дистанция, стрельба, серия ударов, приём ремесла.
+## Поединок: держит дистанцию своего оружия, ждёт ошибки или своей очереди и бьёт.
 static func duel(so: Sortie, b: Body, dt: float) -> void:
 	var f := b.foe
 	var d := f.pos - b.pos
 	var l := d.length()
-	var need := b.reach + f.radius
 	if b.style == "bow" or Content.job(b.trade, "support"):
-		SortieHero.shooter(so, b, f, l, dt)
+		shooter(so, b, f, l, dt)
 		return
 	SortieMove.turn(b, f.pos, dt)
-	if b.cool <= 0.0 and SortieHero.skill(so, b, f, l):
+	if b.cool <= 0.0 and skill(so, b, f, l):
 		return
-	if b.cool <= 0.0 and l < need + 0.35 and absf(f.y - b.y) < 0.6:
-		var list: Array = Sortie.COMBO[b.style]
-		var n := SortieStrike.choose(so, b, f, l)
-		if n == "spin":
-			b.breath -= 0.35
-		b.chain += 1
-		SortieStrike.begin(b, n, float(Sortie.MOVES[n][0]) * (0.85 if b.rage > 0.0 or b.style == "dual" else 1.0) * (1.25 if b.falls > 0 else 1.0) * lerpf(1.14, 0.94, b.craft))
-		b.cool = b.act_len + (0.02 if b.chain % list.size() != 0 else b.soul.pause as float) + 0.3 * (1.0 - b.craft) * so.rng.randf()
-		SortieStrike.warn(so, b, f)
+	var span := Duel.span(b, f)
+	var level_ := absf(f.y - b.y) < 0.6
+	var pause: float = b.soul.pause * lerpf(1.3, 0.6, b.craft) * (0.85 if b.spirit == "brave" else 1.0) + 0.3 * (1.0 - b.craft) * so.rng.randf()
+	# открылся: умелый замечает почти сразу, новичок зевает
+	if level_ and b.cool < 0.5 and l < span + 0.4 and Duel.open(f, b.pos) and so.rng.randf() < dt * (2.0 + 12.0 * b.craft):
+		b.cool = 0.0
+	if b.cool <= 0.0 and level_ and l < Duel.dare(b, f):
+		Duel.strike(so, b, f, Duel.choose(so, b, f, l), pause)
 		return
-	if b.cool <= 0.0 and l > 1.25 and l < 2.1 and f.lying <= 0.0 and f.mass < 4.0 and absf(f.y - b.y) < 0.3 and so.rng.randf() < dt * SortieHero.daring(b):
+	if b.cool <= 0.0 and l > 1.3 and l < 2.1 and f.lying <= 0.0 and f.mass < 4.0 and absf(f.y - b.y) < 0.3 and so.rng.randf() < dt * daring(b):
 		# издалека: умелый прыгает с ударом, неумелый просто налетает всем телом
-		var n := "leap" if b.craft > 0.45 or b.craft > 0.3 and so.rng.randf() < 0.4 else "tackle"
-		SortieStrike.begin(b, n, Sortie.MOVES[n][0])
-		b.breath -= 0.3
-		b.cool = b.act_len + 0.5
-		SortieStrike.warn(so, b, f)
+		Duel.strike(so, b, f, "leap" if b.craft > 0.45 or b.craft > 0.3 and so.rng.randf() < 0.4 else "tackle", 0.5)
 		return
-	if l > need:
+	var stand := maxf(float(Duel.ARMS[b.style].stand), span + 0.1)
+	var side := 1.0 if b.id % 2 == 0 else -1.0
+	if l > stand + 0.35 or b.cool <= 0.0 and l > span:
 		# к врагу подходят не строем, а каждый со своей стороны
-		var side := d.orthogonal().normalized() * (0.55 if l > 1.6 else 0.0) * (1.0 if b.id % 2 == 0 else -1.0)
-		SortieMove.walk(so, b, f.pos + side - d.normalized() * need * 0.7, dt, 1.15)
+		SortieMove.walk(so, b, f.pos + d.orthogonal().normalized() * (0.55 * side if l > 1.8 else 0.0) - d.normalized() * span * 0.85, dt, 1.15)
 	else:
-		# между ударами переступает вокруг противника
-		var s := d.orthogonal().normalized() * (0.55 if b.id % 2 == 0 else -0.55) - d.normalized() * (0.3 if l < need * 0.75 else 0.0)
-		SortieMove.body(so, b, s, dt)
+		# между ударами переступает и держит дистанцию оружия
+		SortieMove.body(so, b, d.orthogonal().normalized() * 0.5 * side + d.normalized() * clampf((l - stand) * 2.0, -0.8, 0.5), dt)
 
 
 ## Как часто решается на прыжок или таран.
 static func daring(b: Body) -> float:
 	if b.breath < 0.45 or b.fear > 0.6:
 		return 0.0
-	return 0.9 if b.rage > 0.0 or b.team == 0 and b.soul.steady > 0.5 else 0.45 if b.team == 0 else 0.3 * b.nerve
+	return 0.9 if b.rage > 0.0 or b.spirit == "brave" else 0.45 if b.team == 0 else 0.3 * b.nerve
 
 
 static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
@@ -207,16 +201,15 @@ static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
 		if o and b.skill_cd <= 0.0:
 			b.skill_cd = 6.5
 			b.mend = o
-			SortieStrike.begin(b, "heal", 0.9)
+			_move(b, "heal")
 			return
 	if Content.job(b.trade, "casts") and b.skill_cd <= 0.0 and l < 6.5 and l > 1.6:
 		b.skill_cd = 5.5
-		SortieStrike.begin(b, "fire", 1.05)
+		_move(b, "fire")
 		return
 	if l < 1.15:
 		if b.cool <= 0.0:
-			SortieStrike.begin(b, "kick", 0.6)
-			b.cool = 1.0
+			Duel.strike(so, b, f, Duel.choose(so, b, f, l), 0.4)
 			return
 		SortieMove.body(so, b, (b.pos - f.pos).normalized() * b.speed * 0.8, dt)
 		return
@@ -231,8 +224,8 @@ static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
 		SortieMove.walk(so, b, f.pos, dt, 1.0)
 		return
 	if b.cool <= 0.0:
-		b.cool = 1.55 if b.style == "bow" else 1.7
-		SortieStrike.begin(b, "shoot" if b.style == "bow" else "cast", 1.0 if b.style == "bow" else 0.8)
+		b.cool = 1.75 if b.style == "bow" else 1.7
+		_move(b, "shoot" if b.style == "bow" else "cast")
 		return
 	SortieMove.body(so, b, Vector2.ZERO, dt)
 
@@ -247,17 +240,17 @@ static func skill(so: Sortie, b: Body, f: Body, l: float) -> bool:
 		"harpoon":
 			if l > 1.8 and l < 5.0 and f.mass < 4.0 and so.sight(b, f):
 				b.skill_cd = wait
-				SortieStrike.begin(b, "harpoon", 0.8)
+				_move(b, "harpoon")
 				return true
 		"slam":
 			if so.count(so.foes, b.pos, 1.5) >= 2:
 				b.skill_cd = wait
-				SortieStrike.begin(b, "slam", 1.05)
+				Duel.strike(so, b, f, "slam", 0.3)
 				return true
 		"spin":
 			if so.count(so.foes, b.pos, 1.35) >= 2:
 				b.skill_cd = wait
-				SortieStrike.begin(b, "spin", 0.95)
+				Duel.strike(so, b, f, "spin", 0.3)
 				return true
 		"roll":
 			if l < 1.7 and l > 0.4 and f.foe != b and f.lying <= 0.0:
@@ -268,12 +261,12 @@ static func skill(so: Sortie, b: Body, f: Body, l: float) -> bool:
 		"bonk":
 			if l < 1.0 and f.lying <= 0.0:
 				b.skill_cd = wait
-				SortieStrike.begin(b, "bonk", 0.62)
+				Duel.strike(so, b, f, "bonk", 0.3)
 				return true
 		"sweep":
 			if l < 1.3 and so.count(so.foes, b.pos, 1.5) >= 2:
 				b.skill_cd = wait
-				SortieStrike.begin(b, "sweep", 0.7)
+				Duel.strike(so, b, f, "sweep", 0.3)
 				return true
 		"taunt":
 			var n := 0
@@ -285,8 +278,14 @@ static func skill(so: Sortie, b: Body, f: Body, l: float) -> bool:
 						n += 1
 			if n > 0:
 				b.skill_cd = wait
-				b.guard_t = 1.6
+				SortieStrike.begin(b, "block", 1.4)
+				b.guard_t = b.act_len
 				so.event.emit("taunt", b.v3(), b)
 				so.say(b, "angry", "%s вызывает врагов на себя" % b.hero.name)
 				return true
 	return false
+
+
+## Движение без противника на той стороне: выстрел, волшба, лечение.
+static func _move(b: Body, n: String) -> void:
+	SortieStrike.begin(b, n, float(Duel.MOVES[n].len) * (Duel.tempo(b) if n == "shoot" else 1.0))

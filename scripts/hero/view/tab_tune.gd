@@ -36,6 +36,7 @@ static func lab(s: HeroesScreen, all: Control) -> void:
 	v.add_child(Ui.label("Мастерская", Look.px("text_head"), true))
 	var body := Ui.column(Look.px("gap"))
 	body.add_child(Ui.wrap("Место для проб. Настоящие люди, кристаллы и память отсюда не меняются. Погибшие здесь тоже не считаются.", Ui.SOFT))
+	body.add_child(Ui.button("Проба оружия", func() -> void: s.trial.emit(), Ui.CORAL, Look.px("button_full")))
 	var q := Ui.column(Look.px("gap_knob"))
 	q.add_child(Ui.label("Новый человек, всего %d из %d" % [s.store.list.size(), Lab.MOST], Look.px("text_strong"), true))
 	var trades: Array = Content.trades.keys()

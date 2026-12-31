@@ -1,0 +1,210 @@
+class_name Duel
+extends RefCounted
+## Поединок: удар выбирают по тому, что делает противник, на чужой замах отвечают, за ошибку наказывают.
+## Правила одни для своих и врагов и для любого оружия. Все числа в assets/content/combat.json:
+## moves: удары, arms: чем отвечает оружие и когда какой удар хорош, answers: сколько дыхания стоит ответ.
+
+static var MOVES: Dictionary = Content.combat.moves
+static var ARMS: Dictionary = Content.combat.arms
+static var COST: Dictionary = Content.combat.answers
+const LEAD := 0.24            ## за столько до попадания начинают уходить: раньше ударят вдогонку
+const DOWN_AT := 0.96         ## до этой доли движения боец ещё не вернул стойку
+
+
+## Докуда достаёт оружие, если стоять на месте.
+static func span(b: Body, f: Body) -> float:
+	return b.reach + f.radius + 0.18
+
+
+## С какого расстояния начинает удар: новичок на глаз ошибается и бьёт издалека, поэтому чаще мажет.
+static func dare(b: Body, f: Body) -> float:
+	return span(b, f) + lerpf(0.72, 0.18, b.craft)
+
+
+static func facing(b: Body, p: Vector2, wide := 1.35) -> bool:
+	return absf(angle_difference(b.face, atan2(p.x - b.pos.x, p.y - b.pos.y))) < wide
+
+
+## Замахнулся, но ещё не ударил.
+static func winding(b: Body) -> bool:
+	return b.act != "" and not b.struck and MOVES.has(b.act)
+
+
+## Такт движения для глаз: 1 приходится точно на попадание, 2 на возврат в стойку.
+static func beat(b: Body) -> float:
+	var k := clampf(b.act_t / b.act_len, 0.0, 1.0)
+	var at: float = MOVES[b.act].at if MOVES.has(b.act) else 0.5
+	return k / at if k < at else 1.0 + (k - at) / (1.0 - at)
+
+
+## Открыт: провалился за своим ударом, оглушён, лежит или стоит спиной.
+static func open(b: Body, from: Vector2) -> bool:
+	return b.stun > 0.1 or b.lying > 0.0 or b.act in ["recoil", "stumble"] or b.act != "" and b.struck and MOVES.has(b.act) and b.act_t < b.act_len * DOWN_AT or not facing(b, from, 1.9)
+
+
+## Прикрыт щитом с этой стороны.
+static func covered(b: Body, from: Vector2) -> bool:
+	return facing(b, from) and (b.guard_t > 0.0 or b.style == "shield" and b.ready())
+
+
+## Что бросается в глаза перед ударом. По этим словам таблица arms оценивает удары.
+static func facts(so: Sortie, b: Body, f: Body, l: float) -> Array[String]:
+	var out: Array[String] = ["base"]
+	if f.lying > 0.0:
+		out.append("down")
+	elif open(f, b.pos):
+		out.append("open")
+	elif covered(f, b.pos):
+		out.append("covered")
+	if winding(f):
+		out.append("early")
+	if l < b.radius + f.radius + 0.42:
+		out.append("close")
+	var around := so.count(so.foes if b.team == 0 else so.heroes, b.pos, 1.5)
+	if around >= 2:
+		out.append("crowd")
+	if around >= 3:
+		out.append("swarm")
+	if f.mass >= 4.0:
+		out.append("big")
+	if b.fear > 0.6:
+		out.append("fear")
+	if b.rage > 0.0:
+		out.append("rage")
+	if b.craft < 0.3:
+		out.append("raw")
+	elif b.craft > 0.4:
+		out.append("skilled")
+	return out
+
+
+## Лучший удар для этого мгновения. Неумелый ошибается в выборе, умелый почти нет.
+static func choose(so: Sortie, b: Body, f: Body, l: float) -> String:
+	var see := facts(so, b, f, l)
+	var list: Dictionary = ARMS[b.style].moves
+	var best := ""
+	var top := -INF
+	for n: String in list:
+		var m: Dictionary = MOVES[n]
+		if m.has("light") and (f.mass >= 4.0 or n == "toss" and f.mass > b.mass * 1.05) or b.breath < float(m.get("breath", 0.0)):
+			continue
+		var v := so.rng.randf() * (0.7 + 1.8 * (1.0 - b.craft)) - (0.9 if n == b.last_move else 0.0)
+		for w in see:
+			v += float(list[n].get(w, 0.0))
+		if v > top:
+			top = v
+			best = n
+	return best
+
+
+## Быстрота движений: умение, ярость, раны, нрав врага.
+static func tempo(b: Body) -> float:
+	return lerpf(1.16, 0.92, b.craft) * (0.85 if b.rage > 0.0 else 1.0) * (1.2 if b.falls > 0 else 1.0) * (float(Content.foes[b.cls].get("tempo", 1.0)) if b.team == 1 else 1.0)
+
+
+## Бьёт. pause: сколько передохнёт после удара.
+static func strike(so: Sortie, b: Body, f: Body, n: String, pause: float) -> void:
+	var m: Dictionary = MOVES[n]
+	SortieStrike.begin(b, n, float(m.len) * tempo(b))
+	b.last_move = n
+	b.breath -= float(m.get("breath", 0.0))
+	b.cool = b.act_len + pause
+	answer(so, b, f)
+
+
+## Продолжает размах следующим ударом: клинок уже разогнан. Начинающему хватает умения на один.
+static func follow(so: Sortie, b: Body) -> bool:
+	var n := b.then
+	b.then = ""
+	var f := b.foe
+	if n == "" or f == null or f.dead or f.down or b.chain >= 1 + int(b.craft * 2.6) or b.breath < 0.2 or f.pos.distance_to(b.pos) > span(b, f) + float(MOVES[n].step):
+		b.chain = 0
+		return false
+	b.chain += 1
+	strike(so, b, f, n, maxf(0.0, b.cool - (b.act_len - b.act_t)))
+	return true
+
+
+## За сколько секунд человек замечает угрозу и решает, что делать.
+static func react(so: Sortie, h: Body, from: Vector2) -> float:
+	var t := lerpf(Content.combat.react[0], Content.combat.react[1], h.craft) + so.rng.randf() * float(Content.combat.react[2])
+	t *= 1.0 + 0.35 * minf(h.fear, 1.0) - (float(h.soul.guard) if h.team == 0 else 0.3 * h.wit)
+	if h.team == 0 and so.zones.any(func(z: Dictionary) -> bool: return z.proven and z.how.get(h.id, "deaf") != "deaf" and z.pos.distance_to(h.pos) < z.r + 3.0):
+		t *= 0.75   # предупреждён, значит готов
+	return t * (1.0 if facing(h, from, 1.5) else 2.2)
+
+
+## Может ли сейчас ответить: на ногах и не занят собственным ударом, разве что едва начал или уже вернулся в стойку.
+static func able(h: Body) -> bool:
+	return h.up() and h.mass < 4.0 and h.carried == null and h.carrier == null and h.board <= 0.0 and not h.air and h.lying <= 0.0 and h.stun <= 0.1 and (h.act == "" or h.act == "absorb" or MOVES.has(h.act) and (h.act_t < h.act_len * 0.15 or h.act_t > h.act_len * 0.8))
+
+
+## Противник замахнулся. Кто успел заметить, закрывается или уходит, остальные получают удар.
+static func answer(so: Sortie, a: Body, h: Body) -> void:
+	if h.guard_t > 0.0 and h.act in ["block", "parry"] and facing(h, a.pos):   # уже закрыт: держит стойку и против второго
+		h.act_len = maxf(h.act_len, h.act_t + float(MOVES[a.act].at) * a.act_len + 0.12)
+		h.guard_t = h.act_len - h.act_t
+		return
+	if not able(h):
+		return
+	var m: Dictionary = MOVES[a.act]
+	var due := float(m.at) * a.act_len
+	if react(so, h, a.pos) > due:
+		return
+	var how: String = ARMS[h.style].answer[m.kind]
+	if a.mass >= 4.0 and how in ["block", "parry"]:   # громилу клинком и щитом не удержать
+		how = "aside"
+	if how == "aside" and h.craft < 0.3 and h.style == "shield":
+		how = "block"
+	respond(so, h, a.pos, how, due)
+
+
+## Летит стрела: щит навстречу или корпус в сторону.
+static func answer_shot(so: Sortie, by: Body, h: Body, due: float) -> void:
+	if able(h) and react(so, h, by.pos) < due:
+		respond(so, h, by.pos, ARMS[h.style].answer.shot, due)
+
+
+static func respond(so: Sortie, h: Body, from: Vector2, how: String, due: float) -> void:
+	if h.breath < float(COST[how]) + 0.05:
+		return
+	h.breath -= float(COST[how])
+	h.then = ""
+	h.chain = 0
+	if how in ["block", "parry"]:
+		SortieStrike.begin(h, how, due + 0.26)
+		h.guard_t = h.act_len
+		h.face = atan2(from.x - h.pos.x, from.y - h.pos.y)
+		return
+	var away := (h.pos - from).normalized()
+	var side := away.orthogonal() * (1.0 if so.rng.randf() < 0.5 else -1.0)
+	var to: Vector2 = {"back": away, "aside": side + away * 0.25, "roll": side + away * 0.35, "lean": side}[how].normalized()
+	if is_nan(so.data.step(h.pos + to * 0.8, h.y)):
+		to = (away * 0.4 - side).normalized()
+	SortieStrike.begin(h, how, {"back": 0.42, "aside": 0.42, "roll": 0.46, "lean": 0.44}[how])
+	h.act_t = -maxf(0.0, due - LEAD)   # ждёт до последнего мига
+	h.run = to * float({"back": 4.2, "aside": 3.8, "roll": 3.4, "lean": 1.9}[how])
+
+
+## Удар пришёлся в щит или клинок. Возвращает, выдержал ли.
+static func hold(so: Sortie, a: Body, o: Body, m: Dictionary, push: Vector2) -> bool:
+	var heavy: bool = m.kind == "chop" or a.mass >= 4.0
+	o.breath -= 0.3 if heavy else 0.08
+	o.push += push * (0.8 if heavy else 0.35) / o.mass
+	so.event.emit("block" if o.style == "shield" else "clash", (o.v3(0.42) + a.v3(0.42)) * 0.5, [a, o, heavy])
+	if o.breath <= 0.0:   # руки опустились
+		o.breath = 0.1
+		o.guard_t = 0.0
+		SortieStrike.begin(o, "recoil", 0.8)
+		so.event.emit("broken", o.v3(0.4), o)
+		return false
+	SortieStrike.begin(o, "absorb", 0.36 if heavy else 0.2)
+	o.guard_t = 0.16
+	o.cool = minf(o.cool, 0.0)   # ответ сразу, пока тот открыт
+	if o.foe == null or o.foe.pos.distance_to(o.pos) > 1.6:
+		o.foe = a
+	if not heavy:
+		SortieStrike.begin(a, "recoil", 0.46)
+		a.push -= push.normalized() * 1.1 / a.mass
+	a.then = ""
+	return true

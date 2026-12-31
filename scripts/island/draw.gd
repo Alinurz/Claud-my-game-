@@ -31,3 +31,8 @@ static func marks(at: Node, ring: float, radius: float, n: int, bias: float) -> 
 	m.set_shader_parameter("round_", radius)
 	m.set_shader_parameter("bias", bias)
 	return multi(at, p, m, n, true, false, false)
+
+
+static func mark(mm: MultiMesh, i: int, p: Vector3, size: float, c: Color) -> void:
+	mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(size, 1, size)), p))
+	mm.set_instance_color(i, Color(c.srgb_to_linear(), c.a))

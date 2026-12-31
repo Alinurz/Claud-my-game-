@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal left
 signal go(team: Array)
+signal trial
 
 static var CAMP := Content.v2(Content.isles[Content.place].camp)
 static var YARD := Content.v2(Content.isles[Content.place].yard)     ## здесь тренируются

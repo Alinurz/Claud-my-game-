@@ -45,7 +45,7 @@ func _looks(bad: Array) -> void:
 	var quoted := RegEx.create_from_string("\"(\\\\.|[^\"\\\\])*\"")
 	var early := RegEx.create_from_string("^static var .*=.*\\b(?!Content|Look|Color|Vector2|Vector3|RegEx|StringName|Callable)([A-Z][a-z]\\w*)\\.")
 	var tables := {"color": Content.look.colors, "px": Content.look.px, "puff": Content.look.puffs, "cue": Content.sounds.cues}
-	var all := ""
+	var all := FileAccess.get_file_as_string("res://assets/content/look.json").get_slice("\"moods\"", 1).get_slice("}", 0)
 	for file: String in _all("res://scripts"):
 		var text := FileAccess.get_file_as_string(file)
 		all += text

@@ -20,7 +20,6 @@
 		"card_refused": "ffe0a8",
 		"coral": "cf6f5e",
 		"crystal": "6fb0d8",
-		"cut_clash": "fff6d0",
 		"cut_ours": [1.0, 0.97, 0.84],
 		"cut_theirs": [1.0, 0.5, 0.36],
 		"deep": "3f6f78",
@@ -188,10 +187,15 @@
 		"text_tiny": 16,
 		"text_window": 32
 	},
+	"moods": {
+		"talk": "teal", "laugh": "mood_laugh", "joy": "mood_laugh", "sad": "mood_sad", "angry": "life_low", "alarm": "mood_alarm",
+		"help": "good", "pain": "life_bleeding", "refuse": "soft",
+		"fear": "feeling", "panic": "life_bleeding", "rage": "life_low", "brave": "gold",
+		"shun": "mood_alarm", "watch": "teal", "bold": "good", "deaf": "soft"
+	},
 	"puffs": {
 		"blast": ["ffb04a", 3.0, 2.0],
 		"blast_core": ["ff7a3c", 2.6, 1.4],
-		"block": ["e6d2a4", 0.8, 1.2],
 		"blood": ["b3222b", 1.05, 1.5],
 		"blood_heavy": ["b3222b", 1.6, 2.0],
 		"clash": ["fff0b8", 1.1, 2.6],
@@ -201,6 +205,7 @@
 		"heal": ["bfe89a", 1.6, 0.9],
 		"land": ["cdbb98", 1.0, 0.9],
 		"slam": ["cdbb98", 2.4, 1.8],
+		"sparks": ["ffe9a0", 0.75, 3.4],
 		"tide": ["8fa4ad", 2.2, 1.7]
 	}
 }

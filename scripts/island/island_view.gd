@@ -9,7 +9,8 @@ static var CHIMNEYS: Dictionary = Content.props.chimneys      ## откуда и
 
 const ABYSS_Y := -20.0          ## то же число в shaders/tide_common.gdshaderinc
 const HIDDEN := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
-var _trees: Array[Dictionary] = []      ## лесные деревья: модель, номер, клетка, просвечивает ли
+const TALL := 0.7                        ## выше этого предмет может заслонить бойца
+var _veils: Array[Dictionary] = []      ## высокие предметы: модель, номер, место, просвечивает ли
 var _ghosts: Dictionary = {}
 var _leaf: ShaderMaterial
 var data: IslandData
@@ -160,42 +161,54 @@ func _place(model: String, items: Array) -> void:
 			_multi(model, mesh_of(model), xf, surface)
 
 
-## Деревья в лесных клетках, где сейчас бойцы, просвечивают. Вызывается из картинки боя.
-func thin(cells: Dictionary) -> void:
-	for t: Dictionary in _trees:
-		var want: bool = cells.has(t.cell)
-		if want == t.thin:
-			continue
-		t.thin = want
-		var ghost: MultiMesh = _ghosts[t.model]
-		(t.mesh as MultiMesh).set_instance_transform(t.i, HIDDEN if want else t.xf)
-		ghost.set_instance_transform(t.g, t.xf if want else HIDDEN)
+## Высокие предметы между камерой и бойцами просвечивают, чтобы схватку было видно. Зовут несколько раз в секунду.
+func uncover(eye: Vector3, people: PackedVector3Array) -> void:
+	for v: Dictionary in _veils:
+		v.want = false
+	for p in people:
+		var to := (eye - p).normalized()
+		var end := p + to * minf(eye.distance_to(p), 3.0 / maxf(to.y, 0.2))
+		for v: Dictionary in _veils:
+			if not v.want and (v.at as Vector3).distance_squared_to(p) < 64.0 and (v.box as AABB).intersects_segment((v.back as Transform3D) * p, (v.back as Transform3D) * end):
+				v.want = true
+	var changed := {}
+	for v: Dictionary in _veils:
+		v.hold = 3 if v.want else maxi(0, v.hold - 1)   # гаснет не сразу, чтобы не мигало
+		if (v.hold > 0) != v.thin:
+			v.thin = v.hold > 0
+			(v.mesh as MultiMesh).set_instance_transform(v.i, HIDDEN if v.thin else v.xf)
+			changed[v.model] = true
+	for model: String in changed:
+		var ghost: MultiMeshInstance3D = _ghosts[model]
+		var n := 0
+		for v: Dictionary in _veils:
+			if v.model == model and v.thin:
+				ghost.multimesh.set_instance_transform(n, v.xf)
+				n += 1
+		ghost.multimesh.visible_instance_count = n
+		ghost.visible = n > 0
 
 
-## Лесные деревья получают прозрачного двойника: пока он не нужен, его размер нулевой.
-func _grove(model: String, mm: MultiMesh, xf: Array[Transform3D]) -> void:
-	var list: Array[int] = []
-	for i in xf.size():
-		if data.woods.has(data.cell_at(Vector2(xf[i].origin.x, xf[i].origin.z))):
-			list.append(i)
-	if list.is_empty():
-		return
-	if _leaf == null:
-		_leaf = ShaderMaterial.new()
-		_leaf.shader = preload("res://shaders/thin.gdshader")
+## У каждого высокого предмета есть просвечивающий двойник, он скрыт, пока не нужен.
+func _veil(model: String, mm: MultiMesh, xf: Array[Transform3D]) -> void:
+	var box := mm.mesh.get_aabb()
 	var ghost := MultiMesh.new()
 	ghost.transform_format = MultiMesh.TRANSFORM_3D
 	ghost.mesh = mm.mesh
-	ghost.instance_count = list.size()
-	for g in list.size():
-		ghost.set_instance_transform(g, HIDDEN)
-		_trees.append({"model": model, "mesh": mm, "i": list[g], "g": g, "xf": xf[list[g]], "cell": data.cell_at(Vector2(xf[list[g]].origin.x, xf[list[g]].origin.z)), "thin": false})
-	_ghosts[model] = ghost
+	ghost.instance_count = xf.size()
+	ghost.visible_instance_count = 0
+	for i in xf.size():
+		_veils.append({"model": model, "mesh": mm, "i": i, "xf": xf[i], "back": xf[i].affine_inverse(), "box": box, "at": xf[i].origin, "want": false, "hold": 0, "thin": false})
+	if _leaf == null:
+		_leaf = ShaderMaterial.new()
+		_leaf.shader = preload("res://shaders/thin.gdshader")
 	var node := MultiMeshInstance3D.new()
 	node.name = model + "_thin"
 	node.multimesh = ghost
 	node.material_override = _leaf
 	node.custom_aabb = AABB(Vector3(-40, -2, -40), Vector3(80, 20, 80))
+	node.visible = false
+	_ghosts[model] = node
 	add_child(node)
 
 
@@ -219,8 +232,8 @@ func _multi(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) ->
 	if label in NO_SHADOW:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
-	if label.begins_with("pine") or label.begins_with("tree") or label == "birch":
-		_grove(label, mm, xf)
+	if mat == surface and mesh.get_aabb().size.y > TALL:
+		_veil(label, mm, xf)
 
 
 ## Дым из труб: гранёные клубы, которые растут и тают.
