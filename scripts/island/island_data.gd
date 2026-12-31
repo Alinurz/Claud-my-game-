@@ -14,6 +14,7 @@ var links: Array = []          ## [{low: Vector2i, high: Vector2i}] - подъё
 var props: Dictionary = {}
 var sheep: Array = []
 var sea := 0.0                 ## на какой высоте плывут лодки, только для картинки
+var rim := PackedVector2Array()  ## рваный край парящего острова: отсюда вылезают враги
 var abyss := false             ## остров парит в туманной бездне, моря нет
 var map_origin := Vector2.ZERO
 var map_size := Vector2.ONE
@@ -84,6 +85,8 @@ static func from_dict(j: Dictionary) -> IslandData:
 	d.sheep = j.sheep
 	d.sea = float(j.get("sea", 0.0))
 	d.abyss = j.get("abyss", false)
+	for p: Array in j.get("rim", []):
+		d.rim.append(_v(p))
 	d.biome = j.get("biome", "meadow")
 	for b: Dictionary in j.bridges:
 		d.bridges.append({"a": _v(b.a), "b": _v(b.b), "y": float(b.y)})

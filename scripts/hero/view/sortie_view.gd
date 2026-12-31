@@ -29,6 +29,7 @@ var _puff := 0
 var _fires: Array[CPUParticles3D] = []
 var _arrow: MultiMesh
 var _boat: Node3D
+var _climbs := Climbs.new()
 var _boat_k := 0.0
 var _sail := 0.0
 var _slow_t := 0.0
@@ -220,6 +221,8 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	if r.pose[HeroRig.TURN].y - g[HeroRig.TURN].y > PI:
 		r.pose[HeroRig.TURN].y -= TAU
 	r.goal = g
+	if _climbs.of.has(b):
+		xf = _climbs.pose(b, r, xf, dt)
 	if b.size != 1.0:
 		xf.basis = xf.basis.scaled_local(Vector3.ONE * b.size)
 	r.transform = xf
@@ -289,6 +292,7 @@ func _foes(dt: float) -> void:
 			r.visible = false
 			_idle[r.get_meta("key")].append(r)
 			rigs.erase(b)
+			_climbs.of.erase(b)
 
 
 ## Как падает убитый враг: навзничь, ничком, набок или с оборотом. Колени подгибаются раньше.
@@ -493,6 +497,7 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 		"death":
 			Sfx.at("lose", at, -14.0, 1.0)
 		"tide":
+			_climbs.start(so, rigs)
 			for i in 5:
 				puff(at + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), Color("8fa4ad"), 2.2, 1.7)
 			Sfx.play("splash", -8.0, 0.5)

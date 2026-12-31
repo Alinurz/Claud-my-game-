@@ -614,7 +614,7 @@ if TORN:
     debris(terrain, main, GRASS[1], trng, TORN['debris'], calm)
     if calm is not None:                             # каменный выступ держит сваи причала
         side = calm + d_ * 1.35
-        chunk(terrain, side[0], side[1], .95, 2.0, -1.85, GRASS[1], trng, roots=False, smooth=True)
+        chunk(terrain, side[0], side[1], .95, 2.0, -1.85, GRASS[1], trng, roots=False, smooth=True, yaw=math.atan2(d_[0], d_[1]))
     for c in TORN['chunks']:                         # [x, z, rx, rz, верх, наклон_x, наклон_z]
         shards.append(chunk(terrain, c[0], c[1], c[2], c[3], c[4], GRASS[1], trng, (c[5], c[6])))
     for road in TORN['roads']:                       # дорога идёт до края и обрывается; продолжение на отколотом куске
@@ -669,6 +669,6 @@ json.dump(dict(
     links_cells=[dict(low=[b[0] - 2 * d[0], b[1] - 2 * d[1]], high=list(b), foot=[b[0] - d[0], b[1] - d[1]]) for b, d, _ in LINKS] + [dict(low=list(a), high=list(b)) for a, b in BRIDGES],
     map_origin=[X0, Z0], map_size=[NX * S, NZ * S],
     height_cols=hm.shape[1], height_rows=hm.shape[0], height_step=S * step, height=[round(float(v), 2) for v in hm.ravel()],
-    props=props, sheep=sheep, **({'sea': TORN['sea'], 'abyss': True} if TORN else {})), open(f'{ROOT}/assets/maps/{ID}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    props=props, sheep=sheep, **({'sea': TORN['sea'], 'abyss': True, 'rim': np.round(main, 2).tolist()} if TORN else {})), open(f'{ROOT}/assets/maps/{ID}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 n = save(f'{ROOT}/assets/models/{ID}.glb', {'terrain': terrain}, 1.6, False, 24)
 print('рельеф', n, 'треугольников;', {k: len(v) for k, v in props.items()})

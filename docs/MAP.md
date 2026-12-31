@@ -29,6 +29,7 @@
 | ремесло: приём, кто лечит, кто жжёт, внешность | `assets/content/trades.json` (`special`, `heals`, `casts`, `prey`, `beards`, `hat`) |
 | черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
 | шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
+| враги лезут через обрыв (только картинка) | `view/climbs.gd` |
 | остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Sortie.PLACE` |
 | чувства, дружба, горе, отставка | `camp/life.gd`, `person.gd`, `life.json` |
 | дела людей, стройка, походы без игрока | `camp/routine.gd`, `camp.json` |

@@ -150,7 +150,7 @@ def keel(mesh, poly, ybot, rng, slope=1.2, step=1.5, fade=16.):
     mesh.add(V, F, np.clip((STONE2 * (1 - t) + DEEP * t) * band, 0, 1), jitter=.09, rng=rng)
 
 
-def chunk(mesh, x, z, rx, rz, top, grass, rng, tilt=(0., 0.), roots=True, smooth=False):
+def chunk(mesh, x, z, rx, rz, top, grass, rng, tilt=(0., 0.), roots=True, smooth=False, yaw=0.):
     """Отколовшийся осколок: тот же разрез земли, что и у большого острова."""
     n = 13; a = (np.arange(n) + rng.uniform(-.3, .3, n)) / n * math.tau
     r = 1 + .28 * np.cos(2 * (a - rng.uniform(0, 6.28))) + rng.uniform(-.14, .14, n)     # вытянутый ломоть
@@ -159,6 +159,9 @@ def chunk(mesh, x, z, rx, rz, top, grass, rng, tilt=(0., 0.), roots=True, smooth
     if smooth:
         r = rng.uniform(.94, 1.06, n)
     poly = np.stack([x + np.cos(a) * rx * r, z + np.sin(a) * rz * r], 1)
+    if yaw:
+        c, s = math.cos(yaw), math.sin(yaw); e = poly - [x, z]
+        poly = np.stack([x + e[:, 0] * c + e[:, 1] * s, z - e[:, 0] * s + e[:, 1] * c], 1)
     y = top + (poly[:, 0] - x) * tilt[0] + (poly[:, 1] - z) * tilt[1]
     V = np.concatenate([np.stack([poly[:, 0], y, poly[:, 1]], 1), [[x, top + .06, z]]])
     i = np.arange(n); F = np.stack([i, np.full(n, n), (i + 1) % n], 1)
@@ -168,7 +171,7 @@ def chunk(mesh, x, z, rx, rz, top, grass, rng, tilt=(0., 0.), roots=True, smooth
     mesh.add(V, F, grass, jitter=.04, rng=rng)
     size = min(rx, rz)
     if not Polygon(poly).is_valid:
-        poly = np.stack([x + np.cos(a) * rx, z + np.sin(a) * rz], 1)
+        poly = np.stack([x + np.cos(a) * size, z + np.sin(a) * size], 1)
     low = cliff(mesh, poly, y, grass, min(1.9, .5 + size * .6), rng, roots)
     keel(mesh, poly, low, rng, slope=rng.uniform(1.7, 2.5), step=max(.35, size * .5), fade=5.)
     return Polygon(poly)
