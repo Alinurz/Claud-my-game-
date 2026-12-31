@@ -381,15 +381,15 @@ func _rules(all: Control) -> void:
 	var v := Ui.column(9)
 	v.add_child(Ui.label("Регуляторы мастерской" if HeroStore.lab else "Регуляторы", 28, true))
 	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 40)
+	g.columns = 3
+	g.add_theme_constant_override("h_separation", 30)
 	g.add_theme_constant_override("v_separation", 14)
 	v.add_child(g)
-	Knobs.sliders(g, HeroRules.KNOBS, store.rules, {}, 390.0, func(key: String, x: int) -> void:
+	Knobs.sliders(g, HeroRules.KNOBS, store.rules, {}, 285.0, func(key: String, x: int) -> void:
 		store.rules[key] = x
 		store.set_rules(store.rules)
 		store.save())
-	v.add_child(_wrap("Действует со следующей вылазки. Неуклюжесть 0%: все дерутся как мастера. Что-то идёт не так? Нажмите «Сообщить».", Ui.SOFT))
+	v.add_child(_wrap("Действует со следующей вылазки. Неуклюжесть 0%: все дерутся как мастера. Ум врага: окружает, ждёт своих, ловит на промахе. Что-то идёт не так? Нажмите «Сообщить».", Ui.SOFT))
 	var r := Ui.row(12)
 	r.add_child(Ui.button("Как обычно", func() -> void:
 		store.set_rules({"them": store.rules.them})

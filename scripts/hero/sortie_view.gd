@@ -5,18 +5,16 @@ extends Node3D
 signal shaken(k: float)
 
 const FOES: Array[String] = ["e_grunt", "e_shield", "e_bow", "e_runner", "e_brute"]
+const LOOKS := 3                   ## разных лиц у каждого вида врагов
 const MOODS := {"talk": Color("6f9fa3"), "laugh": Color("e3b84f"), "sad": Color("7a8fb8"), "angry": Color("cf5a4a"), "alarm": Color("e08a3c"), "help": Color("5fae69"), "pain": Color("b84a5a"), "fear": Color("8a6fa8"), "joy": Color("e3b84f")}
 const SHOT_COLORS := {"arrow": Color(1, 0.98, 0.9, 0.5), "harpoon": Color(0.85, 0.95, 1.0, 0.7), "fire": Color("ff9a3c"), "spark": Color("bfe89a")}
-
-## Чем бьёт враг: номер движения в шейдере воинов. 1 сбоку, 2 корпусом или щитом, 4 сверху, 5 ногой.
-const BLOWS := {"back": 1, "flail": 1, "shove": 2, "tackle": 2, "head": 2, "toss": 4, "chop": 4, "leap": 4, "kick": 5, "trip": 5, "stomp": 5}
 
 var so: Sortie
 var world: World
 var rigs: Dictionary = {}          ## Body -> HeroRig
 var slow := 1.0                    ## замедление ярких мгновений
 var chosen: Array = []             ## кого выбрал Голос
-var _men: Dictionary = {}
+var _idle: Dictionary = {}         ## свободные тела врагов: вид -> [HeroRig]
 var _rings: MultiMesh
 var _stains: MultiMesh
 var _dry: MultiMesh
@@ -49,12 +47,9 @@ func setup(s: Sortie, w: World) -> void:
 		add_child(r)
 		world.weather.add_surface(r.mat)
 		rigs[b] = r
-	for c in FOES:
-		var m := ShaderMaterial.new()
-		m.shader = preload("res://shaders/soldier.gdshader")
-		m.set_shader_parameter("style", UnitTypes.T[c].style)
-		world.weather.add_surface(m)
-		_men[c] = _multi(IslandView.mesh_of("s_" + c), m, 40, true, true)
+	for c in FOES:   # тела врагов готовятся заранее, чтобы высадка не дёргала картинку
+		for i in LOOKS:
+			_idle["%s%d" % [c, i]] = [_raider(c, i)]
 	_rings = _marks(1.0, 0.9, 12, 0.3)
 	_stains = _marks(0.0, 0.9, 120, 0.12)
 	var flat := PlaneMesh.new()
@@ -163,7 +158,7 @@ func present(dt: float) -> void:
 	slow = lerpf(slow, 0.25 if _slow_t > 0.0 else 1.0, 1.0 - exp(-dt * 14.0))
 	for b: Body in so.heroes:
 		_hero(b, rigs[b], dt * slow)
-	_foes()
+	_foes(dt * slow)
 	_draw_marks()
 	_draw_shots()
 	_draw_boat(dt)
@@ -191,7 +186,10 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, b.face), Vector3(b.pos.x, b.y, b.pos.y))
 	var clip := Sortie.clip_of(b) if b.act != "" else ""
 	var pale := clampf(1.0 - b.hp / b.max_hp, 0.0, 1.0)
-	if b.dead or b.down:
+	if b.dead and b.team == 1:
+		g = _lying(g, r, b)
+		xf = _fallen(b, g, r, xf)
+	elif b.dead or b.down:
 		g = _lying(g, r, b)
 		if b.carrier:
 			var c := b.carrier
@@ -268,18 +266,20 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		elif b.talk_t > 0.0 and b.amp < 0.1 and not ready:
 			g[HeroRig.HAND_L] = Vector3(0.15, 0.33 + 0.06 * sin(_clock * 6.0 + b.id), 0.14)
 			g[HeroRig.HEAD] += Vector3(0.08 * sin(_clock * 7.0 + b.id), 0, 0)
-		if not near and b.soul.get("danger", 0.0) > 0.15 and b.fear > 0.3:
+		if not near and (b.soul.get("danger", 0.0) as float) > 0.15 and b.fear > 0.3:
 			g[HeroRig.HEAD] += Vector3(0, 0.6 * sin(_clock * 2.2), 0)
 	# после раскрутки корпус не раскручивается обратно
 	if r.pose[HeroRig.TURN].y - g[HeroRig.TURN].y > PI:
 		r.pose[HeroRig.TURN].y -= TAU
 	r.goal = g
+	if b.size != 1.0:
+		xf.basis = xf.basis.scaled_local(Vector3.ONE * b.size)
 	r.transform = xf
 	r.mat.set_shader_parameter("flash", Vector3(0.75, 0.55, 0.5) * b.flash * 0.7)
 	r.mat.set_shader_parameter("pale", 1.0 if b.dead else pale * 0.8 if b.down else maxf(0.0, pale - 0.4))
 	r.mat.set_shader_parameter("rim", 1.6 if chosen.has(b) else 0.0)
 	r.settle(dt)
-	if b.dead and b.dead_t > 5.0:
+	if b.team == 0 and b.dead and b.dead_t > 5.0:
 		_bury(b, r)
 
 
@@ -314,71 +314,57 @@ func _bury(b: Body, r: HeroRig) -> void:
 	puff(b.v3(0.2), Color("b9a98c"), 1.6)
 
 
-func _foes() -> void:
-	var n := {}
-	for c in FOES:
-		n[c] = 0
+## Враг сделан из тех же костей, что и герой, поэтому замахивается рукой, а не всем телом.
+func _raider(c: String, i: int) -> HeroRig:
+	var r := HeroRig.create(HeroLook.foe(c, i), {"e_grunt": "shield", "e_shield": "shield", "e_bow": "bow", "e_runner": "dual", "e_brute": "great"}[c])
+	add_child(r)
+	world.weather.add_surface(r.mat)
+	r.visible = false
+	return r
+
+
+func _foes(dt: float) -> void:
 	for b: Body in so.foes:
-		var mm: MultiMesh = _men[b.cls]
-		var i: int = n[b.cls]
-		if i >= 40:
-			continue
-		n[b.cls] = i + 1
-		var k := b.size
-		var tall := 1.0
-		var bend := Vector2.ZERO
-		if b.jolt_t < 0.9:
-			bend = b.jolt * sin(b.jolt_t * 13.0) * exp(-b.jolt_t * 4.0) * 1.8
-			tall -= minf(b.jolt.length(), 0.5) * sin(b.jolt_t * 22.0) * exp(-b.jolt_t * 6.0) * 0.8
-		var custom := Color(b.walk, b.amp, 0, 0)
-		var close := b.foe != null and b.foe.pos.distance_to(b.pos) < 3.5
-		if close and not b.dead:
-			custom.g += 2.0
-		if b.act != "" and b.act not in ["roll", "hop", "stumble"]:
-			var q := clampf(b.act_t / b.act_len, 0.0, 0.99)
-			custom.b = float(BLOWS.get(b.act, 0)) + q
-			var wind := smoothstep(0.0, 0.26, q) * (1.0 - smoothstep(0.28, 0.42, q))
-			var hit := smoothstep(0.3, 0.45, q) * (1.0 - smoothstep(0.55, 1.0, q))
-			tall += hit * 0.07 - wind * 0.13
-			bend += b.dir() * (hit * (0.75 if b.act in ["tackle", "head", "shove"] else 0.4) - wind * (0.45 if b.act == "head" else 0.2))
-		var basis := Basis(Vector3.UP, b.face)
-		var at := b.v3()
-		var part := clampf(b.act_t / maxf(b.act_len, 0.01), 0.0, 1.0)
-		if b.act == "leap":
-			at.y += 0.32 * sin(PI * clampf((part - 0.12) / 0.45, 0.0, 1.0)) * k
-		elif b.act == "hop" and b.act_t > 0.0:
-			at.y += 0.18 * sin(part * PI) * k
-			bend -= b.run.normalized() * 0.3 * sin(part * PI)
-		elif b.act == "stumble":
-			bend += b.dir() * 0.5 * sin(part * PI) + Vector2.from_angle(_clock * 9.0) * 0.12
-		if b.dead:
-			custom.a = b.way + clampf(b.dead_t / 4.4, 0.002, 0.995)
-			custom.g = 0.0
-			if b.air:
-				basis = basis * Basis(Vector3.RIGHT, -minf(b.dead_t * 7.0, 5.0) * 0.35)
-		elif b.act == "roll" and b.act_t > 0.0:
-			basis = Basis(Vector3.UP, atan2(b.run.x, b.run.y))
-			var rolled := _spin(Transform3D(basis, at), TAU * smoothstep(0.0, 1.0, part), 0.24 * k)
-			basis = rolled.basis
-			at = rolled.origin
-		elif b.air:
-			basis = basis * Basis(Vector3.RIGHT, -0.9 + b.vy * 0.2)
-			at.y += 0.12
-		elif b.lying > 0.0:
-			var up := smoothstep(0.35, 0.0, b.lying)
-			basis = basis * Basis(Vector3.RIGHT, -PI * 0.5 * (1.0 - up))
-			at.y += 0.1 * (1.0 - up) * k
-		if b.stun > 0.6:
-			bend += Vector2(sin(_clock * 6.0), cos(_clock * 6.0)) * 0.14
-		var wide := 1.0 / sqrt(maxf(tall, 0.4))
-		var f := basis * Basis.from_scale(Vector3(wide, tall, wide) * k)
-		f.y += Vector3(bend.x, 0, bend.y) * k
-		mm.set_instance_transform(i, Transform3D(f, at))
-		var lit := 1.0 + b.flash * 0.9
-		mm.set_instance_color(i, Color(lit + (0.6 if b.burn > 0.0 else 0.0), lit, lit))
-		mm.set_instance_custom_data(i, custom)
-	for c in FOES:
-		_men[c].visible_instance_count = n[c]
+		if not rigs.has(b):
+			var key := "%s%d" % [b.cls, b.id % LOOKS]
+			var free: Array = _idle[key]
+			var r: HeroRig = free.pop_back() if not free.is_empty() else _raider(b.cls, b.id % LOOKS)
+			r.set_meta("key", key)
+			r.visible = true
+			r.goal = HeroRig.guard(r.style)
+			r.snap()
+			rigs[b] = r
+		_hero(b, rigs[b], dt)
+	for b: Body in rigs.keys():
+		if b.team == 1 and not so.foes.has(b):
+			var r: HeroRig = rigs[b]
+			r.visible = false
+			_idle[r.get_meta("key")].append(r)
+			rigs.erase(b)
+
+
+## Как падает убитый враг: навзничь, ничком, набок или с оборотом. Колени подгибаются раньше.
+func _fallen(b: Body, g: PackedVector3Array, r: HeroRig, xf: Transform3D) -> Transform3D:
+	var k := clampf(b.dead_t / 0.55, 0.0, 1.0)
+	var fall := k * k * (3.0 - 2.0 * k)
+	var way := b.way % 4
+	if b.air:
+		return _spin(xf, -minf(b.dead_t * 7.5, 9.0), 0.3)
+	g[HeroRig.ROOT] = Vector3(0, -0.12 * sin(k * PI), 0)
+	if k < 1.0:
+		g[HeroRig.HEAD] = Vector3(-0.5 if way == 1 else 0.6, 0.3, 0)
+		g[HeroRig.HAND_R] = Vector3(-0.27, 0.42, 0.06)
+		g[HeroRig.HAND_L] = Vector3(0.27, 0.45, 0.04)
+	var tilt := Basis(Vector3.RIGHT, -PI * 0.5 * fall)
+	match way:
+		1: tilt = Basis(Vector3.RIGHT, PI * 0.5 * fall)
+		2: tilt = Basis(Vector3.UP, 1.2 * fall) * Basis(Vector3.BACK, PI * 0.5 * fall)
+		3: tilt = Basis(Vector3.UP, 3.4 * fall) * Basis(Vector3.RIGHT, -PI * 0.5 * fall)
+	r.stiff = 170.0
+	r.damp = 15.0
+	xf.basis = xf.basis * tilt
+	xf.origin.y += (0.085 if way != 2 else 0.12) * b.size * fall - 0.5 * smoothstep(3.6, 4.5, b.dead_t)
+	return xf
 
 
 func _mark(mm: MultiMesh, i: int, p: Vector3, size: float, c: Color) -> void:

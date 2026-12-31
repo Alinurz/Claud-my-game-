@@ -209,6 +209,13 @@ def weapon(kind):
             V = np.array([e + [0, s * .015, -.09], e + [0, s * .015, .0], e + [0, s * .125, .045], e + [0, s * .14, -.045], e + [0, s * .12, -.135]]); k = np.array([.013, 0, 0]); V = np.concatenate([V + k, V - k, ]); V[[2, 3, 4], 0] = h[0] + .002; V[[7, 8, 9], 0] = h[0] - .002
             f = [(0, 1, 2), (0, 2, 3), (0, 3, 4), (5, 7, 6), (5, 8, 7), (5, 9, 8), (0, 4, 9), (0, 9, 5), (1, 6, 7), (1, 7, 2)]; m.p((V, f + [(a, c, b) for a, b, c in f]), STEEL, WR, 0, .04)
         m.p(box(.034, .05, .1, e + [0, -.025, -.045], .006), IRON, WR)
+    elif kind == 'axe':
+        e = pole(m, h, -.12, .27, .022, WOOD_D); V = np.array([e + [0, .012, -.1], e + [0, .012, -.01], e + [0, -.1, .035], e + [0, -.125, -.05], e + [0, -.1, -.135]]); k = np.array([.012, 0, 0]); V = np.concatenate([V + k, V - k]); V[[2, 3, 4], 0] = h[0] + .002; V[[7, 8, 9], 0] = h[0] - .002
+        f = [(0, 1, 2), (0, 2, 3), (0, 3, 4), (5, 7, 6), (5, 8, 7), (5, 9, 8), (0, 4, 9), (0, 9, 5), (1, 6, 7), (1, 7, 2)]; m.p((V, f + [(a, c, b) for a, b, c in f]), STEEL_D, WR, 0, .04)
+    elif kind == 'maul':                      # молот громилы
+        e = pole(m, h, -.2, .4, .034, WOOD_D); m.p(box(.13, .27, .14, e - [0, .135, .03], .02), '#767b88', WR, 0, .06)
+        for y in (-.085, .085):
+            m.p(box(.142, .03, .152, e + [0, y - .015, -.036], .004), IRON, WR)
     elif kind == 'sword':
         blade(m, h, .34, .038)
     elif kind == 'great':
@@ -268,6 +275,54 @@ def cape(m, col, dye, L=.3, w=.1):
         for j in range(n - 1):
             a = i * n + j; F += [(a, a + 1, a + n + 1), (a, a + n + 1, a + n)]
     V = np.array(V); m.p((V, F), col, CAPE, dye); m.p((V, [(a, c, b) for a, b, c in F]), G(.6) if dye else col, CAPE, dye)
+
+
+def horns(m, x=.088, y=.6, out=.075, up=.12, t=.026, fwd=.03):
+    for s in (1, -1):
+        q = [np.array(p, float) for p in ((s * x, y, -.005), (s * (x + out * .7), y + .015, .0), (s * (x + out), y + up * .45, fwd * .6), (s * (x + out * .92), y + up, fwd))]
+        for i in range(3):
+            m.p(tube(q[i], q[i + 1], t * (1 - i * .27), t * (.73 - i * .3), 6, 1), '#f1e6cd', HEAD, 0, .04)
+        m.p(blob(t * 1.2, 1, (.7, 1, 1), 0, rng(1), q[0]), IRON, HEAD)
+
+
+def raider(kind):
+    """Враги вылазки в подробностях героев: силуэт и яркий цвет прежние, суставы как у своих. CLOTH: рубаха, TRIM: яркий цвет вида."""
+    m = H(); w = {'e_shield': 1.12, 'e_runner': .93, 'e_bow': .95, 'e_brute': 1.3}.get(kind, 1.03); pants = '#4f4a5c'
+    if kind == 'e_grunt':
+        legs(m, pants, 0, LEATHER_D, True, w); torso(m, G(1), CLOTH, False, w); arms(m, G(1), CLOTH, .5, w * 1.05); belt(m, w=w); skirt(m, G(1), TRIM, .16, .115); cape(m, G(1), TRIM, .25, .095)
+        m.p(sq(lathe([(.268, .1 * w), (.31, .113 * w), (.36, .121 * w), (.398, .1 * w)], 10, .314)), '#6b5348', CHEST, 0, .06); m.p(beam((.1, .4, .062), (-.09, .27, .088), .026, .01), G(1), CHEST, TRIM)
+        m.p(lathe([(.565, .104), (.6, .101), (.645, .072), (.672, .012)], 9, .39, pos=(0, 0, -.006)), '#8d97ab', HEAD, 0, .04); m.p(lathe([(.562, .11), (.588, .108)], 9, .39, pos=(0, 0, -.006), cap=False), G(1), HEAD, TRIM); m.p(box(.018, .07, .014, (0, .515, .096)), '#8d97ab', HEAD); horns(m)
+    elif kind == 'e_shield':
+        legs(m, pants, 0, IRON, True, w); torso(m, G(1), CLOTH, False, w); arms(m, G(1), CLOTH, 1., w * 1.1, LEATHER_D); belt(m, w=w * 1.05); skirt(m, G(1), CLOTH, .13, .125); pads(m, G(1), TRIM, .062)
+        m.p(sq(lathe([(.268, .108 * w), (.31, .117 * w), (.36, .124 * w), (.4, .1 * w), (.414, .06)], 10, .314)), '#8a94a8', CHEST, 0, .03)
+        m.p(lathe([(.5, .1), (.56, .106), (.61, .088), (.655, .04), (.662, .008)], 10, .314, pos=(0, 0, -.014)), STEEL_D, HEAD, 0, .03); m.p(lathe([(.556, .11), (.578, .109)], 10, .314, pos=(0, 0, -.012), cap=False), G(1), HEAD, TRIM); m.p(box(.016, .07, .014, (0, .505, .096)), STEEL_D, HEAD)
+        for i in range(7):
+            k = i / 6; m.p(box(.03, .1 * (.6 + .4 * math.sin(math.pi * k)), .045, (0, .645 - .07 * k * k, .055 - .17 * k), .006), G(1 - .08 * (i % 2)), HEAD, TRIM)
+    elif kind == 'e_bow':
+        legs(m, pants, 0, LEATHER, True, w); torso(m, G(1), CLOTH, False, w); arms(m, G(1), CLOTH, 1., w, LEATHER); belt(m, w=w); skirt(m, G(1), CLOTH, .165, .11); quiver(m); cape(m, G(1), TRIM, .22, .088)
+        m.p(lathe([(.43, .1), (.48, .112), (.555, .108), (.61, .082, (0, -.012)), (.68, .05, (0, -.04)), (.76, .022, (0, -.075)), (.83, .003, (0, -.12))], 9, .39, pos=(0, 0, -.03)), G(1), HEAD, TRIM, .04); m.p(lathe([(.445, .072), (.485, .084), (.508, .088)], 10, .314, pos=(0, 0, .011), cap=False), G(.62), HEAD, CLOTH)
+        V = np.array([(.09, .6, -.03), (.12, .7, -.09), (.13, .8, -.2), (.1, .72, -.15), (.088, .62, -.07)]); f = [(0, 1, 4), (1, 3, 4), (1, 2, 3)]; m.p((V, f + [(a, c, b) for a, b, c in f]), '#efe6d2', HEAD)
+    elif kind == 'e_runner':
+        legs(m, pants, 0, LEATHER_D, w=w); torso(m, G(1), CLOTH, False, w); arms(m, G(1), CLOTH, 0, w); belt(m, w=w); pouch(m, .055); skirt(m, G(.9), CLOTH, .18, .1)
+        m.p(lathe([(.42, .07), (.45, .098), (.49, .1), (.512, .09)], 10, .314, pos=(0, 0, .002), cap=False), G(1), HEAD, TRIM, .04); m.p(tube((-.055, .425, .03), (.055, .425, .03), .034, .034, 7, 1), G(.9), CHEST, TRIM)
+        for s, L in ((-1, .3), (1, .22)):       # концы шарфа летят за спиной вместе с костью плаща
+            V = np.array([(s * .02, .425, -.075), (s * .07, .41, -.07), (s * .1, .41 - L, -.13), (s * .035, .4 - L, -.135), (s * .045, .42 - L * .5, -.125)]); f = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]; m.p((V, f + [(a, c, b) for a, b, c in f]), G(1), CAPE, TRIM)
+        for s, b in ((1, FAL), (-1, FAR)):
+            m.p(lathe([(.215, .029), (.275, .033)], 7, pos=(s * .134, 0, .006)), LEATHER_D, b)
+        m.p(beam((.09, .39, .065), (-.08, .26, .078), .02, .008), LEATHER, CHEST)
+    elif kind == 'e_brute':
+        legs(m, pants, 0, LEATHER_D, True, w); torso(m, G(1), CLOTH, False, w); m.p(sq(blob(.105, 2, (1.1, .9, 1), 0, rng(1), (0, .285, .035))), G(1), CHEST, CLOTH, 0); arms(m, G(1), CLOTH, 0, w * 1.25); belt(m, w=w * 1.12, y=.225); skirt(m, G(1), TRIM, .14, .14); cape(m, G(1), TRIM, .3, .12); pads(m, G(1), TRIM, .072)
+        for a, b in (((.12, .4, .07), (-.12, .26, .115)), ((-.12, .4, .07), (.12, .26, .115))):
+            m.p(beam(a, b, .03, .012), LEATHER_D, CHEST)
+        for i in range(12):
+            a = i / 12 * 6.28; m.p(blob(.036, 1, (1, .8, 1), .15, rng(i), (math.cos(a) * .118, .412, math.sin(a) * .08)), '#7d6a58', CHEST, 0, .08)
+        for s, b in ((1, FAL), (-1, FAR)):
+            m.p(lathe([(.215, .038), (.285, .045)], 8, pos=(s * .134, 0, .005)), IRON, b)
+        m.p(lathe([(.445, .098), (.48, .109), (.57, .112), (.62, .084), (.66, .03), (.664, .006)], 10, .314, pos=(0, 0, -.002)), '#7f889a', HEAD, 0, .03); m.p(lathe([(.565, .117), (.59, .115)], 10, .314, pos=(0, 0, -.002), cap=False), G(1), HEAD, TRIM)
+        for s in (1, -1):
+            m.p(box(.042, .015, .012, (s * .037, .532, .1)), '#ffd98a', HEAD, 0, 0, glow=True)
+        m.p(box(.018, .12, .014, (0, .45, .106)), G(1), HEAD, TRIM); horns(m, .1, .6, .13, .15, .042, .06)
+    return m
 
 
 def pads(m, col, dye=0, r=.052):
@@ -392,13 +447,15 @@ def pieces():
     out = {}
     for t in TRADES:
         out['o_%s_m' % t] = outfit(t); out['o_%s_f' % t] = outfit(t, True)
+    for k in ('e_grunt', 'e_shield', 'e_bow', 'e_runner', 'e_brute'):
+        out['o_%s_m' % k] = raider(k)
     for k in ('m', 'm_a', 'm_k', 'm_old', 'f', 'f_a', 'f_k', 'f_old'):
         out['f_' + k] = face(k)
     for k in ('short', 'messy', 'long', 'braid', 'bun', 'bob', 'grey', 'tail'):
         out['h_' + k] = hair(k)
     for k in ('full', 'stubble', 'moustache', 'goatee'):
         out['b_' + k] = beard(k)
-    for k in ('fork', 'harpoon', 'daggers', 'hammer', 'cleaver', 'bigaxe', 'sword', 'great', 'staff', 'fire', 'bow'):
+    for k in ('fork', 'harpoon', 'daggers', 'hammer', 'cleaver', 'bigaxe', 'axe', 'maul', 'sword', 'great', 'staff', 'fire', 'bow'):
         out['w_' + k] = weapon(k)
     for k in ('round', 'tower', 'pan'):
         out['s_' + k] = offhand(k)

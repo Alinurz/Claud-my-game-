@@ -14,6 +14,19 @@ func _init() -> void:
 	for x in a:
 		if x.begins_with("from="):
 			from = int(x.trim_prefix("from="))
+	var lvl := 1
+	var hard := 1.0
+	var grow := 0
+	for x in a:   # level= ступень, wits= foe= регуляторы, grow= уровень людей
+		if x.begins_with("level="):
+			lvl = int(x.trim_prefix("level="))
+			hard = float(Content.economy.foe_first) + float(Content.economy.foe_per_level) * (lvl - 1)
+		for k: String in ["wits", "foe", "fear", "trust", "clumsy"]:
+			if x.begins_with(k + "="):
+				HeroRules.now[k] = int(x.trim_prefix(k + "="))
+		if x.begins_with("grow="):
+			grow = int(x.trim_prefix("grow="))
+	hard *= HeroRules.k("foe")
 	var wish := {}
 	var acts := {}
 	for s in range(from, from + n):
@@ -24,8 +37,9 @@ func _init() -> void:
 		for i in 5:
 			team.append(HeroMaker.make(rng, 2 if i == 0 else 1, taken))
 			taken.append(team[-1].name)
+			team[-1].level = maxi(1, grow)
 		var so := Sortie.new()
-		so.setup(data, team, s)
+		so.setup(data, team, s, hard, "shore_01", lvl)
 		if "trace" in a:
 			so.said.connect(func(_w: Body, m: String, g: String) -> void: print("%5.1f %s: %s" % [so.time, m, g]))
 			so.event.connect(func(k: String, _p: Vector3, _w: Variant) -> void:

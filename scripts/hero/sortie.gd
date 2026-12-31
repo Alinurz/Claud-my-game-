@@ -379,6 +379,7 @@ func _land(side: String, list: Array) -> void:
 		f.spot = rng.randf() * TAU
 		f.party = _party
 		f.craft = clampf(float({"e_grunt": 0.16, "e_runner": 0.3, "e_shield": 0.34, "e_bow": 0.25, "e_brute": 0.4}.get(c, 0.3)) + 0.07 * (level - 1) + rng.randf_range(-0.06, 0.1), 0.05, 0.95)
+		f.wit = clampf((0.3 + 0.06 * (level - 1) + float({"e_runner": 0.12, "e_bow": 0.08, "e_brute": -0.2}.get(c, 0.0)) + 0.1 * sin(_id * 2.4)) * HeroRules.k("wits"), 0.0, 1.0)
 		f.nerve = rng.randf() + (1.0 if c == "e_brute" else 0.0)
 		_assign(f, plan, i, list, from, mid)
 		f.think = i * 0.05
@@ -1286,7 +1287,47 @@ func _foe_mind(b: Body) -> void:
 		if v > best_v:
 			best_v = v
 			best = h
+		if b.cls == "e_bow":   # стрелок с головой бьёт по раненым и по тем, кто лечит
+			v += b.wit * (2.0 * (1.0 - h.hp / h.max_hp) + (1.5 if h.trade in ["healer", "mage"] else 0.0))
+			if v > best_v:
+				best_v = v
+				best = h
 	b.foe = best
+
+
+## Враг подставился: оглушён, лежит, промахнулся с размаху или стоит спиной.
+func _open(h: Body, from: Vector2) -> bool:
+	return h.stun > 0.1 or h.lying > 0.0 or h.act != "" and h.struck and h.act_t > h.act_len * 0.5 and h.act_t < h.act_len * 0.85 or absf(angle_difference(h.face, atan2(from.x - h.pos.x, from.y - h.pos.y))) > 1.9
+
+
+## Ждёт отставших своих, чтобы навалиться вместе. Под стрелами не ждёт.
+func _gather(b: Body, h: Body, l: float, dt: float) -> bool:
+	if b.wit < 0.35 or l < 3.4 or l > 5.5 or b.wait_t > 4.5 or b.jolt_t < 1.5 or b.mass > 4.0:
+		return false
+	var late := 0
+	var here := 0
+	for f in foes:
+		if f != b and not f.dead and f.party == b.party and f.role == "":
+			var d := f.pos.distance_to(h.pos)
+			late += 1 if d > l + 2.0 and d < 16.0 else 0
+			here += 1 if d <= l + 2.0 else 0
+	if late <= here:
+		return false
+	b.wait_t += dt
+	_turn(b, h.pos, dt)
+	_body(b, Vector2.ZERO, dt)
+	return true
+
+
+## В какую сторону обходить: туда, где своих меньше, тогда героя берут в кольцо.
+func _gap(b: Body, h: Body) -> float:
+	var me := (b.pos - h.pos).angle()
+	var pull := 0.0
+	for f in foes:
+		if f != b and not f.dead and f.foe == h and f.pos.distance_to(h.pos) < 3.0:
+			var a := angle_difference((f.pos - h.pos).angle(), me)
+			pull += signf(a) * maxf(0.0, 1.0 - absf(a) / 2.2)
+	return pull
 
 
 func _on(h: Body, but: Body) -> int:
@@ -1312,8 +1353,12 @@ func _foe_do(b: Body, dt: float) -> void:
 			if b.cool <= 0.0:
 				b.cool = 2.6 + rng.randf()
 				_begin(b, "shoot", 1.0)
-			elif l < 3.0:
-				_body(b, -d.normalized() * b.speed * 0.6, dt)
+			elif l < 2.2 + 1.4 * b.wit:   # отходит, а сообразительный ещё и за спины своих
+				var o := _comrade(b) if b.wit > 0.4 else null
+				if o and o.cls != "e_bow" and o.pos.distance_to(b.pos) < 6.0:
+					_walk(b, data.nearest_stand(o.pos + (o.pos - h.pos).normalized() * 1.6, b.y), dt, 1.0)
+				else:
+					_body(b, -d.normalized() * b.speed * 0.6, dt)
 			else:
 				_body(b, Vector2.ZERO, dt)
 			return
@@ -1321,6 +1366,8 @@ func _foe_do(b: Body, dt: float) -> void:
 			_walk(b, h.pos, dt, 1.0)
 			return
 	var need := b.reach + 0.2
+	if _gather(b, h, l, dt):
+		return
 	if l > 2.6:
 		_walk(b, h.pos + Vector2.from_angle(b.spot) * 0.7, dt, 1.12)
 		return
@@ -1329,8 +1376,11 @@ func _foe_do(b: Body, dt: float) -> void:
 	for f in foes:
 		if f != b and not f.dead and f.foe == h and f.turn_t > 0.0:
 			busy += 1
-	if b.turn_t <= 0.0 and b.cool <= 0.0 and busy < CROWD:
+	if b.turn_t <= 0.0 and b.cool <= 0.0 and busy < CROWD + (1 if b.wit > 0.6 else 0):
 		b.turn_t = 2.4
+	elif b.turn_t <= 0.0 and l < 2.0 and b.act == "" and b.wit > 0.15 and _open(h, b.pos) and rng.randf() < dt * 5.0 * b.wit:
+		b.turn_t = 1.2   # поймал на ошибке: бьёт вне очереди
+		b.cool = 0.0
 	if b.turn_t > 0.0 or h.down:
 		if l < need and b.cool <= 0.0:
 			var brute := b.cls == "e_brute"
@@ -1349,9 +1399,18 @@ func _foe_do(b: Body, dt: float) -> void:
 			return
 		_walk(b, h.pos, dt, 1.05)
 		return
+	# ударил и сразу назад, пока не ответили
+	if b.wit > 0.2 and l < 1.15 and b.cool > 0.25 and b.breath > 0.35 and b.mass < 4.0 and h.foe == b and h.ready() and _facing(h, b) and rng.randf() < dt * 3.0 * b.wit * (1.8 if b.cls == "e_runner" else 1.0):
+		_begin(b, "hop", 0.42)
+		b.run = -d.normalized() * 2.6
+		b.breath -= 0.3
+		return
 	var ring := 1.55 + 0.12 * (b.id % 4)
 	var turn := 1.0 if b.id % 2 == 0 else -1.0
-	if b.craft > 0.25 and h.foe != b:   # пока герой занят другим, заходит за спину
+	var gap := _gap(b, h) if b.wit > 0.3 else 0.0
+	if absf(gap) > 0.15:
+		turn = -signf(gap) * 1.6
+	elif b.craft > 0.25 and h.foe != b:   # пока герой занят другим, заходит за спину
 		turn = signf(angle_difference(atan2(-d.x, -d.y), h.face + PI))
 	var v := d.normalized() * clampf(l - ring, -0.8, 0.8) * 1.4 + d.orthogonal().normalized() * turn * 0.5
 	_body(b, v * b.speed * 0.6, dt)
@@ -1362,7 +1421,7 @@ func _warn(b: Body, h: Body) -> void:
 	if not h.up() or not h.ready() and h.act not in ["slash", "back", "left"] or h.carried or h.act_t > h.act_len * 0.3 and h.act != "" or h.mass > 4.0:
 		return
 	var see := absf(angle_difference(h.face, atan2(b.pos.x - h.pos.x, b.pos.y - h.pos.y))) < 1.5
-	var skill := 0.38 + 0.5 * h.craft + float(h.soul.guard) if h.team == 0 else 0.04 + 0.62 * h.craft
+	var skill := 0.38 + 0.5 * h.craft + float(h.soul.guard) if h.team == 0 else 0.04 + 0.5 * h.craft + 0.3 * h.wit
 	skill *= (0.45 if not see else 1.0) * (1.0 - 0.3 * minf(h.fear, 1.0))
 	skill *= clampf(h.breath * 1.4, 0.15, 1.0) * (0.75 if h.falls > 0 else 1.0)
 	if h.team == 0 and zones.any(func(z: Dictionary) -> bool: return z.proven and z.how.get(h.id, "deaf") != "deaf" and z.pos.distance_to(h.pos) < z.r + 3.0):

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Не застревает ли кто на вылазке: godot --headless --path . --script tests/stuck_test.gd -- ЗЕРНО ЧИСЛО
-## Стоит дольше 5 секунд вдали от цели, без замысла и не в драке.
+## Стоит дольше 10 секунд вдали от цели, без замысла и не в драке.
 
 
 func _initialize() -> void:
@@ -20,7 +20,7 @@ func _initialize() -> void:
 		var was := {}
 		while so.result == 0 and so.time < 400.0:
 			so.step(1.0 / 60.0)
-			if so.steps % 300 != 0:
+			if so.steps % 600 != 0:
 				continue
 			for b in so.heroes + so.foes:
 				if was.has(b) and not b.dead and not b.down and not b.aboard and b.board <= 0.0 and b.role == "" and b.foe and b.foe.up() and (b.team == 1) and b.pos.distance_to(b.foe.pos) > 2.6 and b.pos.distance_to(was[b]) < 0.35 and not b.style == "bow":

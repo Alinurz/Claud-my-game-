@@ -30,7 +30,10 @@
 | сколько игрока не было | `absence.gd` (user://away.json) |
 | награды, цена призыва, сила врага по ступеням опасности | `economy.json`, `HeroStore.threat` |
 | поведение врага на вылазке | `sortie.gd`, `_foe_mind`, `_warn` |
-| силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG` |
+| силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG`; `economy.json` `foe_first`, `foe_per_level` |
+| ум врага | `sortie.gd`, `Body.wit`, `_gather`, `_gap`, `_open`, `_foe_do`; регулятор `wits` |
+| дороги на вылазке, застревание | `trails.gd`, `Body.wedge` |
+| тело врага | `HeroLook.foe`, модели `tools/art/heroes.py` `raider` |
 | сохранение, итог вылазки | `hero_store.gd` |
 | позы и удары | `hero_rig.gd` |
 | остров вылазки | `tools/art/shores.py` |

@@ -28,6 +28,7 @@ var clock := 0.0
 var mat := ShaderMaterial.new()
 var _rows := PackedVector4Array()
 var _keys: Dictionary = {}
+static var _books: Dictionary = {}   ## движения каждого вида оружия, одни на всех
 
 
 static func create(look: Dictionary, st: String) -> HeroRig:
@@ -41,7 +42,10 @@ static func create(look: Dictionary, st: String) -> HeroRig:
 	r.pose = r.goal.duplicate()
 	r.vel.resize(N)
 	r.clock = randf() * 10.0
-	r._bake()
+	if not _books.has(st):
+		r._bake()
+		_books[st] = r._keys
+	r._keys = _books[st]
 	return r
 
 
