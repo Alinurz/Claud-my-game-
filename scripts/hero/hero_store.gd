@@ -9,7 +9,7 @@ static var FREE_EVERY := int(Content.economy.free_hours) * 3600
 static var PITY := int(Content.economy.pity)                    ## после стольких 1★ подряд следующий не ниже 2★
 static var MAX_LEVEL := int(Content.economy.max_level)
 
-const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done", "camp", "streak"]
+const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done", "camp", "depth", "level"]
 
 static var path := PATH
 var list: Array = []
@@ -20,7 +20,8 @@ var dry := 0
 var free_at := 0
 var runs := 0
 var lost := 0                 ## провалов подряд
-var streak := 0               ## побед подряд без погибших
+var depth := 0                ## самая высокая пройденная опасность
+var level := 1                ## выбранная опасность следующей вылазки
 var done: Array = []          ## пройденные острова
 var camp: Dictionary = {}     ## жизнь лагеря между вылазками, см. Camp
 
@@ -40,6 +41,8 @@ static func load_saved() -> HeroStore:
 	for k: String in FIELDS:
 		if j.has(k):
 			s.set(k, j[k])
+	if not j.has("depth") and not s.done.is_empty():
+		s.depth = 1
 	for h: Dictionary in s.list + s.fallen:
 		HeroMaker.upgrade(h)
 	s.team = s.team.map(func(i: Variant) -> int: return int(i)).filter(func(i: int) -> bool: return not s.by_id(i).is_empty())
@@ -145,10 +148,14 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 	var eco := Content.economy
 	got.crystals = so.kills / int(eco.kills_per_crystal)
 	if won:
-		got.crystals += int(eco.win) + int(eco.per_alive) * so.heroes.filter(func(b: Body) -> bool: return b.aboard).size() + (0 if done.has(isle) else int(eco.first_time))
+		got.crystals += int(eco.win) + int(eco.per_level) * (so.level - 1) + int(eco.per_alive) * so.heroes.filter(func(b: Body) -> bool: return b.aboard).size() + (0 if done.has(isle) else int(eco.first_time))
 		lost = 0
 		if not done.has(isle):
 			done.append(isle)
+		if so.level > depth:   # следующая вылазка сама предлагает новую ступень
+			depth = so.level
+			level = mini(depth + 1, int(eco.levels))
+			got["opened"] = level
 	else:
 		lost += 1
 	for b in so.heroes:
@@ -161,14 +168,15 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 		h.kills += b.kills
 		h.saved += b.saves
 		h.runs += 1
-		h.exp += int(eco.exp_run) + b.kills * int(eco.exp_kill) + b.saves * int(eco.exp_save)
+		# на слишком лёгком месте учиться почти нечему
+		var use: float = (1.0 + eco.exp_per_level * (so.level - 1)) * pow(0.6, maxi(0, int(h.level) - so.level - 2))
+		h.exp += roundi((int(eco.exp_run) + b.kills * int(eco.exp_kill) + b.saves * int(eco.exp_save)) * use)
 		while h.level < MAX_LEVEL and h.exp >= need(h.level):
 			h.exp -= need(h.level)
 			h.level += 1
 			got.ups.append(h.id)
 		b.hero = h
 		got.safe.append(b)
-	streak = streak + 1 if won and got.dead.is_empty() else maxi(0, streak - 2)
 	crystals += got.crystals
 	save()
 	return got
@@ -200,17 +208,12 @@ func bury(b: Body) -> void:
 	save()
 
 
-## Во сколько раз враг сильнее обычного: первая вылазка легче, Прилив крепнет с уровнем людей
-## и с каждой победой без потерь, а после поражений слабеет.
-func threat() -> float:
+## Во сколько раз враг сильнее обычного. Зависит от выбранной опасности, а не от уровня людей:
+## на слабых ступенях можно окрепнуть и пойти выше. После поражений подряд Прилив чуть слабеет.
+func threat(at := level) -> float:
 	var eco := Content.economy
-	if runs == 0:
-		return eco.foe_first
-	var sum := 0.0
-	for h: Dictionary in crew():
-		sum += int(h.level) - 1
 	var few := pow(maxi(team.size(), 1) / 5.0, 0.6)   # на неполную пятёрку и врагов слабее
-	return few * (1.0 + eco.foe_per_level * sum / maxi(team.size(), 1) + eco.foe_per_streak * mini(streak, eco.foe_streak_max) - eco.foe_mercy * mini(lost, 3))
+	return few * (eco.foe_first + eco.foe_per_level * (at - 1) - eco.foe_mercy * mini(lost, 3))
 
 
 static func need(level: int) -> int:

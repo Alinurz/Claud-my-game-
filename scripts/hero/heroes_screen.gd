@@ -23,6 +23,8 @@ var _queue: Array = []
 var _busy := false
 var _free_l: Label
 var _keep := 0
+var roam := false              ## панели убраны, камерой можно летать по лагерю
+var _folk: Array[Dictionary] = []   ## кто сейчас в лагере: {h, rig, pos, to, wait, walk, amp}
 
 
 func setup(s: HeroStore, w: World, evening := []) -> void:
@@ -66,6 +68,10 @@ func _ring() -> void:
 	for r in _rigs:
 		r.queue_free()
 	_rigs.clear()
+	for f in _folk:
+		if not f.still:
+			f.rig.queue_free()
+	_folk.clear()
 	var crew := store.crew()
 	for i in crew.size():
 		var h: Dictionary = crew[i]
@@ -78,10 +84,88 @@ func _ring() -> void:
 		r.rotation.y = -a * 0.55
 		r.snap()
 		_rigs.append(r)
+		_folk.append({"h": h, "rig": r, "pos": p, "still": true})
+	# остальные бродят по лагерю
+	var rest := store.list.filter(func(h: Dictionary) -> bool: return not store.team.has(h.id))
+	for i in mini(rest.size(), 7):
+		var h: Dictionary = rest[i]
+		var r := HeroRig.create(h.look, HeroMaker.style(h))
+		world.add_child(r)
+		world.weather.add_surface(r.mat)
+		var p := _spot(i)
+		r.position = Vector3(p.x, world.data.height_at(p), p.y)
+		r.rotation.y = i * 1.9
+		r.snap()
+		_folk.append({"h": h, "rig": r, "pos": p, "to": p, "wait": 1.5 + i, "walk": 0.0, "amp": 0.0, "still": false})
 	_view()
 
 
+## Место для прогулки: вокруг костра, но не на пятёрке.
+func _spot(i: int) -> Vector2:
+	for t in 12:
+		var p := CAMP + Vector2.from_angle(i * 0.9 + rng.randf() * TAU) * rng.randf_range(2.4, 5.5)
+		var q := world.data.nearest_stand(p, world.data.height_at(CAMP) + 0.1)
+		if q.distance_to(p) < 0.4 and absf(world.data.height_at(q) - world.data.height_at(CAMP)) < 0.4:
+			return q
+	return CAMP + Vector2(2.4, 1.0)
+
+
+func _stroll(f: Dictionary, dt: float) -> void:
+	var r: HeroRig = f.rig
+	var d: Vector2 = f.to - f.pos
+	var g := HeroRig.rest(r.style)
+	if d.length() > 0.08:
+		f.pos += d.normalized() * minf(d.length(), dt * 0.7)
+		f.amp = lerpf(f.amp, 0.32, dt * 5.0)
+		f.walk += dt * 5.4
+		r.rotation.y = lerp_angle(r.rotation.y, atan2(d.x, d.y), dt * 5.0)
+		r.position = Vector3(f.pos.x, lerpf(r.position.y, world.data.floor_at(f.pos, r.position.y + 0.3), minf(1.0, dt * 10.0)), f.pos.y)
+	else:
+		f.amp = lerpf(f.amp, 0.0, dt * 5.0)
+		f.wait -= dt
+		if f.wait <= 0.0:
+			f.wait = rng.randf_range(4.0, 11.0)
+			var to := _spot(rng.randi() % 7)
+			if world.data.clear_line(f.pos, r.position.y, to):
+				f.to = to
+	r.phase = f.walk
+	r.gait(g, f.amp, false)
+	r.goal = g
+	r.settle(dt)
+
+
+## Летать по лагерю: панели прячутся, камера свободна. Касание человека открывает его карточку.
+func _roam(on: bool) -> void:
+	roam = on
+	world.camera.input_enabled = on
+	if on:
+		if not world.camera.tapped.is_connected(_on_tap):
+			world.camera.tapped.connect(_on_tap)
+	_show()
+	_view()
+
+
+func _on_tap(at: Vector2) -> void:
+	if not roam:
+		return
+	var best := {}
+	var far := 60.0
+	for f in _folk:
+		var d := world.camera.cam.unproject_position((f.rig as HeroRig).position + Vector3(0, 0.35, 0)).distance_to(at)
+		if d < far:
+			far = d
+			best = f
+	if best.is_empty():
+		return
+	Sfx.play("tap", -6.0)
+	picked = best.h.id
+	tab = "people"
+	_roam(false)
+
+
 func _view() -> void:
+	if roam:
+		return
 	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
 
 
@@ -94,8 +178,16 @@ func _show() -> void:
 	var top := Ui.row(12)
 	all.add_child(top)
 	var back := RoundButton.new("back", 58)
-	back.pressed.connect(left.emit)
+	back.pressed.connect(func() -> void:
+		if roam: _roam(false)
+		else: left.emit())
 	top.add_child(back)
+	if roam:
+		var hint := Ui.label("Водите пальцем, сводите два. Коснитесь человека", 20)
+		var plate := Ui.panel(hint)
+		plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
+		top.add_child(plate)
+		return
 	for t: Array in [["evening", "Вечер"], ["people", "Люди"], ["summon", "Призыв"], ["memory", "Память"]]:
 		top.add_child(Ui.button(t[1], func() -> void:
 			tab = t[0]
@@ -107,6 +199,10 @@ func _show() -> void:
 	var purse := Ui.panel(cr)
 	purse.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
 	top.add_child(purse)
+	var eye := RoundButton.new("eye", 58)
+	eye.name = "roam"
+	eye.pressed.connect(_roam.bind(true))
+	top.add_child(eye)
 	if tab != "summon":
 		_free_l = null
 	match tab:
@@ -194,6 +290,7 @@ func _people(all: Control) -> void:
 		v.add_child(Ui.label("Здесь пока никого. Призовите первых людей", 20))
 	var b := Ui.button("На «Пустой берег»", func() -> void: go.emit(store.crew()), Ui.CORAL, 430.0)
 	b.disabled = store.team.is_empty()
+	v.add_child(_danger())
 	v.add_child(b)
 	_side(all, v)
 	var h := store.by_id(picked)
@@ -213,6 +310,26 @@ func _people(all: Control) -> void:
 		act.text = "Не поплывёт"
 	d.add_child(act)
 	_side(all, d, true, 420.0)
+
+
+## Опасность вылазки: слабые ступени, чтобы окрепнуть, следующая открывается после удачной.
+func _danger() -> Control:
+	var r := Ui.row(10)
+	var most := mini(store.depth + 1, int(Content.economy.levels))
+	store.level = clampi(store.level, 1, most)
+	for d: int in [-1, 1]:
+		var b := Ui.button("−" if d < 0 else "+", func() -> void:
+			store.level = clampi(store.level + d, 1, most)
+			store.save()
+			_show(), Ui.TEAL, 58.0)
+		b.disabled = store.level + d < 1 or store.level + d > most
+		if d > 0:
+			var l := Ui.label("Опасность %d из %d" % [store.level, most], 21, true)
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			r.add_child(l)
+		r.add_child(b)
+	return r
 
 
 func _about(h: Dictionary) -> Control:
@@ -335,8 +452,8 @@ func _next() -> void:
 	for c in _root.get_children():
 		c.queue_free()
 	var h: Dictionary = _queue.pop_front()
-	for r in _rigs:
-		r.visible = false
+	for f in _folk:
+		f.rig.visible = false
 	var p := CAMP + Vector2(0.2, 1.7)
 	var at := Vector3(p.x, world.data.height_at(p), p.y)
 	world.camera.fly_to(at + Vector3(0.55, 0.42, 0), 0.0, deg_to_rad(16), 3.2)
@@ -399,6 +516,9 @@ func _process(dt: float) -> void:
 			g[HeroRig.HAND_L] = Vector3(0.15, 0.33 + 0.05 * sin(_clock * 6.0), 0.13)
 		r.goal = g
 		r.settle(dt)
+	for f in _folk:
+		if not f.still:
+			_stroll(f, dt)
 	if _newcomer:
 		var g := HeroRig.rest(_newcomer.style)
 		_newcomer.gait(g, 0.0, false)

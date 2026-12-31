@@ -286,7 +286,7 @@ func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	await open_world("shore_01", "tide")
 	var b := SortieScreen.new()
 	_set_screen(b)
-	b.setup(world, team, randi(), store.threat(), saved)
+	b.setup(world, team, randi(), store.threat(), saved, store.level)
 	b.so.event.connect(func(kind: String, _at: Vector3, who: Variant) -> void:
 		if kind == "death" and who.team == 0:
 			store.bury(who)

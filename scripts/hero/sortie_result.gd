@@ -46,6 +46,8 @@ func setup(so: Sortie, got: Dictionary) -> void:
 	coin.add_child(Ui.Icon.new("star", 28.0, Color("6fb0d8")))
 	coin.add_child(Ui.label("Кристаллов: +%d. Повержено врагов: %d" % [got.crystals, so.kills], 22))
 	v.add_child(coin)
+	if got.has("opened"):
+		v.add_child(Ui.label("Опасность %d пройдена. Открыта опасность %d" % [so.level, got.opened], 21, true, Color("5fae69")))
 	v.add_child(Ui.button("К людям", closed.emit, Ui.CORAL, 400.0))
 	var p := Ui.panel(v)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

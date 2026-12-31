@@ -55,7 +55,7 @@ static func soul(h: Dictionary) -> Dictionary:
 static func problems() -> Array[String]:
 	var bad: Array[String] = []
 	for t: String in trades:
-		for k: String in ["title", "fem", "rank", "weight", "style", "weapon", "hp", "dmg", "skill", "cloth", "trim", "speed", "mass", "dodge"]:
+		for k: String in ["title", "fem", "rank", "weight", "style", "weapon", "hp", "dmg", "skill", "cloth", "trim", "speed", "mass", "dodge", "craft"]:
 			if not trades[t].has(k):
 				bad.append("ремесло %s: нет поля %s" % [t, k])
 		if people.past.get(t, []).size() < 3:

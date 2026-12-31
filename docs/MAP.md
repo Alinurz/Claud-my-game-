@@ -20,9 +20,12 @@
 | как собирается человек, перевод старых сохранений | `hero_maker.gd` (`make`, `upgrade`) |
 | чувства, дружба, горе, отказы, отставка, Горнило без графики | `life.gd`, `person.gd`, `assets/content/life.json` |
 | решения героя | `mind.gd`, `think`; в `sortie.gd` `_pick` (кого бить), `_skill` (приёмы) |
+| чем и как бьёт, промахи, уклонение | `sortie.gd`, `MOVES`, `_choose`, `_warn`; умение `craft` в `trades.json`; позы `hero_rig.gd`, `_bake` |
+| замыслы высадки | `sortie.gd`, `_scheme`, `_assign`, `_act_role` |
+| опасное место | `Mind.wary`, `Sortie._warned` |
 | слушает ли герой знак, слова отказа | `mind.gd`, `heed`, `words`; знаки `Sortie.sign_to` |
 | события вечера, готовность плыть, просьбы | `camp.gd` |
-| награды, цена призыва, подстройка силы врага | `economy.json`, `HeroStore.threat` |
+| награды, цена призыва, сила врага по ступеням опасности | `economy.json`, `HeroStore.threat` |
 | поведение врага на вылазке | `sortie.gd`, `_foe_mind`, `_warn` |
 | силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG` |
 | сохранение, итог вылазки | `hero_store.gd` |

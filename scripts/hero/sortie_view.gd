@@ -8,6 +8,9 @@ const FOES: Array[String] = ["e_grunt", "e_shield", "e_bow", "e_runner", "e_brut
 const MOODS := {"talk": Color("6f9fa3"), "laugh": Color("e3b84f"), "sad": Color("7a8fb8"), "angry": Color("cf5a4a"), "alarm": Color("e08a3c"), "help": Color("5fae69"), "pain": Color("b84a5a"), "fear": Color("8a6fa8"), "joy": Color("e3b84f")}
 const SHOT_COLORS := {"arrow": Color(1, 0.98, 0.9, 0.5), "harpoon": Color(0.85, 0.95, 1.0, 0.7), "fire": Color("ff9a3c"), "spark": Color("bfe89a")}
 
+## Чем бьёт враг: номер движения в шейдере воинов. 1 сбоку, 2 корпусом или щитом, 4 сверху, 5 ногой.
+const BLOWS := {"back": 1, "flail": 1, "shove": 2, "tackle": 2, "head": 2, "toss": 4, "chop": 4, "leap": 4, "kick": 5, "trip": 5, "stomp": 5}
+
 var so: Sortie
 var world: World
 var rigs: Dictionary = {}          ## Body -> HeroRig
@@ -213,6 +216,17 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 			r.damp = 40.0
 			xf.basis = Basis(Vector3.UP, atan2(b.run.x, b.run.y))
 			xf = _spin(xf, TAU * (k * k * (3.0 - 2.0 * k)), 0.2)
+	elif b.act == "hop":   # отскок: ноги вместе, корпус назад, руки в стороны
+		var k := clampf(b.act_t / b.act_len, 0.0, 1.0)
+		if b.act_t > 0.0:
+			g[HeroRig.ROOT] = Vector3(0, 0.15 * sin(k * PI) - 0.02, -0.03)
+			g[HeroRig.CHEST] = Vector3(0.5, 0, 0)
+			g[HeroRig.HEAD] = Vector3(-0.4, 0, 0)
+			g[HeroRig.FOOT_L] = Vector3(0.05, 0.08 + 0.12 * sin(k * PI), 0.1)
+			g[HeroRig.FOOT_R] = Vector3(-0.05, 0.06 + 0.12 * sin(k * PI), 0.05)
+			g[HeroRig.HAND_L] = Vector3(0.24, 0.4, 0.05)
+			r.stiff = 700.0
+			r.damp = 40.0
 	elif b.lying > 0.0 or b.air:
 		g = _lying(g, r, b)
 		if b.air:
@@ -320,20 +334,33 @@ func _foes() -> void:
 		var close := b.foe != null and b.foe.pos.distance_to(b.pos) < 3.5
 		if close and not b.dead:
 			custom.g += 2.0
-		if b.act != "" and b.act != "roll":
+		if b.act != "" and b.act not in ["roll", "hop", "stumble"]:
 			var q := clampf(b.act_t / b.act_len, 0.0, 0.99)
-			custom.b = (4.0 if b.act == "chop" else 1.0 if b.act == "back" else 0.0) + q
+			custom.b = float(BLOWS.get(b.act, 0)) + q
 			var wind := smoothstep(0.0, 0.26, q) * (1.0 - smoothstep(0.28, 0.42, q))
 			var hit := smoothstep(0.3, 0.45, q) * (1.0 - smoothstep(0.55, 1.0, q))
 			tall += hit * 0.07 - wind * 0.13
-			bend += b.dir() * (hit * 0.4 - wind * 0.2)
+			bend += b.dir() * (hit * (0.75 if b.act in ["tackle", "head", "shove"] else 0.4) - wind * (0.45 if b.act == "head" else 0.2))
 		var basis := Basis(Vector3.UP, b.face)
 		var at := b.v3()
+		var part := clampf(b.act_t / maxf(b.act_len, 0.01), 0.0, 1.0)
+		if b.act == "leap":
+			at.y += 0.32 * sin(PI * clampf((part - 0.12) / 0.45, 0.0, 1.0)) * k
+		elif b.act == "hop" and b.act_t > 0.0:
+			at.y += 0.18 * sin(part * PI) * k
+			bend -= b.run.normalized() * 0.3 * sin(part * PI)
+		elif b.act == "stumble":
+			bend += b.dir() * 0.5 * sin(part * PI) + Vector2.from_angle(_clock * 9.0) * 0.12
 		if b.dead:
 			custom.a = b.way + clampf(b.dead_t / 4.4, 0.002, 0.995)
 			custom.g = 0.0
 			if b.air:
 				basis = basis * Basis(Vector3.RIGHT, -minf(b.dead_t * 7.0, 5.0) * 0.35)
+		elif b.act == "roll" and b.act_t > 0.0:
+			basis = Basis(Vector3.UP, atan2(b.run.x, b.run.y))
+			var rolled := _spin(Transform3D(basis, at), TAU * smoothstep(0.0, 1.0, part), 0.24 * k)
+			basis = rolled.basis
+			at = rolled.origin
 		elif b.air:
 			basis = basis * Basis(Vector3.RIGHT, -0.9 + b.vy * 0.2)
 			at.y += 0.12
@@ -504,6 +531,11 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			puff(at + Vector3(0, 0.2, 0), Color("ff7a3c"), 2.6, 1.4)
 			shaken.emit(0.45)
 			Sfx.at("fire", at, -6.0, 0.2)
+		"stumble", "bowl":
+			puff(at + Vector3(0, 0.06, 0), Color("cdbb98"), 1.1, 1.0)
+			Sfx.at("fall", at, -12.0, 0.25)
+		"jeer":
+			Sfx.at("cry", at, -12.0, 1.5)
 		"roll", "land":
 			puff(at + Vector3(0, 0.06, 0), Color("cdbb98"), 1.0, 0.9)
 			if kind == "land":

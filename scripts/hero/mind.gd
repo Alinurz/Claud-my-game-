@@ -56,9 +56,9 @@ static func think(s: Sortie, b: Body) -> void:
 	if part < soul.rest and gap < 5.0 and s._count(s.heroes, b.pos, 99.0) > 1 and b.rage <= 0.0:
 		var t := cause(b, "rest")
 		list.rest = [1.3 + (soul.rest - part) * 1.5, "бережёт себя" if t != "" else "еле стоит на ногах", t, null]
-	for z in s.zones:
-		if z.who.has(b.id) and b.pos.distance_to(z.pos) < z.r:
-			list.avoid = [1.9, "[послушал|послушала] Голос: здесь опасно", "", z]
+	var z := s.shunned(b, b.pos)
+	if not z.is_empty():
+		list.avoid = [1.25 if z.how[b.id] == "shun" else 0.85, "Голос предупредил об этом месте", "", z]
 	if s.leaving or s.boat_in and s.boat_left < 84.0:
 		list.leave = [1.25, "лодка не будет ждать", "", null]
 	var foe := _enemy(s, b, near, gap)
@@ -75,6 +75,7 @@ static func think(s: Sortie, b: Body) -> void:
 	var c: Array = list[best]
 	var fresh := best != b.wish
 	b.wish = best
+	_into(s, b, best, c[3])
 	if best != "fight":
 		b.why = Content.say(c[1], b.hero.fem)
 	reveal(s, b, c[2])
@@ -105,7 +106,6 @@ static func think(s: Sortie, b: Body) -> void:
 		"avoid":
 			b.plan = "go"
 			b.foe = null
-			var z: Dictionary = c[3]
 			var out: Vector2 = (b.pos - z.pos).normalized() if b.pos.distance_to(z.pos) > 0.1 else Vector2.DOWN
 			b.goal = s.data.nearest_stand(z.pos + out * (z.r + 0.8), b.y + 0.1)
 		"leave":
@@ -248,6 +248,11 @@ static func _quiet(s: Sortie, b: Body) -> void:
 			p = s._middle(null).lerp(s.camp, 0.4)
 		elif b.soul.solo < 0.5 and b.pos.distance_to(mate) > 6.0:
 			p = mate
+		for w in s.zones:   # настороже: встают лицом к опасному месту, чуть в стороне
+			if w.how.get(b.id, "") == "watch" and s.foes.is_empty():
+				p = w.pos + (s.camp - w.pos).normalized().rotated(s.rng.randf_range(-0.7, 0.7)) * (w.r + 1.3) if w.pos.distance_to(s.camp) > 1.0 else s.camp + Vector2.from_angle(b.id * 1.3) * (w.r + 1.0)
+			elif w.how.get(b.id, "") == "shun" and p.distance_to(w.pos) < w.r + 1.0:
+				p = w.pos + (b.pos - w.pos).normalized() * (w.r + 1.4)
 		b.order_at = s.data.nearest_stand(p + Vector2.from_angle(s.rng.randf() * TAU) * 1.1, s.data.height_at(p) + 0.1)
 		if s.foes.is_empty() and s.time - s._spoke > 7.0 and s.rng.randf() < 0.5:
 			s._chat(b)
@@ -255,6 +260,47 @@ static func _quiet(s: Sortie, b: Body) -> void:
 
 
 # ---------- Голос ----------
+## Как человек понял «там опасно»: [shun обходит, watch встаёт настороже, bold идёт проверить, deaf не верит; слова; черта].
+static func wary(s: Sortie, b: Body, at: Vector2) -> Array:
+	var n: String = b.hero.name
+	var fem: bool = b.hero.fem
+	var v := {
+		"shun": 0.55 + 2.4 * float(b.soul.danger) + 0.8 * b.fear + 0.4 * b.awe,
+		"watch": 0.6 + 0.45 * b.craft + (0.35 if b.soul.rally > 0.5 or b.soul.guard > 0.05 else 0.0),
+		"bold": 0.5 + (0.6 if b.soul.steady > 0.5 else 0.0) + 0.25 * float(b.soul.big) + 0.3 * b.craft - b.fear,
+		"deaf": 0.88 - 1.3 * (b.trust - 0.5) - 1.5 * float(b.soul.obey),
+	}
+	if not s.shunned(b, at, 1.0).is_empty():   # уже сторонится этого места
+		v.shun += 0.4
+	var best := "watch"
+	for k: String in v:
+		v[k] += s.rng.randf() * 0.6
+		if v[k] > v[best]:
+			best = k
+	var t: String = {"shun": cause(b, "danger"), "bold": cause(b, "steady"), "deaf": cause(b, "obey", false)}.get(best, "")
+	var text: String = {
+		"shun": "%s обойдёт стороной: %s" % [n, "страшно" if b.fear > 0.4 else "лучше поверить Голосу"],
+		"watch": "%s держит это место на глазах" % n,
+		"bold": "%s идёт проверить, что там" % n,
+		"deaf": "%s не верит: %s" % [n, "Голос уже ошибался" if b.trust < 0.45 else "там ничего не видно"],
+	}[best]
+	if best == "bold":
+		b.order_at = s.data.nearest_stand(at, s.data.height_at(at) + 0.1)
+		b.last_act = s.time + 7.0
+	return [best, Content.say(text, fem), t]
+
+
+## Человек сам решил войти туда, куда не советовал Голос. Причину он назовёт один раз.
+static func _into(s: Sortie, b: Body, wish: String, what: Variant) -> void:
+	if wish not in ["save", "fight"] or not what is Body or not s.shunned(b, b.pos).is_empty():
+		return
+	var z := s.shunned(b, (what as Body).pos)
+	if z.is_empty() or z.told.has(b.id):
+		return
+	z.told[b.id] = true
+	s._say(b, "help" if wish == "save" else "angry", "%s всё равно идёт туда: %s" % [b.hero.name, "там раненый, %s" % (what as Body).hero.name if wish == "save" else "больше некому остановить врага"])
+
+
 ## Послушает ли герой знак: {p: вероятность, no: главная причина сомнений, trait}. Одинаково считается для игры и для подсказки.
 static func heed(s: Sortie, b: Body, kind: String, at := Vector2.INF, who: Body = null) -> Dictionary:
 	var parts: Array = [[(b.trust - 0.5) * 0.55, "не доверяет Голосу", ""], [b.soul.obey, "[привык|привыкла] решать [сам|сама]", cause(b, "obey", false)], [0.22 * b.awe, "", ""]]

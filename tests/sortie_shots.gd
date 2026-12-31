@@ -56,8 +56,34 @@ func _init() -> void:
 		store.team.append(h.id)
 	var b := SortieScreen.new()
 	root.add_child(b)
-	b.setup(w, store.crew(), 3)
+	b.setup(w, store.crew(), int(a[3]) if a.size() > 3 and a[2] == "moves" else 3)
 	b.set_process(false)
+	if a.size() > 2 and a[2] == "moves":
+		# по кадру на каждое движение: у героев и у врагов
+		b._root.visible = false
+		var want := {}
+		for n: String in ["shove", "trip", "head", "stomp", "tackle", "toss", "leap", "flail", "hop", "stumble", "kick"]:
+			want["h_" + n] = true
+			want["e_" + n] = true
+		RenderingServer.render_loop_enabled = false
+		var tick := 0
+		while not want.is_empty() and b.so.time < 330.0 and b.so.result == 0:
+			b.so.step(1.0 / 60.0)
+			tick += 1
+			b.view.present(1.0 / 60.0)
+			for q: Body in b.so.heroes + b.so.foes:
+				var n := ("h_" if q.team == 0 else "e_") + q.act
+				var part := q.act_t / maxf(q.act_len, 0.01)
+				if want.has(n) and part > (0.38 if q.act in ["leap", "hop"] else 0.46) and part < 0.6:
+					want.erase(n)
+					var yaw := q.face + 1.2
+					var at := q.v3(0.35)
+					w.camera.view(yaw, 0.35, 3.2, Vector3(at.x, 0, at.z) + Vector3(sin(yaw), 0, cos(yaw)) * ((2.2 - at.y) / tan(0.35)))
+					await _snap("mv_" + n, 2)
+					break
+		print("не увидел: ", want.keys())
+		quit()
+		return
 	if a.size() > 2 and a[2] == "watch":
 		# ищет нужные мгновения: раненый, перевязка, вынос, лодка, кадры схватки подряд
 		var want := {"down": func(q: Body) -> bool: return q.down and q.carrier == null and q.bleed < 32.0, "mend": func(q: Body) -> bool: return q.act == "mend" and q.act_t > 0.8,

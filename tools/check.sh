@@ -9,12 +9,12 @@ w() { XDG_DATA_HOME=$OUT/xdg_$1 timeout 400 xvfb-run -a -s "-screen 0 1560x720x2
 (t parse tests/parse_all.gd; t print0 tests/print_test.gd -- 0 4) &
 (t hero tests/hero_test.gd; t life tests/life_sim.gd -- check; t print1 tests/print_test.gd -- 1 4) &
 (t print2 tests/print_test.gd -- 2 4; t heed tests/mind_test.gd -- heed save) &
-(t print3 tests/print_test.gd -- 3 4; t traits tests/mind_test.gd -- fear care) &
+(t print3 tests/print_test.gd -- 3 4; t traits tests/mind_test.gd -- fear care; t flex tests/flex_test.gd) &
 wait
 if [ "$1" = full ]; then
-	(t camp1 tests/camp_test.gd -- 1 12; t run tests/run_tests.gd; t battle tests/battle_tests.gd; t enemy tests/enemy_test.gd; t tiers tests/tiers_test.gd) &
+	(t arena tests/arena_test.gd; t camp1 tests/camp_test.gd -- 1 12; t run tests/run_tests.gd; t battle tests/battle_tests.gd; t enemy tests/enemy_test.gd; t tiers tests/tiers_test.gd) &
 	(t camp2 tests/camp_test.gd -- 2 12; t intent1 tests/intent_test.gd -- island_01; t flee tests/flee_test.gd -- island_01 isle_06; t sand tests/sand_test.gd -- 3 isle_04 isle_16) &
-	(t intent2 tests/intent_test.gd -- isle_07; t swirl tests/swirl_test.gd -- isle_02 isle_16 isle_23; t cliff tests/cliff_test.gd -- 3 island_01 isle_09) &
+	(t horde tests/horde_test.gd -- isle_16 new_5; t intent2 tests/intent_test.gd -- isle_07; t swirl tests/swirl_test.gd -- isle_02 isle_16 isle_23; t cliff tests/cliff_test.gd -- 3 island_01 isle_09) &
 	(t march tests/march_test.gd -- 1 28; t stand tests/stand_test.gd -- island_01 isle_23 isle_16 isle_09; t tangle tests/tangle_test.gd -- island_01 isle_16) &
 	wait
 	(w flow; w heroes) & (w fits) & wait

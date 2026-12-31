@@ -491,6 +491,10 @@ func _tap(p: Vector2) -> void:
 	await _frames(3)  # без кадра между нажатием и отпусканием: в облаке кадр длиннее самого касания
 
 
+func world_cam() -> OrbitCamera:
+	return main.world.camera
+
+
 func _press(text: String) -> void:
 	for b: Button in main.find_children("*", "Button", true, false):
 		if b.is_visible_in_tree() and b.text.begins_with(text):
@@ -1124,6 +1128,38 @@ func _heroes() -> void:
 	await _frames(3)
 	await _check_fit("карточка человека")
 	await _snap("/tmp/shots/h_people.png")
+	await _tap((s._root.find_child("roam", true, false) as Control).get_global_rect().get_center())
+	await _frames(3)
+	print("ok камера свободна" if s.roam and world_cam().input_enabled else "FAIL свободная камера")
+	var was := world_cam().yaw
+	var e := InputEventScreenDrag.new()
+	for down in [true, false]:
+		var t := InputEventScreenTouch.new()
+		t.position = Vector2(800, 500) if down else Vector2(560, 500)
+		t.pressed = down
+		if not down:
+			for i in 6:
+				e.position = Vector2(760 - i * 40, 500)
+				e.relative = Vector2(-40, 0)
+				Input.parse_input_event(e.duplicate())
+				Input.flush_buffered_events()
+				await _frames(1)
+		Input.parse_input_event(t)
+		Input.flush_buffered_events()
+	await _frames(12)
+	print("ok лагерь повернулся" if absf(world_cam().yaw - was) > 0.2 else "FAIL поворот лагеря")
+	world_cam()._size_t = 9.0
+	await _frames(20)
+	await _snap("/tmp/shots/h_roam.png")
+	var last: Dictionary = s._folk[-1]
+	await _tap(world_cam().cam.unproject_position((last.rig as HeroRig).position + Vector3(0, 0.35, 0)))
+	for i in 30:
+		if not s.roam: break
+		await _frames(2)
+	print("ok касание человека открыло карточку" if not s.roam and s.picked == last.h.id else "FAIL касание в лагере")
+	s.picked = faces[0].h.id if is_instance_valid(faces[0]) else s.store.team[0]
+	s._show()
+	await _frames(3)
 	await _press("Убрать из пятёрки")
 	await _frames(3)
 	print("ok убран" if s.store.team.size() == 4 else "FAIL убрать")

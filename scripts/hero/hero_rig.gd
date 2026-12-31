@@ -168,6 +168,50 @@ func _bake() -> void:
 		[0.24, {ROOT: Vector3(0, -0.012, -0.03), CHEST: Vector3(0.1, -0.1, 0), FOOT_R: Vector3(-0.05, 0.16, 0.09)}],
 		[0.42, {ROOT: Vector3(0, -0.015, 0.03), CHEST: Vector3(-0.3, 0.2, 0), HEAD: Vector3(0.2, 0, 0), FOOT_R: Vector3(-0.03, 0.22, 0.22)}],
 		[0.58, {ROOT: Vector3(0, -0.015, 0.03), CHEST: Vector3(-0.28, 0.2, 0), HEAD: Vector3(0.2, 0, 0), FOOT_R: Vector3(-0.03, 0.2, 0.21)}]])
+	# толкает обеими руками
+	var both := {ROOT: Vector3(0, -0.055, 0.1), CHEST: Vector3(0.45, 0, 0), HEAD: Vector3(-0.3, 0, 0), HAND_R: Vector3(-0.06, 0.36, 0.21), ARMS: Vector3(-1.5, 0.4, 0), HAND_L: Vector3(0.06, 0.36, 0.21), SHIELD: Vector3(0, -1.5, 0), FOOT_R: Vector3(-0.07, 0.045, 0.05)}
+	add.call("shove", [
+		[0.24, {ROOT: Vector3(0, -0.045, -0.05), CHEST: Vector3(-0.05, 0, 0), HAND_R: Vector3(-0.09, 0.33, 0.07), ARMS: Vector3(-1.5, 0.2, 0), HAND_L: Vector3(0.09, 0.33, 0.07), SHIELD: Vector3(0, -1.5, 0)}],
+		[0.4, both], [0.6, both]])
+	# подножка: приседает и бьёт понизу
+	add.call("trip", [
+		[0.24, {ROOT: Vector3(0, -0.07, -0.02), CHEST: Vector3(0.35, 0.4, 0.1), FOOT_R: Vector3(-0.14, 0.07, -0.02), HAND_L: Vector3(0.2, 0.34, 0.03)}],
+		[0.42, {ROOT: Vector3(0, -0.09, 0.0), CHEST: Vector3(0.1, -0.5, -0.2), HEAD: Vector3(0.0, 0.4, 0), FOOT_R: Vector3(0.04, 0.07, 0.21), HAND_L: Vector3(0.22, 0.38, -0.04), HAND_R: Vector3(-0.2, 0.3, -0.03)}],
+		[0.6, {ROOT: Vector3(0, -0.08, 0.0), CHEST: Vector3(0.1, -0.6, -0.2), HEAD: Vector3(0.0, 0.45, 0), FOOT_R: Vector3(0.09, 0.07, 0.17), HAND_L: Vector3(0.22, 0.38, -0.04)}]])
+	# лбом
+	add.call("head", [
+		[0.28, {ROOT: Vector3(0, -0.01, -0.05), CHEST: Vector3(-0.4, 0, 0), HEAD: Vector3(-0.45, 0, 0), HAND_R: Vector3(-0.2, 0.3, -0.02), HAND_L: Vector3(0.13, 0.36, 0.14)}],
+		[0.42, {ROOT: Vector3(0, -0.03, 0.1), CHEST: Vector3(0.65, 0, 0), HEAD: Vector3(0.5, 0, 0), HAND_R: Vector3(-0.19, 0.28, -0.04), HAND_L: Vector3(0.12, 0.33, 0.14), FOOT_L: Vector3(0.062, 0.045, 0.13)}],
+		[0.56, {ROOT: Vector3(0, -0.03, 0.09), CHEST: Vector3(0.55, 0, 0), HEAD: Vector3(0.3, 0, 0)}]])
+	# топчет лежачего
+	add.call("stomp", [
+		[0.3, {ROOT: Vector3(0, 0.0, 0.01), CHEST: Vector3(-0.15, 0.1, 0), HEAD: Vector3(0.35, 0, 0), FOOT_R: Vector3(-0.04, 0.24, 0.12)}],
+		[0.46, {ROOT: Vector3(0, -0.05, 0.06), CHEST: Vector3(0.4, 0, 0), HEAD: Vector3(0.15, 0, 0), FOOT_R: Vector3(-0.03, 0.06, 0.16)}],
+		[0.64, {ROOT: Vector3(0, -0.05, 0.06), CHEST: Vector3(0.38, 0.1, 0), HEAD: Vector3(0.15, 0, 0), FOOT_R: Vector3(-0.03, 0.06, 0.16)}]])
+	# налетает плечом
+	var ram := {ROOT: Vector3(0, -0.07, 0.08), CHEST: Vector3(0.75, 0.75, 0), HEAD: Vector3(-0.4, -0.5, 0), HAND_R: Vector3(-0.12, 0.3, 0.02), HAND_L: Vector3(0.05, 0.3, 0.14), SHIELD: Vector3(0, -1.5, 0), FOOT_L: Vector3(0.06, 0.07, 0.12), FOOT_R: Vector3(-0.06, 0.09, -0.15)}
+	add.call("tackle", [[0.24, {ROOT: Vector3(0, -0.07, -0.05), CHEST: Vector3(0.4, 0.4, 0)}], [0.44, ram], [0.62, ram]])
+	# хватает и бросает через себя
+	add.call("toss", [
+		[0.24, {ROOT: Vector3(0, -0.05, 0.07), CHEST: Vector3(0.45, 0, 0), HAND_R: Vector3(-0.07, 0.32, 0.21), ARMS: Vector3(-0.4, 0.9, 0), HAND_L: Vector3(0.07, 0.32, 0.21)}],
+		[0.4, {ROOT: Vector3(0, -0.085, 0.03), CHEST: Vector3(0.3, 0, 0), HAND_R: Vector3(-0.08, 0.3, 0.14), ARMS: Vector3(-1.0, 0.9, 0), HAND_L: Vector3(0.08, 0.3, 0.14)}],
+		[0.58, {ROOT: Vector3(0, 0.01, -0.05), CHEST: Vector3(-0.6, 0, 0), HEAD: Vector3(-0.3, 0, 0), HAND_R: Vector3(-0.1, 0.55, -0.04), ARMS: Vector3(-2.4, 0.5, 0), HAND_L: Vector3(0.1, 0.55, -0.04)}],
+		[0.72, {ROOT: Vector3(0, -0.01, -0.05), CHEST: Vector3(-0.5, 0, 0), HEAD: Vector3(-0.2, 0, 0), HAND_R: Vector3(-0.12, 0.52, -0.04), ARMS: Vector3(-2.2, 0.4, 0), HAND_L: Vector3(0.12, 0.52, -0.03)}]])
+	# прыжок с ударом сверху
+	add.call("leap", [
+		[0.18, {ROOT: Vector3(0, -0.09, -0.03), CHEST: Vector3(0.4, 0, 0), HAND_R: Vector3(-0.2, 0.27, -0.06), HAND_L: Vector3(0.18, 0.27, -0.04)}],
+		[0.4, {ROOT: Vector3(0, 0.2, 0.03), CHEST: Vector3(-0.35, -0.2, 0), HEAD: Vector3(0.2, 0.2, 0), HAND_R: Vector3(-0.1, 0.55, -0.02), ARMS: Vector3(-2.3, 0.1, 0), HAND_L: Vector3(0.14, 0.5, 0.06), FOOT_L: Vector3(0.06, 0.13, 0.08), FOOT_R: Vector3(-0.06, 0.17, -0.1)}],
+		[0.56, {ROOT: Vector3(0, -0.07, 0.08), CHEST: Vector3(0.65, 0.15, 0), HEAD: Vector3(-0.35, 0, 0), HAND_R: Vector3(-0.03, 0.26, 0.19), ARMS: Vector3(0.35, 0.05, 0), FOOT_L: Vector3(0.07, 0.045, 0.12), FOOT_R: Vector3(-0.075, 0.045, -0.06)}],
+		[0.74, {ROOT: Vector3(0, -0.075, 0.07), CHEST: Vector3(0.6, 0.1, 0), HEAD: Vector3(-0.3, 0, 0), HAND_R: Vector3(-0.03, 0.25, 0.18), ARMS: Vector3(0.4, 0.05, 0)}]])
+	# машет зажмурившись
+	add.call("flail", [
+		[0.24, {ROOT: Vector3(0.01, -0.01, -0.05), CHEST: Vector3(-0.25, -0.8, 0.15), HEAD: Vector3(-0.25, 0.9, 0.2), HAND_R: Vector3(-0.23, 0.5, -0.03), ARMS: Vector3(-1.6, -1.0, 0), HAND_L: Vector3(0.22, 0.43, 0.06)}],
+		[0.42, {ROOT: Vector3(0.0, -0.04, 0.07), CHEST: Vector3(0.45, 0.4, -0.2), HEAD: Vector3(-0.1, 0.4, -0.3), HAND_R: Vector3(-0.02, 0.3, 0.19), ARMS: Vector3(0.1, 0.5, 0), HAND_L: Vector3(0.23, 0.45, 0.0)}],
+		[0.62, {ROOT: Vector3(0.02, -0.05, 0.08), CHEST: Vector3(0.55, 1.1, -0.25), HEAD: Vector3(0.0, -0.2, -0.3), HAND_R: Vector3(0.09, 0.25, 0.12), ARMS: Vector3(0.6, 1.6, 0), HAND_L: Vector3(0.24, 0.4, -0.06), FOOT_R: Vector3(-0.05, 0.08, 0.08)}]])
+	# теряет равновесие
+	add.call("stumble", [
+		[0.25, {ROOT: Vector3(0.03, -0.05, 0.08), CHEST: Vector3(0.75, 0.3, 0.2), HEAD: Vector3(-0.4, 0, 0), HAND_R: Vector3(-0.26, 0.38, 0.03), HAND_L: Vector3(0.27, 0.42, 0.05), FOOT_R: Vector3(-0.04, 0.12, -0.12)}],
+		[0.6, {ROOT: Vector3(-0.03, -0.06, 0.06), CHEST: Vector3(0.5, -0.3, -0.25), HEAD: Vector3(-0.3, 0, 0), HAND_R: Vector3(-0.27, 0.44, 0.0), HAND_L: Vector3(0.25, 0.32, 0.08), FOOT_R: Vector3(-0.07, 0.05, 0.13)}]])
 	# раскрутка: корпус делает полный оборот
 	var a := {CHEST: Vector3(0.2, -0.7, 0), HAND_R: Vector3(-0.23, 0.33, 0.06), ARMS: Vector3(0.0, -1.2, 0), ROOT: Vector3(0, -0.055, 0)}
 	var b := {CHEST: Vector3(0.22, 0.4, 0), HAND_R: Vector3(-0.1, 0.33, 0.19), ARMS: Vector3(0.0, 0.2, 0), ROOT: Vector3(0, -0.055, 0), TURN: Vector3(0, TAU * 0.6, 0)}

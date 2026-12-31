@@ -35,9 +35,9 @@ var _ask := 0.0
 
 
 ## saved: снимок прерванной вылазки, тогда она продолжается с той же секунды.
-func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}) -> void:
+func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, level := 1) -> void:
 	world = w
-	so.setup(w.data, team, seed_value, hard)
+	so.setup(w.data, team, seed_value, hard, "shore_01", level)
 	if not saved.is_empty():
 		SortieSave.unpack(so, saved)
 	w.add_child(view)
@@ -287,6 +287,23 @@ func _sign(kind: String, what: String, at := Vector2.INF, who: Body = null) -> v
 		_tell("%s. Послушали %d из %d" % [what, yes.size(), list.size()], 3.0)
 
 
+## Предупреждение: не приказ, поэтому показывает, кто как его понял.
+func _beware(at: Vector2) -> void:
+	var list: Array = chosen if not chosen.is_empty() else so.heroes.duplicate()
+	so.sign_to(list, "danger", at)
+	Sfx.play("order", -10.0)
+	chosen = []
+	danger = false
+	if so.zones.is_empty():
+		return
+	var parts: Array[String] = []
+	for k: Array in [["shun", "обходят"], ["watch", "следят"], ["bold", "идут проверить"], ["deaf", "не верят"]]:
+		var who := list.filter(func(b: Body) -> bool: return so.zones[-1].how.get(b.id, "") == k[0]).map(func(b: Body) -> String: return b.hero.name)
+		if not who.is_empty():
+			parts.append("%s: %s" % [k[1], ", ".join(who)])
+	_tell("Там опасно. " + "; ".join(parts), 5.0)
+
+
 func _pick_card(b: Body) -> void:
 	if b.dead or b.aboard:
 		return
@@ -325,7 +342,7 @@ func _to_boat() -> void:
 
 func _to_warn() -> void:
 	danger = not danger
-	_tell("Коснитесь места, куда лучше не ходить" if danger else "", 4.0 if danger else 0.1)
+	_tell("Коснитесь места, где ждать беды. Каждый поймёт по-своему" if danger else "", 4.0 if danger else 0.1)
 
 
 func _let_go() -> void:
@@ -361,7 +378,7 @@ func _on_tap(p: Vector2) -> void:
 			best = b
 	if danger:
 		var spot := world.camera.touched(p)
-		_sign("danger", "Туда не ходить", Vector2(spot.x, spot.z))
+		_beware(Vector2(spot.x, spot.z))
 		return
 	if chosen.is_empty():
 		if best and best.team == 0:

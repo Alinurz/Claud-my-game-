@@ -39,10 +39,15 @@ func _init() -> void:
 		ready.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.level > y.level)
 		st.team = ready.slice(0, 5).map(func(h: Dictionary) -> int: return h.id)
 		var so := Sortie.new()
-		so.setup(map, st.crew(), s * 100 + r, st.threat())
+		so.setup(map, st.crew(), s * 100 + r, st.threat(), "shore_01", st.level)
 		while so.result == 0 and so.time < 400.0:
 			so.step(1.0 / 60.0)
 		var got := st.settle(so, "shore_01")
+		if so.result < 0 or got.dead.size() >= 3:   # тяжело: бот спускается на ступень ниже
+			st.level = maxi(1, so.level - 1)
+		else:   # выше идёт, когда пятёрка окрепла
+			var mean: float = so.heroes.reduce(func(x: float, b: Body) -> float: return x + int(b.hero.level), 0.0) / so.heroes.size()
+			st.level = clampi(int(mean + 0.7), 1, st.depth + 1)
 		camp = Camp.new(st)
 		var eve := camp.evening(so, "shore_01")
 		sum.won += 1 if so.result > 0 else 0
@@ -74,7 +79,7 @@ func _init() -> void:
 			print("%s, %s. %s %s | %s" % [h.name, " и ".join(h.traits.map(func(t: String) -> String: return HeroMaker.trait_name(h, t))), camp.feeling(h.id), camp.aim(h.id), camp.ready(h.id).text])
 			for l: Dictionary in h.log:
 				print("     день %d. %s" % [l.day, l.text])
-	print("%s зерно %d: вылазок %d, побед %d, погибло %d, отказов %d, просьб %d, на покое %d, людей в конце %d, вечеров без событий %d, гибель всех %d, средний уровень %.1f" % ["ok" if bad == 0 else "FAIL", s, n, sum.won, sum.dead, sum.refuse, sum.ask, sum.retired, st.list.size(), sum.empty, sum.wiped, st.list.reduce(func(a: float, h: Dictionary) -> float: return a + h.level, 0.0) / maxi(st.list.size(), 1)])
+	print("%s зерно %d: вылазок %d, побед %d, погибло %d, отказов %d, просьб %d, на покое %d, людей в конце %d, вечеров без событий %d, гибель всех %d, средний уровень %.1f, пройдена опасность %d" % ["ok" if bad == 0 else "FAIL", s, n, sum.won, sum.dead, sum.refuse, sum.ask, sum.retired, st.list.size(), sum.empty, sum.wiped, st.list.reduce(func(a: float, h: Dictionary) -> float: return a + h.level, 0.0) / maxi(st.list.size(), 1), st.depth])
 	for e: String in ["", ".bak"]:
 		DirAccess.remove_absolute(HeroStore.path + e)
 	quit(1 if bad else 0)

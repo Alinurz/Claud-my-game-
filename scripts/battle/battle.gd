@@ -62,6 +62,7 @@ var _grid: Dictionary = {}
 var _all: Array[Soldier] = []
 var rescued := 0             ## сколько раз застрявшего пришлось перенести к своим (для проверок)
 var _searched := -1          ## шаг, на котором уже искали обход
+var _seek := 0
 
 
 func _init(d: IslandData, seed_value := 1) -> void:
@@ -2055,7 +2056,9 @@ func _man(m: Soldier) -> void:
 				s.goal.heat = 2.0
 				last_action = time
 				s.goal.hp -= TICK * (0.55 if weather == "rain" else 1.0) * (4.0 if s.mass > 5.0 else 1.0)
-				if m.cool <= 0.0:
+				if m.slot >= 7 and s.mass < 5.0:   # всем у стены делать нечего: остальные прикрывают поджигателей
+					look = atan2(m.pos.x - s.goal.pos.x, m.pos.y - s.goal.pos.y) + sin(time * 0.7 + m.id) * 0.5
+				elif m.cool <= 0.0:
 					m.swing = 0.0
 					m.fired = true
 					m.cool = 1.6
@@ -2197,7 +2200,13 @@ func _next_move(m: Soldier) -> int:
 		return [0, 1, 4, 4, 5, 1, 4, 0, 1, 5][k]
 	if st == 3:
 		return [0, 1, 4, 1, 0, 4, 1, 0, 4, 1][k]
-	return int(k < 5) if st in [0, 5] else 0
+	if st == 0 and m.squad.block >= 0.18:   # щит не только прикрывает: им толкают, а потом рубят сверху
+		return [0, 2, 1, 5, 0, 2, 4, 1, 0, 1][k]
+	if st in [0, 5]:
+		return [0, 1, 5, 1, 0, 4, 1, 0, 1, 0][k]
+	if st == 1 and not m.squad.pikes() and not m.squad.mounted and m.target and m.pos.distance_squared_to(m.target.pos) < 0.36:
+		return 5 if k < 5 else 2   # с копьём вплотную: пинок или древком в грудь
+	return 0
 
 
 ## Подбросить бойца. Великаны и вожаки стоят.
@@ -2345,9 +2354,11 @@ func _bypass(m: Soldier, home: Vector2) -> Vector2:
 			return m.trail[0]
 	elif m.stuck < 0.3 and m.idle < 1.2:
 		return home
-	if m.trail_t > time or _searched == step_no or m.pos.distance_squared_to(home) < 0.12:
+	if m.trail_t > time or _searched == step_no and (_seek <= 0 or m.team == 0) or m.pos.distance_squared_to(home) < 0.12:
 		return home if m.trail.is_empty() else m.trail[0]
-	_searched = step_no  # не больше одного поиска за шаг боя
+	# один поиск за шаг боя, в большой толпе врагов до трёх: иначе очередь длиннее терпения
+	_seek = mini(2, _grid.size() / 90) if _searched != step_no else _seek - 1
+	_searched = step_no
 	m.trail_t = time + 1.2
 	if not m.trail.is_empty():  # упёрся на самом обходе: ищем, как дойти до его следующей точки
 		var part := _around(m.pos, m.y, m.trail[0], walls)
@@ -2687,6 +2698,15 @@ func _strike(a: Soldier, t: Soldier, k: float, knock: float) -> void:
 		dmg *= 0.6
 		knock *= 2.0
 		t.cool = maxf(t.cool, 0.6)
+	elif a.move == 5 and s.mass < 5.0:   # пинок почти не ранит, но отбрасывает, лёгкого может и свалить
+		dmg *= 0.5
+		knock *= 2.4
+		t.cool = maxf(t.cool, 0.45)
+		if t.squad.mass < 1.5 and t.down <= 0.0 and rng.randf() < 0.14:
+			_launch(t, d, 2.1)
+	elif a.move == 4 and s.mass < 5.0 and UnitTypes.T[s.cls].style != 3:
+		dmg *= 1.15
+		knock *= 1.4
 	elif s.big() and a.move in [4, 5]:
 		_say("stomp", Vector3(t.pos.x, t.y, t.pos.y), null)
 	var chance := t.squad.block
@@ -2694,6 +2714,12 @@ func _strike(a: Soldier, t: Soldier, k: float, knock: float) -> void:
 		chance = 0.85
 	if t.squad.boss == "iron":
 		chance = 0.65  # щит Железного Лба: бить сзади или из арбалета
+	# лёгкие без щита иногда успевают отскочить
+	if front and t.squad.block < 0.3 and t.squad.mass < 1.4 and t.down <= 0.0 and not t.air and t.swing < 0.0 and not t.squad.pikes() and rng.randf() < 0.13:
+		t.push += (d + d.orthogonal() * (0.7 if t.id % 2 == 0 else -0.7)).normalized() * 2.4
+		t.climb = 0.8
+		_jolt(t, d * 0.2)
+		return
 	if t.down > 0.0 and _covered(t):
 		if rng.randf() < 0.5:
 			_say("block", Vector3(t.pos.x, t.y + 0.35, t.pos.y), null)

@@ -13,6 +13,9 @@ const SEE := 9.0
 const MOVES := {
 	"slash": [0.62, 0.42, 0.28, 1.0, 1.7, 0.0, 2, 1.1], "back": [0.56, 0.42, 0.2, 0.9, 1.6, 0.0, 2, 1.1], "chop": [0.86, 0.46, 0.35, 1.7, 3.4, 1.6, 1, 0.7],
 	"thrust": [0.62, 0.42, 0.42, 1.15, 3.0, 0.0, 2, 0.45], "left": [0.52, 0.42, 0.3, 0.8, 2.6, 0.0, 1, 0.8], "kick": [0.6, 0.42, 0.2, 0.45, 5.2, 1.4, 1, 0.7],
+	"shove": [0.55, 0.4, 0.3, 0.3, 6.0, 0.0, 1, 0.8], "trip": [0.62, 0.42, 0.2, 0.35, 1.4, 1.7, 1, 0.7], "head": [0.52, 0.42, 0.3, 0.6, 2.4, 0.0, 1, 0.7],
+	"stomp": [0.66, 0.46, 0.1, 1.5, 0.5, 0.0, 1, 1.0], "tackle": [0.75, 0.5, 1.7, 0.7, 5.0, 1.9, 1, 0.8], "toss": [0.9, 0.52, 0.1, 0.8, 5.0, 3.0, 1, 1.0],
+	"leap": [0.85, 0.55, 1.9, 1.7, 3.4, 1.5, 1, 0.8], "flail": [0.74, 0.42, 0.35, 0.85, 2.2, 0.0, 2, 1.5],
 	"spin": [0.95, 0.5, 0.2, 1.15, 4.2, 2.4, 9, 3.2], "slam": [1.05, 0.46, 0.2, 1.3, 4.4, 3.0, 9, 3.2],
 }
 const COMBO := {
@@ -44,6 +47,8 @@ var zones: Array[Dictionary] = []   ## опасные места от Голос
 var signs: Array[Dictionary] = []   ## стрелки с неба: {pos, t, kind}
 var deeds: Array[Dictionary] = []   ## важное за вылазку: {t, kind, who, whom}, номера людей
 var ease_ := 1.0              ## множитель силы врага
+var level := 1                ## опасность места: от неё умение и хитрость врага
+var _party := 0
 var kills := 0
 var _id := 0
 var _calm := 0.0
@@ -51,8 +56,9 @@ var _spoke := -3.0
 var _notes: Dictionary = {}
 
 
-func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "shore_01") -> void:
+func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "shore_01", lvl := 1) -> void:
 	data = d
+	level = lvl
 	if data._nav.is_empty():
 		data.bake_nav()
 	rng.seed = seed_value
@@ -82,6 +88,9 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "s
 		b.max_hp = t.hp * k
 		b.hp = b.max_hp * float(h.get("health", 1.0))
 		b.dmg = t.dmg * k
+		b.craft = clampf(float(t.craft) + 0.055 * (int(h.level) - 1) + 0.15 * float(h.gift), 0.05, 1.0)
+		b.nerve = 1.0
+		b.fear = 0.0 if b.soul.steady > 0.5 else 0.3 * (1.0 - b.craft)   # новичку страшно ещё до боя
 		b.speed = t.speed
 		b.reach = {"spear": 1.15, "great": 0.95, "dual": 0.72, "shield": 0.8, "staff": 0.85, "bow": 0.7}[b.style]
 		b.mass = t.mass
@@ -104,6 +113,8 @@ func sign_to(list: Array, kind: String, at := Vector2.INF, who: Body = null) -> 
 	if asked.is_empty():
 		return yes
 	signs.append({"pos": who.pos if who else pier if kind == "boat" else at, "t": 3.5, "kind": kind})
+	if kind == "danger":
+		return _warned(asked, at)
 	for b: Body in asked:
 		var h := Mind.heed(self, b, kind, at, who)
 		b.agreed = rng.randf() < h.p
@@ -136,12 +147,53 @@ func sign_to(list: Array, kind: String, at := Vector2.INF, who: Body = null) -> 
 				b.order_foe = who
 			"boat":
 				b.hold_t = INF
-		if kind != "danger":
-			b.ordered = kind
+		b.ordered = kind
 		n += 1
-	if kind == "danger":
-		zones.append({"pos": at, "r": 2.6, "t": 30.0, "who": yes.map(func(b: Body) -> int: return b.id)})
 	return yes
+
+
+## «Там опасно»: это весть, а не забор. Каждый понимает её по-своему, см. Mind.wary.
+func _warned(asked: Array, at: Vector2) -> Array[Body]:
+	var z := {"pos": at, "r": 2.6, "t": 40.0, "who": [], "how": {}, "told": {}, "proven": false}
+	var yes: Array[Body] = []
+	for b: Body in asked:
+		var w := Mind.wary(self, b, at)
+		z.how[b.id] = w[0]
+		b.last_sign = "danger"
+		b.sign_t = time
+		b.agreed = w[0] != "deaf"
+		b.think = 0.0
+		Mind.reveal(self, b, w[2])
+		_say(b, {"deaf": "refuse", "bold": "angry", "shun": "alarm"}.get(w[0], "alarm"), w[1])
+		if b.agreed:
+			yes.append(b)
+			z.who.append(b.id)
+	zones.append(z)
+	return yes
+
+
+## Место, о котором предупредил Голос и которого этот человек сторонится.
+func shunned(b: Body, p: Vector2, extra := 0.0) -> Dictionary:
+	if b.team == 0:
+		for z in zones:
+			if z.how.get(b.id, "") in ["shun", "watch"] and p.distance_to(z.pos) < z.r + extra:
+				return z
+	return {}
+
+
+## Сбылось ли предупреждение: враг вышел оттуда, куда показывал Голос.
+func _proof(z: Dictionary) -> void:
+	if z.proven or not foes.any(func(f: Body) -> bool: return not f.dead and f.pos.distance_to(z.pos) < z.r + 1.0):
+		return
+	z.proven = true
+	var said_ := false
+	for b in heroes:
+		if b.up() and z.how.has(b.id):
+			b.trust_d += 0.04 if z.how[b.id] != "deaf" else 0.06
+			b.trust = minf(1.0, b.trust + 0.04)
+			if not said_:
+				said_ = true
+				_say(b, "alarm", "%s: Голос был прав, враг здесь" % b.hero.name)
 
 
 func order_free(list: Array) -> void:
@@ -233,6 +285,7 @@ func _story(dt: float) -> void:
 			cast_off()
 	for z in zones:
 		z.t -= dt
+		_proof(z)
 	zones = zones.filter(func(z: Dictionary) -> bool: return z.t > 0.0)
 	for z in signs:
 		z.t -= dt
@@ -250,6 +303,12 @@ func _story(dt: float) -> void:
 func _land(side: String, list: Array) -> void:
 	var from := Content.v2(isle.sides[side])
 	var at := Vector3.ZERO
+	_party += 1
+	list = list.duplicate()
+	for k in (level - 1) / 2:   # чем опаснее, тем многочисленнее и пестрее
+		list.append(["e_grunt", "e_runner", "e_shield", "e_bow"][(_party + k) % 4])
+	var plan := _scheme(list)
+	var mid := data.nearest_stand(from.lerp(camp, 0.45), data.height_at(from.lerp(camp, 0.45)) + 0.1)
 	for i in list.size():
 		var c: String = list[i]
 		var t: Dictionary = UnitTypes.T[c]
@@ -273,11 +332,16 @@ func _land(side: String, list: Array) -> void:
 		f.air = true
 		f.face = atan2(camp.x - f.pos.x, camp.y - f.pos.y)
 		f.spot = rng.randf() * TAU
+		f.party = _party
+		f.craft = clampf(float({"e_grunt": 0.16, "e_runner": 0.3, "e_shield": 0.34, "e_bow": 0.25, "e_brute": 0.4}.get(c, 0.3)) + 0.07 * (level - 1) + rng.randf_range(-0.06, 0.1), 0.05, 0.95)
+		f.nerve = rng.randf() + (1.0 if c == "e_brute" else 0.0)
+		_assign(f, plan, i, list, from, mid)
 		f.think = i * 0.05
 		f.show_t = rng.randf() * 5.0
 		at = f.v3()
 		foes.append(f)
 	event.emit("tide", at, side)
+	event.emit("scheme", at, plan)
 	for h in heroes:
 		if h.up() and h.hero.weak == "water":
 			Mind.scare(self, h, Content.people.weak.water.jolt)
@@ -378,9 +442,9 @@ func _pick(b: Body, around: Vector2, r: float) -> Body:
 		if far > r:
 			continue
 		var d := f.pos.distance_to(b.pos)
-		if d > 1.3 and zones.any(func(z: Dictionary) -> bool: return z.who.has(b.id) and f.pos.distance_to(z.pos) < z.r):
-			continue   # туда Голос просил не ходить
 		var v := -d
+		if d > 1.3 and not shunned(b, f.pos).is_empty():
+			v -= 3.5   # туда лезут, только если больше некого бить
 		v += b.soul.big if f.cls == "e_brute" else 0.0
 		v += 1.2 if f == b.foe else 0.0
 		v += (1.0 - f.hp / f.max_hp) * b.soul.finish
@@ -537,15 +601,21 @@ func _duel(b: Body, dt: float) -> void:
 		return
 	if b.cool <= 0.0 and l < need + 0.35 and absf(f.y - b.y) < 0.6:
 		var list: Array = COMBO[b.style]
-		var n: String = list[b.chain % list.size()]
-		if f.lying > 0.0:
-			n = "chop" if b.style != "spear" else "thrust"
-		elif _count(foes, b.pos, 1.2) >= 3 and b.breath > 0.45 and b.style in ["great", "dual"]:
-			n = "spin"
+		var n := _choose(b, f, l)
+		if n == "spin":
 			b.breath -= 0.35
 		b.chain += 1
-		_begin(b, n, float(MOVES[n][0]) * (0.85 if b.rage > 0.0 or b.style == "dual" else 1.0) * (1.25 if b.falls > 0 else 1.0))
-		b.cool = b.act_len + (0.02 if b.chain % list.size() != 0 else b.soul.pause as float)
+		_begin(b, n, float(MOVES[n][0]) * (0.85 if b.rage > 0.0 or b.style == "dual" else 1.0) * (1.25 if b.falls > 0 else 1.0) * lerpf(1.14, 0.94, b.craft))
+		b.cool = b.act_len + (0.02 if b.chain % list.size() != 0 else b.soul.pause as float) + 0.3 * (1.0 - b.craft) * rng.randf()
+		_warn(b, f)
+		return
+	if b.cool <= 0.0 and l > 1.25 and l < 2.1 and f.lying <= 0.0 and f.mass < 4.0 and absf(f.y - b.y) < 0.3 and rng.randf() < dt * _daring(b):
+		# издалека: умелый прыгает с ударом, неумелый просто налетает всем телом
+		var n := "leap" if b.craft > 0.45 or b.craft > 0.3 and rng.randf() < 0.4 else "tackle"
+		_begin(b, n, MOVES[n][0])
+		b.breath -= 0.3
+		b.cool = b.act_len + 0.5
+		_warn(b, f)
 		return
 	if l > need:
 		# к врагу подходят не строем, а каждый со своей стороны
@@ -555,6 +625,52 @@ func _duel(b: Body, dt: float) -> void:
 		# между ударами переступает вокруг противника
 		var s := d.orthogonal().normalized() * (0.55 if b.id % 2 == 0 else -0.55) - d.normalized() * (0.3 if l < need * 0.75 else 0.0)
 		_body(b, s, dt)
+
+
+## Как часто решается на прыжок или таран.
+func _daring(b: Body) -> float:
+	if b.breath < 0.45 or b.fear > 0.6:
+		return 0.0
+	return 0.9 if b.rage > 0.0 or b.team == 0 and b.soul.steady > 0.5 else 0.45 if b.team == 0 else 0.3 * b.nerve
+
+
+## Чем ударить. Не заученная серия, а то, что подсказывают место, страх и умение.
+func _choose(b: Body, f: Body, l: float) -> String:
+	var crowd := _count(foes if b.team == 0 else heroes, b.pos, 1.25)
+	var near := l < b.radius + f.radius + 0.42
+	var raw := 1.0 - b.craft
+	var light := f.mass < 4.0
+	if f.lying > 0.0:
+		return "stomp" if near and rng.randf() < 0.55 else "chop" if b.style != "spear" else "thrust"
+	var w := {}
+	if b.team == 0:
+		var list: Array = COMBO[b.style]
+		w[list[b.chain % list.size()]] = 3.0 * (0.45 + 0.55 * b.craft)
+		if crowd >= 3 and b.breath > 0.45 and b.style in ["great", "dual"] and b.craft > 0.2:
+			w["spin"] = 5.0
+	elif b.cls == "e_brute":
+		w = {"chop": 3.0, "slash": 1.4, "kick": 1.0, "stomp": 0.6}
+	else:
+		w = {"slash": 1.0, "thrust": 1.0, "back": 0.8, "chop": 0.5}
+	w["flail"] = 2.6 * maxf(0.0, raw - 0.35) + 1.4 * b.fear
+	if light:
+		w["kick"] = w.get("kick", 0.0) + (0.9 if near else 0.25) + 0.5 * raw
+		w["shove"] = (0.5 if near else 0.0) + (0.9 if crowd >= 2 else 0.0) * raw + (1.0 if f.guard_t > 0.0 else 0.0) + 0.8 * b.fear + (0.7 if b.style == "shield" else 0.0)
+		w["trip"] = 1.1 * maxf(0.0, b.craft - 0.25)
+		w["head"] = (0.9 if near else 0.0) * (1.4 if b.team == 0 and b.soul.wrath > 0.5 else 0.55)
+		w["toss"] = (1.3 if near and f.mass <= b.mass * 1.05 else 0.0) * maxf(maxf(0.0, b.craft - 0.35), 0.5 if b.mass >= 1.5 else 0.0)
+	if w.has(b.last_move):
+		w[b.last_move] *= 0.3
+	var sum := 0.0
+	for k: String in w:
+		sum += w[k]
+	var x := rng.randf() * sum
+	for k: String in w:
+		x -= w[k]
+		if x <= 0.0:
+			b.last_move = k
+			return k
+	return "slash"
 
 
 func _shooter(b: Body, f: Body, l: float, dt: float) -> void:
@@ -692,6 +808,8 @@ func _act(b: Body, dt: float) -> void:
 				_raise(b, b.mend)
 		"parry", "hurt", "cheer":
 			_body(b, Vector2.ZERO, dt)
+		"hop", "stumble":   # отскочил или споткнулся на промахе
+			_body(b, b.run * maxf(0.0, 1.0 - k), dt)
 		_:
 			var m: Array = MOVES.get(_clip_move(b.act), [1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 1, 0.5])
 			var at: float = m[1]
@@ -717,7 +835,7 @@ static func _clip_move(a: String) -> String:
 
 ## Какой клип показывать.
 static func clip_of(b: Body) -> String:
-	return {"bonk": "left", "sweep": "slash", "slam": "chop", "harpoon": "thrust", "fire": "cast", "heal": "cast", "roll": "", "mend": ""}.get(b.act, b.act)
+	return {"bonk": "left", "sweep": "slash", "slam": "chop", "hop": "", "harpoon": "thrust", "fire": "cast", "heal": "cast", "roll": "", "mend": ""}.get(b.act, b.act)
 
 
 func _land_blow(b: Body, m: Array) -> void:
@@ -767,6 +885,17 @@ func _land_blow(b: Body, m: Array) -> void:
 		most = 3 if b.cls == "e_brute" else 1
 		push *= 1.6 if b.cls == "e_brute" else 0.8
 		lift = 2.2 if b.cls == "e_brute" else lift * 0.4
+	if b.team == 1 and b.act in ["trip", "tackle", "toss", "leap"]:
+		lift = m[5]
+	# неумелый промахивается, а с размаху ещё и теряет равновесие
+	var slip := 0.26 * (1.0 - b.craft) + 0.12 * minf(b.fear, 1.0)
+	if b.team == 0 and b.foe and b.foe.lying > 0.0 or b.act in ["stomp", "slam", "spin"]:
+		slip *= 0.3
+	if rng.randf() < slip:
+		event.emit("miss", b.v3(0.35), b)
+		if b.act in ["chop", "flail", "tackle", "leap", "toss", "kick"] and rng.randf() < 0.55 * (1.2 - b.craft):
+			_trip_over(b)
+		return
 	var hits := 0
 	var list := foe_list.filter(func(o: Body) -> bool: return not o.dead and not o.aboard and absf(o.y - b.y) < 0.7 and o.pos.distance_to(b.pos) < r + o.radius + 0.22)
 	list.sort_custom(func(p: Body, q: Body) -> bool: return (p == b.foe) or q != b.foe and p.pos.distance_squared_to(b.pos) < q.pos.distance_squared_to(b.pos))
@@ -784,19 +913,40 @@ func _land_blow(b: Body, m: Array) -> void:
 		if b.trade == "thief" and behind:
 			pow *= 2.1
 			event.emit("back", o.v3(), b)
-		_hit(b, o, pow, to.normalized() * push, lift, b.act)
+		var way := to.normalized() * push
+		if b.act == "toss":   # бросает через себя
+			way = -way
+			o.pos = data.nearest_stand(b.pos - to.normalized() * 0.1, b.y) if o.mass < 4.0 and o.guard_t <= 0.0 else o.pos
+		_hit(b, o, pow, way, lift, b.act)
+		if b.act == "head" and o.mass < 4.0 and not o.dead and not o.down:
+			o.stun = maxf(o.stun, 0.7)
+	if b.act == "tackle" and hits > 0 and b.craft < 0.45:
+		b.lying = 0.4   # повалились оба
 	if hits == 0:
 		event.emit("miss", b.v3(0.35), b)
 	elif hits >= 3 and b.team == 0:
 		event.emit("many", b.v3(), b)
 
 
+func _trip_over(b: Body) -> void:
+	_begin(b, "stumble", 0.6)
+	b.run = b.dir() * 1.5
+	if b.craft < 0.3 and rng.randf() < 0.3:
+		b.act = ""
+		b.lying = 0.55
+	event.emit("stumble", b.v3(), b)
+
+
 ## Удар дошёл. Живой и готовый противник может отбить его или уйти перекатом.
 func _hit(a: Body, o: Body, pow: float, push: Vector2, lift: float, kind: String) -> void:
-	if o.act == "roll":
+	if o.act == "roll" or o.act == "hop" and o.act_t < 0.32:
 		event.emit("miss", o.v3(0.3), a)
 		return
 	var front := a == null or absf(angle_difference(o.face, atan2(a.pos.x - o.pos.x, a.pos.y - o.pos.y))) < 1.35
+	if a and o.guard_t > 0.0 and kind in ["shove", "tackle", "trip", "toss"]:
+		o.guard_t = 0.0   # защиту клинком толчок не замечает
+		o.stun = maxf(o.stun, 0.35)
+		o.act = ""
 	if a and front and not o.down and o.lying <= 0.0 and o.stun <= 0.0 and o.guard_t > 0.0:
 		# сталь о сталь: удар отбит, нападавший теряет равновесие
 		o.breath -= 0.12
@@ -960,7 +1110,115 @@ func _bond(a: Body, b: Body, n: int) -> void:
 
 
 # ---------- враги ----------
+## Замысел высадки. Чем опаснее место, тем реже прут напролом.
+func _scheme(list: Array) -> String:
+	if list.size() < 4 or rng.randf() > 0.3 + 0.14 * level:
+		return "rush"
+	var can := ["split", "bait"]
+	if list.has("e_shield") and list.has("e_bow"):
+		can.append("wall")
+	return can[rng.randi() % can.size()]
+
+
+func _assign(f: Body, plan: String, i: int, list: Array, from: Vector2, mid: Vector2) -> void:
+	if f.cls == "e_brute":
+		return
+	match plan:
+		"split":   # половина заходит сбоку
+			if i % 2 == 1:
+				var side := (camp - from).normalized().orthogonal() * (4.5 if _party % 2 else -4.5)
+				f.role = "flank"
+				f.role_at = data.nearest_stand(camp + side, data.height_at(camp + side) + 0.1)
+				f.role_t = 16.0
+		"bait":    # двое дразнят и отбегают, остальные ждут
+			f.role = "bait" if i < 2 else "lurk"
+			f.role_at = data.nearest_stand(mid + Vector2.from_angle(i * 1.7) * 0.9, data.height_at(mid) + 0.1)
+			f.role_t = 26.0
+		"wall":    # щиты впереди, остальные за ними
+			if f.cls != "e_shield":
+				f.role = "behind"
+				f.role_t = 22.0
+
+
+## Замыслы врага: true, если он занят своим делом и в драку пока не лезет.
+func _act_role(b: Body, h: Body, dt: float) -> bool:
+	if b.role == "":
+		return false
+	b.role_t -= dt
+	var l := h.pos.distance_to(b.pos)
+	if b.role_t <= 0.0 or b.jolt_t < 0.5 and b.role != "back":
+		b.role = ""
+		return false
+	match b.role:
+		"flank":
+			if b.pos.distance_to(b.role_at) < 1.0 or l < 1.7:
+				b.role = ""
+				return false
+			_walk(b, b.role_at, dt, 1.2)
+		"bait":
+			if b.role_at != Vector2.INF and b.ran:   # отбегает к засаде
+				if b.pos.distance_to(b.role_at) > 0.9:
+					_walk(b, b.role_at, dt, 1.25)
+					return true
+				b.ran = false
+				if l < 4.5:
+					b.role = ""
+				return true
+			if l < 2.3:
+				b.ran = true
+				event.emit("jeer", b.v3(), b)
+				return true
+			_walk(b, h.pos, dt, 1.1)
+		"lurk":
+			if l < 3.6 or foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
+				for f in foes:   # все разом
+					if f.party == b.party:
+						f.role = ""
+				return false
+			if b.pos.distance_to(b.role_at) > 0.5:
+				_walk(b, b.role_at, dt, 1.0)
+			else:
+				_turn(b, h.pos, dt)
+				_body(b, Vector2.ZERO, dt)
+		"behind":
+			var s: Body = null
+			for f in foes:
+				if not f.dead and f.cls == "e_shield" and f.party == b.party and (s == null or f.pos.distance_to(b.pos) < s.pos.distance_to(b.pos)):
+					s = f
+			if s == null or l < 2.4 or s.foe and s.pos.distance_to(s.foe.pos) < 1.4 or b.cls == "e_bow" and l < 5.5:
+				b.role = ""
+				return false
+			_walk(b, s.pos - (h.pos - s.pos).normalized() * 0.9 + Vector2.from_angle(b.spot) * 0.3, dt, 1.0)
+		"back":   # ранен или остался один: отходит к своим
+			var o := _comrade(b)
+			var to: Vector2 = o.pos + (o.pos - h.pos).normalized() * 0.9 if o else b.pos + (b.pos - h.pos).normalized() * 2.0
+			if l > 4.5 and (o == null or o.pos.distance_to(b.pos) < 1.4):
+				_turn(b, h.pos, dt)
+				_body(b, Vector2.ZERO, dt)
+				return true
+			_walk(b, data.nearest_stand(to, b.y), dt, 1.2)
+	return true
+
+
+func _comrade(b: Body) -> Body:
+	var best: Body = null
+	for f in foes:
+		if f != b and not f.dead and f.role != "back" and (best == null or f.pos.distance_squared_to(b.pos) < best.pos.distance_squared_to(b.pos)):
+			best = f
+	return best
+
+
 func _foe_mind(b: Body) -> void:
+	# раненый и нестойкий один раз отходит к своим, одиночка ждёт подмоги
+	if b.role == "" and not b.ran and b.mass < 4.0:
+		var o := _comrade(b)
+		var weak := b.hp < b.max_hp * 0.32 and b.nerve < 0.45
+		var alone := b.nerve < 0.35 + 0.05 * level and o != null and o.pos.distance_to(b.pos) > 4.0 and _count(heroes, b.pos, 3.0) >= 2
+		if weak or alone:
+			b.ran = true
+			b.role = "back"
+			b.role_t = 4.0
+			event.emit("fled", b.v3(), b)
 	var best: Body = null
 	var best_v := -INF
 	for h in heroes:
@@ -978,6 +1236,8 @@ func _foe_mind(b: Body) -> void:
 		if b.cls == "e_runner" and h.trade in ["healer", "hunter", "mage"]:
 			v += 3.5
 		v -= 0.55 * _on(h, b)
+		# умелый враг ищет слабое место: раненого, отставшего, стоящего спиной
+		v += b.craft * (1.6 * (1.0 - h.hp / h.max_hp) + (1.2 if _count(heroes, h.pos, 2.5) <= 1 else 0.0) + (0.8 if h.foe and h.foe != b else 0.0))
 		if v > best_v:
 			best_v = v
 			best = h
@@ -996,6 +1256,8 @@ func _foe_do(b: Body, dt: float) -> void:
 	var h := b.foe
 	if h == null or h.dead or h.aboard:
 		_body(b, Vector2.ZERO, dt)
+		return
+	if _act_role(b, h, dt):
 		return
 	var d := h.pos - b.pos
 	var l := d.length()
@@ -1027,9 +1289,16 @@ func _foe_do(b: Body, dt: float) -> void:
 	if b.turn_t > 0.0 or h.down:
 		if l < need and b.cool <= 0.0:
 			var brute := b.cls == "e_brute"
-			var n := "chop" if brute or rng.randf() < 0.2 else ["slash", "thrust", "back"][rng.randi() % 3] as String
-			_begin(b, n, 1.35 if brute else 0.72 if b.cls == "e_runner" else 0.95)
-			b.cool = b.act_len + rng.randf_range(0.35, 1.1)
+			var n := _choose(b, h, l)
+			_begin(b, n, 1.35 if brute else 0.76 if b.cls == "e_runner" else lerpf(1.05, 0.82, b.craft))
+			b.cool = b.act_len + rng.randf_range(0.3, 1.1) * (1.15 - 0.5 * b.craft)
+			b.turn_t = b.act_len
+			_warn(b, h)
+			return
+		if b.cool <= 0.0 and l > 1.2 and l < 2.0 and b.mass < 4.0 and absf(h.y - b.y) < 0.3 and not h.down and rng.randf() < dt * _daring(b):
+			_begin(b, "leap" if b.cls == "e_runner" else "tackle", 0.85)
+			b.breath -= 0.4
+			b.cool = b.act_len + 0.8
 			b.turn_t = b.act_len
 			_warn(b, h)
 			return
@@ -1037,37 +1306,45 @@ func _foe_do(b: Body, dt: float) -> void:
 		return
 	var ring := 1.55 + 0.12 * (b.id % 4)
 	var turn := 1.0 if b.id % 2 == 0 else -1.0
+	if b.craft > 0.25 and h.foe != b:   # пока герой занят другим, заходит за спину
+		turn = signf(angle_difference(atan2(-d.x, -d.y), h.face + PI))
 	var v := d.normalized() * clampf(l - ring, -0.8, 0.8) * 1.4 + d.orthogonal().normalized() * turn * 0.5
 	_body(b, v * b.speed * 0.6, dt)
 
 
-## Герой видит замах и отвечает: щит и клинок отбивают, лёгкие перекатываются.
+## Видит замах и отвечает: щит и клинок отбивают, ловкие перекатываются, неумелые отскакивают. Одинаково для своих и врагов.
 func _warn(b: Body, h: Body) -> void:
-	if h.team != 0 or not h.up() or not h.ready() and h.act not in ["slash", "back", "left"] or h.carried or h.act_t > h.act_len * 0.3 and h.act != "":
+	if not h.up() or not h.ready() and h.act not in ["slash", "back", "left"] or h.carried or h.act_t > h.act_len * 0.3 and h.act != "" or h.mass > 4.0:
 		return
 	var see := absf(angle_difference(h.face, atan2(b.pos.x - h.pos.x, b.pos.y - h.pos.y))) < 1.5
-	var skill := 0.48 + 0.05 * int(h.hero.level) + 0.05 * int(Content.trades[h.trade].rank) + float(h.soul.guard)
+	var skill := 0.38 + 0.5 * h.craft + float(h.soul.guard) if h.team == 0 else 0.04 + 0.62 * h.craft
 	skill *= (0.45 if not see else 1.0) * (1.0 - 0.3 * minf(h.fear, 1.0))
 	skill *= clampf(h.breath * 1.4, 0.15, 1.0) * (0.75 if h.falls > 0 else 1.0)
+	if h.team == 0 and zones.any(func(z: Dictionary) -> bool: return z.proven and z.how.get(h.id, "deaf") != "deaf" and z.pos.distance_to(h.pos) < z.r + 3.0):
+		skill += 0.15   # предупреждён, значит готов
 	if rng.randf() > skill:
 		return
 	var heavy := b.cls == "e_brute"
-	if Content.trades[h.trade].dodge > 0 or heavy or h.style == "dual":
+	var agile: bool = Content.trades[h.trade].dodge > 0 if h.team == 0 else h.cls in ["e_runner", "e_bow"]
+	if agile or heavy or h.style == "dual":
 		var away := (h.pos - b.pos).normalized()
 		var side := away.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0)
 		var to := side + away * 0.35
 		if is_nan(data.step(h.pos + to.normalized() * 0.9, h.y)):
 			to = -side + away * 0.35
+		var roll := heavy or rng.randf() < 0.25 + h.craft
 		h.act = "wait"
-		_begin(h, "roll", 0.46)
-		h.act_t = -(b.act_len * 0.46 - 0.24)  # ждёт до последнего мига
-		h.run = to.normalized() * 3.4
-		h.breath -= 0.2
+		_begin(h, "roll" if roll else "hop", 0.46 if roll else 0.42)
+		h.act_t = -maxf(0.0, b.act_len * 0.46 - 0.24)  # ждёт до последнего мига
+		h.run = to.normalized() * 3.4 if roll else (away + side * 0.4).normalized() * 2.6
+		h.breath -= 0.2 if h.team == 0 else 0.4
 	else:
 		_begin(h, "parry", b.act_len * 0.46 + 0.28)
 		h.guard_t = h.act_len
 		_turn(h, b.pos, 1.0)
 		h.foe = b
+		if h.team == 1:
+			h.breath -= 0.3
 
 
 # ---------- снаряды ----------
@@ -1096,7 +1373,7 @@ func _fly(dt: float) -> void:
 		var p2 := Vector2(s.p.x, s.p.z)
 		var hit: Body = null
 		for o: Body in (foes if s.team == 0 else heroes):
-			if o.dead or o.aboard or o.down or o.act == "roll":
+			if o.dead or o.aboard or o.down or o.act in ["roll", "hop"]:
 				continue
 			if o.pos.distance_to(p2) < o.radius + 0.14 and s.p.y > o.y - 0.1 and s.p.y < o.y + 0.75 * o.size:
 				hit = o
@@ -1172,6 +1449,14 @@ func _walk(b: Body, to: Vector2, dt: float, k: float) -> void:
 
 
 func _route(b: Body, to: Vector2) -> Array[Vector2]:
+	# осторожный обходит место, о котором предупредил Голос, если ему не туда
+	for z in zones:
+		if b.team == 0 and b.plan not in ["save", "carry", "flee"] and z.how.get(b.id, "") in ["shun", "watch"] and to.distance_to(z.pos) > z.r and b.pos.distance_to(z.pos) > z.r * 0.8 and Geometry2D.get_closest_point_to_segment(z.pos, b.pos, to).distance_to(z.pos) < z.r:
+			var side := (to - b.pos).orthogonal().normalized()
+			for k: float in [1.0, -1.0] if side.dot(b.pos - z.pos) >= 0.0 else [-1.0, 1.0]:
+				var w: Vector2 = data.nearest_stand(z.pos + side * k * (z.r + 0.7), b.y)
+				if w.distance_to(z.pos) > z.r and data.clear_line(b.pos, b.y, w):
+					return [w, to]
 	if data.clear_line(b.pos, b.y, to):
 		return [to]
 	var goal := data.cell_at(to)
@@ -1260,6 +1545,9 @@ func _apart() -> void:
 			var l2 := d.length_squared()
 			if l2 >= need * need or absf(a.y - b.y) > 0.6 or a.act == "roll" or b.act == "roll":
 				continue
+			if a.team == b.team and a.team == 1:
+				_bowl(a, b)
+				_bowl(b, a)
 			var l := sqrt(l2)
 			var n := d / l if l > 0.01 else Vector2.from_angle(a.id)
 			var w := b.mass / (a.mass + b.mass)
@@ -1267,6 +1555,16 @@ func _apart() -> void:
 				var p := data.push_out((q[0] as Body).pos + (q[1] as Vector2), 0.15)
 				if not is_nan(data.step(p, (q[0] as Body).y)):
 					q[0].pos = p
+
+
+## Отброшенный сбивает с ног того, в кого влетел.
+func _bowl(a: Body, b: Body) -> void:
+	if a.air and a.push.length() > 2.4 and not b.air and b.lying <= 0.0 and b.mass < 3.0:
+		b.lying = 0.55
+		b.act = ""
+		b.push += a.push * 0.4
+		a.push *= 0.5
+		event.emit("bowl", b.v3(), b)
 
 
 func _nearest(list: Array[Body], p: Vector2, r: float) -> Body:
