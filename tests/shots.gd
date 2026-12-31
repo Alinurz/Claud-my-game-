@@ -395,7 +395,7 @@ func _heroes() -> void:
 		if not s.roam: break
 		await _frames(2)
 	print("ok касание человека открыло карточку" if not s.roam and s.picked == last.h.id else "FAIL касание в лагере")
-	s.picked = faces[0].h.id if is_instance_valid(faces[0]) else s.store.team[0]
+	s.picked = s.store.team[0]
 	s.refresh()
 	await _frames(3)
 	await _press("Убрать из пятёрки")
@@ -437,6 +437,7 @@ func _heroes() -> void:
 	await _snap("/tmp/shots/h_sign.png")
 	var stub := b.so.heroes[3]
 	stub.soul.obey = -2.0
+	b.so.rng.seed = 5   # даже упрямец соглашается раз из двадцати, проверке нужен отказ
 	b.so.sign_to([stub], "go", stub.pos)
 	b._words()
 	await _frames(12)
@@ -466,12 +467,13 @@ func _heroes() -> void:
 	await _press("Продолжить")
 	print("ok продолжили" if not b.paused and b._menu == null else "FAIL меню вылазки")
 	b.set_process(false)
-	while b.so.result == 0 and (b.so.foes.is_empty() or b.so.foes[0].pos.distance_to(b.so.heroes[0].pos) > 6.0):
+	while b.so.result == 0 and (not b.so.foes.any(func(f: Body) -> bool: return not f.dead and f.pos.distance_to(b.so.heroes[0].pos) < 6.0)):
 		b.so.step(1.0 / 60.0)
 	b.set_process(true)
 	await _press("Выбрать всех")
 	await _frames(2)
-	var foe: Body = b.so.foes[0]
+	var foe: Body = b.so.foes.filter(func(f: Body) -> bool: return not f.dead)[0]
+	b.so.rng.seed = 5
 	main.world.camera.view(0.0, 0.7, 6.0, foe.v3())
 	await _frames(1)
 	await _tap(cam.unproject_position(foe.v3(0.35 * foe.size)))
