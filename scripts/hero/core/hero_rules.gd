@@ -4,18 +4,10 @@ extends RefCounted
 ## поэтому у «Мастерской» они свои. Меняют только числа: решения люди по-прежнему принимают сами.
 
 ## key, название, от, до, шаг, обычное значение, как подписать
-const KNOBS := [
-	["fear", "Страх", 0, 200, 25, 100, "%"],
-	["trust", "Доверие к Голосу", 0, 200, 25, 100, "%"],
-	["clumsy", "Неуклюжесть новичков", 0, 200, 25, 100, "%"],
-	["foe", "Сила врага", 50, 200, 10, 100, "%"],
-	["wits", "Ум врага", 0, 200, 25, 100, "%"],
-	["loot", "Добыча", 50, 300, 25, 100, "%"],
-	["camp", "Время лагеря без вас", 1, 12, 1, 4, "x"],
-]
+static var KNOBS: Array = Content.rules.knobs.map(func(k: Array) -> Array: return [k[0], k[1], int(k[2]), int(k[3]), int(k[4]), int(k[5]), k[6]])
 ## Враги вылазки, которых можно выбрать в «Мастерской»: [класс, шаг, предел, название].
 static var FOES: Array = Content.foes.keys().map(func(c: String) -> Array: return [c, 1, int(Content.foes[c].max), Content.foes[c].name])
-const MOST_FOES := 16         ## врагов в одной высадке
+static var MOST_FOES := int(Content.rules.most_foes)         ## врагов в одной высадке
 static var now := fresh()
 
 

@@ -5,6 +5,7 @@ extends RefCounted
 const PATH := "user://heroes.json"
 const VERSION := 2            ## вид файла. 1: 0.7.0, без номера
 static var PRICE := int(Content.economy.price)                  ## кристаллов за одного человека
+static var TEAM := int(Content.economy.team)                    ## людей на вылазке
 static var FREE_EVERY := int(Content.economy.free_hours) * 3600
 static var PITY := int(Content.economy.pity)                    ## после стольких 1★ подряд следующий не ниже 2★
 static var MAX_LEVEL := int(Content.economy.max_level)
@@ -119,7 +120,7 @@ func fit() -> int:
 
 
 func free_in(now := int(Time.get_unix_time_from_system())) -> int:
-	if fit() < 5 and crystals < PRICE:
+	if fit() < TEAM and crystals < PRICE:
 		return 0   # маяк не оставляет лагерь пустым: до полной пятёрки зовёт бесплатно
 	return clampi(free_at - now, 0, FREE_EVERY)
 
@@ -154,7 +155,7 @@ func summon(rng: RandomNumberGenerator, free := false) -> Dictionary:
 	if h.stars >= 2:
 		lost = 0
 	list.append(h)
-	if team.size() < 5:
+	if team.size() < TEAM:
 		team.append(h.id)
 	save()
 	return h
@@ -163,7 +164,7 @@ func summon(rng: RandomNumberGenerator, free := false) -> Dictionary:
 func toggle(id: int) -> void:
 	if team.has(id):
 		team.erase(id)
-	elif team.size() < 5:
+	elif team.size() < TEAM:
 		team.append(id)
 	save()
 
@@ -249,7 +250,7 @@ func bury(b: Body) -> void:
 ## на слабых ступенях можно окрепнуть и пойти выше. После поражений подряд Прилив чуть слабеет.
 func threat(at := level) -> float:
 	var eco := Content.economy
-	var few := pow(maxi(team.size(), 1) / 5.0, 0.6)   # на неполную пятёрку и врагов слабее
+	var few := pow(maxi(team.size(), 1) / float(TEAM), 0.6)   # на неполную пятёрку и врагов слабее
 	return HeroRules.k("foe") * few * (eco.foe_first + eco.foe_per_level * (at - 1) - eco.foe_mercy * mini(lost, 3))
 
 
@@ -261,9 +262,9 @@ static func need(level: int) -> int:
 static func last_minutes(b: Body) -> String:
 	var f: bool = b.hero.fem
 	if b.last_foe.begins_with("остал"):
-		return "%s %s, когда лодка ушла." % ["Осталась" if f else "Остался", Content.isles[Sortie.PLACE].where]
+		return "%s %s, когда лодка ушла." % ["Осталась" if f else "Остался", Content.isles[Content.place].where]
 	var by: String = Content.foes.get(b.last_foe, {}).get("one", {"огонь": "огонь", "обрыв": "обрыв"}.get(b.last_foe, "Прилив"))
-	var t := "%s %s. Последний враг: %s." % ["Погибла" if f else "Погиб", Content.isles[Sortie.PLACE].where, by]
+	var t := "%s %s. Последний враг: %s." % ["Погибла" if f else "Погиб", Content.isles[Content.place].where, by]
 	if b.kills > 0:
 		t += " До этого %s врагов: %d." % ["повергла" if f else "поверг", b.kills]
 	if b.saves > 0:

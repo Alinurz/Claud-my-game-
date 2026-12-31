@@ -22,8 +22,8 @@ func _process(_dt: float) -> void:
 
 func _draw() -> void:
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(1, 0.985, 0.95, 0.92)
-	back.set_corner_radius_all(15)
+	back.bg_color = Look.color("bubble")
+	back.set_corner_radius_all(Look.px("radius_bubble"))
 	draw_style_box(back, Rect2(Vector2.ZERO, SIZE))
 	draw_colored_polygon(PackedVector2Array([Vector2(50, 43), Vector2(66, 43), Vector2(57, 54)]), back.bg_color)
 	draw_circle(Vector2(22, 22), 15, tint)
@@ -36,7 +36,7 @@ func _draw() -> void:
 		var x := 46.0 + i * 13.5
 		var top := 12.0
 		var low := 32.0
-		var ink := Color("4a4048")
+		var ink := Look.color("rune")
 		draw_line(Vector2(x, top), Vector2(x, low), ink, 2.4, true)
 		for k in rng.randi_range(1, 2):
 			var y := rng.randf_range(top, low - 8.0)
@@ -45,7 +45,7 @@ func _draw() -> void:
 
 
 func _face(c: Vector2) -> void:
-	var w := Color(1, 1, 1, 0.95)
+	var w := Look.color("bubble_face")
 	match mood:
 		"alarm":
 			draw_line(c + Vector2(0, -8), c + Vector2(0, 2), w, 3.4, true)

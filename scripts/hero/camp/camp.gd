@@ -3,11 +3,11 @@ extends RefCounted
 ## Лагерь между вылазками: связывает людей игрока (HeroStore) с их жизнью (Life).
 ## Настоящие события вылазки становятся памятью и чувствами, потом проходит несколько дней.
 
-const DAYS := 3               ## дней между вылазками
-const MOST := 8 * Routine.PARTS                         ## дальше восьми дней (двое суток) лагерь ждёт
-const LOG := 40               ## записей в летописи одного человека
+static var DAYS := int(Content.camp.numbers.days)               ## дней между вылазками
+static var MOST := int(Content.camp.numbers.most_days * Content.camp.numbers.parts)     ## дальше (двое суток) лагерь ждёт
+static var LOG := int(Content.camp.numbers.log)                 ## записей в летописи одного человека
 ## Что остаётся в летописи человека и что показывать вечером: чем больше, тем важнее.
-const WORTH := {"fallen": 11, "stone": 8, "death": 10, "retire": 9, "grief": 8, "return": 8, "friend": 6, "foe": 6, "thanks": 7, "ask": 5, "comfort": 4, "dead": 4, "quarrel": 3, "memory_talk": 3, "voice_good": 2, "voice_bad": 3, "meet": 1, "built": 6}
+static var WORTH: Dictionary = Content.life.worth
 
 var store: HeroStore
 var life := Life.new()
@@ -228,7 +228,7 @@ func ready(id: int) -> Dictionary:
 		return {"go": false, "text": "", "why": ""}
 	if p.state == "retired":
 		return {"go": false, "text": Content.say("На покое: %s" % Content.life.jobs[p.hero.trade], p.hero.fem), "why": ""}
-	if p.rest > 0 and life.fighters().size() > 5:
+	if p.rest > 0 and life.fighters().size() > HeroStore.TEAM:
 		return {"go": false, "text": "Отдыхает до следующего вечера", "why": ""}
 	var team: Array[Person] = []
 	for i: int in store.team:
@@ -248,7 +248,7 @@ func ready(id: int) -> Dictionary:
 			no = [a[1], a[0]]
 	v += (hash("%d %d" % [id, life.day]) % 100) * 0.001
 	var fem: bool = p.hero.fem
-	if v < 0.35 and life.fighters().size() > 5:
+	if v < 0.35 and life.fighters().size() > HeroStore.TEAM:
 		return {"go": false, "text": Content.say("[Отказался|Отказалась] плыть: %s" % no[0], fem), "why": no[0]}
 	if v < 0.6:
 		return {"go": true, "text": Content.say("Поплывёт нехотя: %s" % no[0], fem), "why": no[0]}

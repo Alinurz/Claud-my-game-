@@ -409,11 +409,9 @@ def contact(x, z, r, k=.5, box=None, ry=0):
     shadow = 1 - (1 - shadow) * (1 - k * np.clip(1 - dd / (r * .8), 0, 1) ** 1.6)
 
 
-# половины сторон основания: по ним проверяется, не входит ли постройка в скалу (та же таблица в island_maker.gd)
-FOOT = {'stall': (.62, .42), 'stall_b': (.62, .42), 'cart': (.4, .6), 'well': (.4, .4), 'hay': (.42, .42), 'barrels': (.36, .36), 'house_a': (.95, .75), 'house_b': (.95, .75), 'house_c': (.95, .75),
-        'house_d': (.95, .75), 'chapel': (1.5, .8), 'tower': (.9, .9), 'windmill': (.85, .85), 'crops': (.85, .7), 'banner': (.22, .22)}
-CORNER = ('stall', 'stall_b', 'cart', 'hay', 'barrels', 'banner', 'well')
-GOODS = ('stall', 'stall_b', 'cart', 'hay', 'barrels', 'crops', 'banner')
+# половины сторон основания: по ним проверяется, не входит ли постройка в скалу (таблица общая с игрой: props.json)
+T = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/content/props.json')))
+FOOT, CORNER, GOODS = {k: tuple(v) for k, v in T['foot'].items()}, T['corner'], T['goods']
 
 
 seated = []      # уже стоящие: x, z, поворот, половины сторон

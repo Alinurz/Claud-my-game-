@@ -3,17 +3,9 @@ extends Node3D
 ## Собирает остров из моделей. Одинаковые предметы рисуются одним вызовом (MultiMesh).
 
 const MODELS := "res://assets/models/%s.glb"
-const NO_SHADOW := ["grass", "grass_tall", "flowers", "reeds", "pebbles", "grass_dry", "tall_dry", "grass_snow", "grass_heath"]
-const GROUND := {
-	"meadow": {}, "autumn": {"path_color": "cdb48e", "path_edge": "a8905c", "sand_color": "e6d2ac"},
-	"snow": {"path_color": "b9aea6", "path_edge": "d3d5d8", "sand_color": "cfc9bf", "wet_sand": "9fa09f"},
-	"shore": {"path_color": "b8ab96", "path_edge": "8f8a72", "sand_color": "d9cdb4", "wet_sand": "9a9488"},
-	"heath": {"path_color": "cbb9a4", "path_edge": "97887f", "sand_color": "e3d4bd"},
-}
-const CHIMNEYS := {
-	"house_a": Vector3(-0.48, 2.0, -0.25), "house_b": Vector3(-0.51, 2.9, -0.29),
-	"house_c": Vector3(-0.53, 2.0, -0.25), "house_d": Vector3(-0.39, 1.9, -0.23),
-}
+static var NO_SHADOW: Array = Content.props.no_shadow
+static var GROUND: Dictionary = Content.land.ground
+static var CHIMNEYS: Dictionary = Content.props.chimneys      ## откуда идёт дым
 
 const ABYSS_Y := -20.0          ## то же число в shaders/tide_common.gdshaderinc
 const HIDDEN := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
@@ -247,9 +239,9 @@ func _smoke() -> void:
 	grow.add_point(Vector2(0, 0.35))
 	grow.add_point(Vector2(1, 1.0))
 	var fade := Gradient.new()
-	fade.set_color(0, Color(0.96, 0.95, 0.94, 0.0))
-	fade.set_color(1, Color(0.97, 0.97, 0.97, 0.0))
-	fade.add_point(0.12, Color(0.96, 0.95, 0.94, 0.6))
+	fade.set_color(0, Look.color("smoke_start"))
+	fade.set_color(1, Look.color("smoke_end"))
+	fade.add_point(0.12, Look.color("smoke_mid"))
 	var k := 0
 	for model: String in CHIMNEYS:
 		for p: Array in data.props.get(model, []):
@@ -271,7 +263,7 @@ func _smoke() -> void:
 			s.scale_amount_curve = grow
 			s.color_ramp = fade
 			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var at: Vector3 = CHIMNEYS[model]
+			var at := Vector3(CHIMNEYS[model][0], CHIMNEYS[model][1], CHIMNEYS[model][2])
 			s.position = Vector3(p[0], p[1], p[2]) + Basis(Vector3.UP, p[3]) * at * float(p[4])
 			add_child(s)
 			_smokes["%s%d" % [model, data.props[model].find(p)]] = s
@@ -286,7 +278,7 @@ func burn(model: String, index: int) -> void:
 		_smokes[key].emitting = false
 	var tw := create_tween()
 	tw.tween_method(func(k: float) -> void:
-		mm.set_instance_color(index, Color.WHITE.lerp(Color(0.2, 0.17, 0.19), k))
+		mm.set_instance_color(index, Color.WHITE.lerp(Look.color("burnt"), k))
 		mm.set_instance_transform(index, Transform3D(t.basis * Basis.from_scale(Vector3(1.0, 1.0 - 0.38 * k, 1.0)), t.origin)), 0.0, 1.0, 3.0)
 
 

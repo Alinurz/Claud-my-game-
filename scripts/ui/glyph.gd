@@ -2,11 +2,10 @@ class_name Glyph
 extends RefCounted
 ## Все значки игры, нарисованные линиями. u - масштаб: значок занимает примерно 30u на 30u.
 
-const INK := Color("4a5560")
-const PAPER := Color(1, 0.99, 0.96)
+static var PAPER := Color(Look.color("paper"), 1.0)
 
 
-static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = INK) -> void:
+static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = Ui.INK) -> void:
 	var w := 2.6 * u
 	var ln := func(a: Vector2, b: Vector2, q := 1.0) -> void: ci.draw_line(c + a * u, c + b * u, k, w * q, true)
 	var pl := func(p: Array) -> void: ci.draw_colored_polygon(PackedVector2Array(p.map(func(v: Vector2) -> Vector2: return c + v * u)), k)

@@ -8,31 +8,16 @@ const CELL := 2.0
 const UP := 6                   ## точек рабочей сетки на клетку
 const PAD := 6                  ## клеток моря вокруг
 const S := CELL / UP
-const H: Array[float] = [-1.4, 0.5, 1.65, 3.45, 5.45]
-const WAVE: Array[float] = [0.0, 0.07, 0.09, 0.08, 0.07]
+static var H: Array = Content.land.tiers
+static var WAVE: Array = Content.land.wave
 const FAR := 1e6
-const BIOMES := {
-	"meadow": {"grass": ["b9c987", "a6c07c", "9ab877", "b4c48a"], "sand": "ecdcb6", "rock": ["c3b5ac", "a4979c", "7f7689"],
-		"forest": ["pine_a", "pine_b", "pine_c"], "trees": ["tree_a", "tree_b", "tree_a", "birch", "tree_pink"], "bush": ["bush_a", "bush_b"], "tuft": "grass", "tall": "grass_tall", "flowers": 260},
-	"autumn": {"grass": ["d6c27c", "c9b56c", "bfa964", "cdb878"], "sand": "e6d2ac", "rock": ["bfae9f", "a08f8d", "7d7079"],
-		"forest": ["tree_gold", "tree_red", "pine_b"], "trees": ["tree_gold", "tree_red", "birch", "tree_bare"], "bush": ["bush_gold", "bush_b"], "tuft": "grass_dry", "tall": "tall_dry", "flowers": 60},
-	"snow": {"grass": ["dfe6ea", "e8edf0", "eef2f4", "f5f7f8"], "sand": "cfc9bf", "rock": ["aeb4c2", "8f95a8", "6f748c"],
-		"forest": ["pine_snow", "pine_snow", "pine_c"], "trees": ["pine_snow", "tree_bare"], "bush": ["bush_snow"], "tuft": "grass_snow", "tall": "grass_snow", "flowers": 0},
-	"heath": {"grass": ["b9b58a", "b39fae", "a78fa8", "b8a6a8"], "sand": "e3d4bd", "rock": ["aba3a6", "8c8591", "6c667c"],
-		"forest": ["pine_c", "tree_bare", "pine_a"], "trees": ["tree_bare", "birch", "pine_b"], "bush": ["bush_heath", "bush_heath", "bush_a"], "tuft": "grass_heath", "tall": "tall_dry", "flowers": 120},
-}
+static var BIOMES: Dictionary = Content.land.paint
 ## Радиус занятого места и половины сторон тени под постройкой.
-## Половины сторон основания построек: та же таблица в tools/art/island.py.
-const FOOT := {"stall": Vector2(0.62, 0.42), "stall_b": Vector2(0.62, 0.42), "cart": Vector2(0.4, 0.6), "well": Vector2(0.4, 0.4), "hay": Vector2(0.42, 0.42), "barrels": Vector2(0.36, 0.36),
-	"house_a": Vector2(0.95, 0.75), "house_b": Vector2(0.95, 0.75), "house_c": Vector2(0.95, 0.75), "house_d": Vector2(0.95, 0.75), "chapel": Vector2(1.5, 0.8), "tower": Vector2(0.9, 0.9),
-	"windmill": Vector2(0.85, 0.85), "crops": Vector2(0.85, 0.7), "banner": Vector2(0.22, 0.22)}
-const CORNER := ["stall", "stall_b", "cart", "hay", "barrels", "banner", "well"]
-const GOODS := ["stall", "stall_b", "cart", "hay", "barrels", "crops", "banner"]
-const SPEC := {
-	"chapel": [1.75, 1.5, 0.75], "house_a": [1.15, 0.85, 0.65], "house_b": [1.15, 0.85, 0.65], "house_c": [1.3, 0.85, 0.65], "house_d": [1.15, 0.85, 0.65],
-	"tower": [1.35, 0.9, 0.9], "windmill": [1.2, 0.85, 0.85], "well": [0.5, 0.3, 0.3], "stall": [0.75, 0.5, 0.4], "stall_b": [0.75, 0.5, 0.4], "crops": [1.5, 0.0, 0.0],
-	"hay": [0.6, 0.2, 0.2], "cart": [0.6, 0.3, 0.5], "barrels": [0.5, 0.2, 0.2], "banner": [0.3, 0.05, 0.05],
-}
+## Половины сторон основания построек: таблица props.json, её же читает tools/art/island.py.
+static var FOOT: Dictionary = _pairs(Content.props.foot)
+static var CORNER: Array = Content.props.corner
+static var GOODS: Array = Content.props.goods
+static var SPEC: Dictionary = Content.props.spec
 
 var plan: IslandPlan
 var rng := RandomNumberGenerator.new()
@@ -67,6 +52,13 @@ var _v := PackedVector3Array()
 var _n := PackedVector3Array()
 var _c := PackedColorArray()
 var _uv := PackedVector2Array()
+
+
+static func _pairs(t: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in t:
+		out[k] = Content.v2(t[k])
+	return out
 
 
 static func is_new(id: String) -> bool:
@@ -268,7 +260,7 @@ func _center(c: float, r: float) -> Vector2:
 
 ## Высота верха яруса. Пляж плавно уходит под воду.
 func _roof(x: float, z: float, L: int) -> float:
-	var w := _sample(und, x, z) * WAVE[L]
+	var w: float = _sample(und, x, z) * WAVE[L]
 	if L > 1:
 		return H[L] + w
 	var near := clampf((_sample(gone[2], x, z) - 0.5) / 1.6, 0.0, 1.0)
@@ -608,7 +600,7 @@ func _ramp(low: Vector2, d: Vector2, side: Vector2, run: float, y0: float, y1: f
 				var k := i * 9 + j
 				F.append_array([k, k + 9, k + 1, k + 1, k + 9, k + 10])
 	_soft(V, F, C)
-	var stone := _rock[0].lerp(Color("fbf3e2"), 0.35)
+	var stone := _rock[0].lerp(Color(Content.land.ruin as String), 0.35)
 	for i in 9:
 		var t := (i + 0.5) / 9.0
 		var y := lerpf(y0, y1, t * 0.75 + 0.25 * t * t * (3.0 - 2.0 * t))

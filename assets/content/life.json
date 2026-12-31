@@ -1,4 +1,7 @@
 {
+	"numbers": {"friend": 4.0, "foe": -4.0, "keep": 24},
+	"worth": {"fallen": 11, "stone": 8, "death": 10, "retire": 9, "grief": 8, "return": 8, "friend": 6, "foe": 6, "thanks": 7, "ask": 5, "comfort": 4, "dead": 4, "quarrel": 3, "memory_talk": 3, "voice_good": 2, "voice_bad": 3, "meet": 1, "built": 6},
+	"small": ["meet", "quarrel", "voice_good", "voice_bad", "dead", "memory_talk", "comfort", "ask", "answer", "feast", "trip", "gossip"],
 	"qualities": ["courage", "anxiety", "grit", "empathy", "anger", "duty", "self", "ambition", "attach"],
 	"start": {"stress": 0.2, "guilt": 0, "live": 0.7, "fight": 0.5, "hope": 0.5, "trust": 0.5, "fear": 0.1, "respect": 0.35, "gratitude": 0.1, "hatred": 0, "faith": 0.4},
 	"traits": {

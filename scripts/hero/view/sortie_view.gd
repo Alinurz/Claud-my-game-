@@ -5,8 +5,8 @@ extends Node3D
 signal shaken(k: float)
 
 const LOOKS := 3                   ## разных лиц у каждого вида врагов
-const MOODS := {"talk": Color("6f9fa3"), "laugh": Color("e3b84f"), "sad": Color("7a8fb8"), "angry": Color("cf5a4a"), "alarm": Color("e08a3c"), "help": Ui.GOOD, "pain": Color("b84a5a"), "fear": Color("8a6fa8"), "joy": Color("e3b84f")}
-const SHOT_COLORS := {"arrow": Color(1, 0.98, 0.9, 0.5), "harpoon": Color(0.85, 0.95, 1.0, 0.7), "fire": Color("ff9a3c"), "spark": Color("bfe89a")}
+static var MOODS := {"talk": Look.color("teal"), "laugh": Look.color("mood_laugh"), "sad": Look.color("mood_sad"), "angry": Look.color("life_low"), "alarm": Look.color("mood_alarm"), "help": Look.color("good"), "pain": Look.color("life_bleeding"), "fear": Look.color("feeling"), "joy": Look.color("mood_laugh")}
+static var SHOT_COLORS := {"arrow": Look.color("trail_arrow"), "harpoon": Look.color("trail_harpoon"), "fire": Look.color("trail_fire"), "spark": Look.color("trail_spark")}
 
 var so: Sortie
 var world: World
@@ -83,7 +83,7 @@ func setup(s: Sortie, w: World) -> void:
 	camp.position = Vector3(so.camp.x, so.data.height_at(so.camp) + 0.12, so.camp.y)
 	camp.emitting = true
 	var glow := OmniLight3D.new()
-	glow.light_color = Color("ffb066")
+	glow.light_color = Look.color("camp_glow")
 	glow.light_energy = 1.4
 	glow.omni_range = 5.0
 	glow.position = camp.position + Vector3(0, 0.9, 0)
@@ -262,7 +262,7 @@ func _bury(b: Body, r: HeroRig) -> void:
 	m.rotation.y = b.face
 	add_child(m)
 	_graves[b] = m
-	puff(b.v3(0.2), Color("b9a98c"), 1.6)
+	puff(b.v3(0.2), "grave")
 
 
 ## Враг сделан из тех же костей, что и герой, поэтому замахивается рукой, а не всем телом.
@@ -330,17 +330,17 @@ func _draw_marks() -> void:
 		if b.dead or b.aboard or b.board > 0.0:
 			continue
 		if chosen.has(b):
-			_mark(_rings, n, b.v3(0.04), 0.78 + 0.05 * sin(_clock * 5.0), Color("fff2cf"))
+			_mark(_rings, n, b.v3(0.04), 0.78 + 0.05 * sin(_clock * 5.0), Look.color("ring_chosen"))
 			n += 1
 			if b.ordered == "go" and n < 9:
-				_mark(_rings, n, Vector3(b.order_at.x, so.data.height_at(b.order_at) + 0.05, b.order_at.y), 0.5, Color("ffd98a"))
+				_mark(_rings, n, Vector3(b.order_at.x, so.data.height_at(b.order_at) + 0.05, b.order_at.y), 0.5, Look.color("ring_order"))
 				n += 1
 		elif b.down:
-			_mark(_rings, n, b.v3(0.04), 0.95 + 0.1 * sin(_clock * 6.0), Color("e0483c"))
+			_mark(_rings, n, b.v3(0.04), 0.95 + 0.1 * sin(_clock * 6.0), Look.color("ring_down"))
 			n += 1
 	for z in so.zones:
 		if n < 12:
-			_mark(_rings, n, Vector3(z.pos.x, so.data.height_at(z.pos) + 0.06, z.pos.y), z.r * 2.0, Color(0.9, 0.3, 0.22, 0.32 * minf(1.0, z.t * 0.3)))
+			_mark(_rings, n, Vector3(z.pos.x, so.data.height_at(z.pos) + 0.06, z.pos.y), z.r * 2.0, Color(Look.color("ring_danger"), 0.32 * minf(1.0, z.t * 0.3)))
 			n += 1
 	_rings.visible_instance_count = n
 	_draw_signs()
@@ -349,7 +349,7 @@ func _draw_marks() -> void:
 	for i in _stain.size():
 		var s: Array = _stain[i]
 		var age := (_clock - float(s[2])) / 9.0
-		_mark(_stains, i, s[0], s[1] * minf(1.0, 0.4 + age * 12.0), Color(0.6, 0.1, 0.13, 0.75 * (1.0 - age * age)))
+		_mark(_stains, i, s[0], s[1] * minf(1.0, 0.4 + age * 12.0), Color(Look.color("blood"), 0.75 * (1.0 - age * age)))
 	_stains.visible_instance_count = _stain.size()
 	while not _cuts.is_empty() and _clock - float(_cuts[0][4]) > 0.22:
 		_cuts.pop_front()
@@ -374,7 +374,7 @@ func _draw_signs() -> void:
 		var y := so.data.height_at(z.pos) + 0.75 + 3.0 * pow(maxf(0.0, 1.0 - age * 3.0), 2.0) + 0.09 * sin(_clock * 5.0)
 		var k := minf(1.0, z.t * 1.5)
 		_arrow.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _clock * 2.0).scaled(Vector3.ONE * k), Vector3(z.pos.x, y, z.pos.y)))
-		_arrow.set_instance_color(i, (Color("ff7a5c") if z.kind in ["kill", "danger"] else Color("8fe39a") if z.kind == "save" else Color("ffe08a")).srgb_to_linear())
+		_arrow.set_instance_color(i, (Look.color("sign_danger") if z.kind in ["kill", "danger"] else Look.color("sign_save") if z.kind == "save" else Look.color("sign_go")).srgb_to_linear())
 	_arrow.visible_instance_count = n
 
 
@@ -389,7 +389,7 @@ func _draw_shots() -> void:
 			_arrows.set_instance_transform(n, xf)
 			n += 1
 		elif s.kind == "fire":
-			puff(s.p, Color("ffb04a"), 1.8, 0.4)
+			puff(s.p, "fire_trail")
 		_trails.set_instance_transform(t, Transform3D(xf.basis * (1.6 if s.kind == "fire" else 0.7), (s.p as Vector3) - (s.v as Vector3).normalized() * 0.4))
 		_trails.set_instance_color(t, SHOT_COLORS[s.kind])
 		t += 1
@@ -440,70 +440,70 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			var o: Body = who[1]
 			var heavy: bool = who[2]
 			var to := Vector3(o.jolt.x, 0.0, o.jolt.y).normalized() if o.jolt != Vector2.ZERO else Vector3.UP
-			puff(at, Color("b3222b"), 1.6 if heavy else 1.05, 2.0 if heavy else 1.5, Vector3(to.x, 0.55, to.z))
+			puff(at, "blood_heavy" if heavy else "blood", Vector3(to.x, 0.55, to.z))
 			_bleed(o, to, heavy)
 			if a and _cuts.size() < 40:
-				_cuts.append([at + Vector3(0, 0.05, 0), to.rotated(Vector3.UP, randf_range(-0.8, 0.8)), randf_range(0.8, 1.0) * (1.5 if heavy else 1.0), Color(1, 0.97, 0.84) if a.team == 0 else Color(1, 0.5, 0.36), _clock])
-			Sfx.at("stab" if not heavy else "thump", at, -5.0, 0.12)
+				_cuts.append([at + Vector3(0, 0.05, 0), to.rotated(Vector3.UP, randf_range(-0.8, 0.8)), randf_range(0.8, 1.0) * (1.5 if heavy else 1.0), Look.color("cut_ours") if a.team == 0 else Look.color("cut_theirs"), _clock])
+			Sfx.at("hit_heavy" if heavy else "hit", at)
 			if rigs.has(o):
 				rigs[o].vel[HeroRig.CHEST] += Vector3(-9.0, randf_range(-8, 8), randf_range(-5, 5))
 			if heavy:
 				shaken.emit(0.25)
 		"clash":
-			puff(at, Color("fff0b8"), 1.1, 2.6)
-			_cuts.append([at, Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU), 0.7, Color("fff6d0"), _clock])
-			Sfx.at("clash", at, -9.0, 0.35)
+			puff(at, "clash")
+			_cuts.append([at, Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU), 0.7, Look.color("cut_clash"), _clock])
+			Sfx.at("clash", at)
 			shaken.emit(0.15)
 		"kill":
-			Sfx.at("cry", at, -9.0, 0.4)
+			Sfx.at("kill", at)
 		"many":
 			_moment(0.35)
 			shaken.emit(0.5)
-			Sfx.at("crash", at, -4.0, 0.3)
+			Sfx.at("many", at)
 		"slam":
-			puff(at + Vector3(0, 0.1, 0), Color("cdbb98"), 2.4, 1.8)
+			puff(at + Vector3(0, 0.1, 0), "slam")
 			shaken.emit(0.7)
-			Sfx.at("slam", at, -5.0, 0.3)
+			Sfx.at("slam", at)
 		"blast":
-			puff(at, Color("ffb04a"), 3.0, 2.0)
-			puff(at + Vector3(0, 0.2, 0), Color("ff7a3c"), 2.6, 1.4)
+			puff(at, "blast")
+			puff(at + Vector3(0, 0.2, 0), "blast_core")
 			shaken.emit(0.45)
-			Sfx.at("fire", at, -6.0, 0.2)
+			Sfx.at("blast", at)
 		"stumble", "bowl":
-			puff(at + Vector3(0, 0.06, 0), Color("cdbb98"), 1.1, 1.0)
-			Sfx.at("fall", at, -12.0, 0.25)
+			puff(at + Vector3(0, 0.06, 0), "fall")
+			Sfx.at("stumble", at)
 		"jeer":
-			Sfx.at("cry", at, -12.0, 1.5)
+			Sfx.at("jeer", at)
 		"roll", "land":
-			puff(at + Vector3(0, 0.06, 0), Color("cdbb98"), 1.0, 0.9)
+			puff(at + Vector3(0, 0.06, 0), "land")
 			if kind == "land":
-				Sfx.at("fall", at, -10.0, 0.2)
+				Sfx.at("land", at)
 		"heal", "raise":
-			puff(at + Vector3(0, 0.35, 0), Color("bfe89a"), 1.6, 0.9)
+			puff(at + Vector3(0, 0.35, 0), "heal")
 		"block":
-			puff(at, Color("e6d2a4"), 0.8, 1.2)
-			Sfx.at("block", at, -8.0, 0.15)
+			puff(at, "block")
+			Sfx.at("block", at)
 		"stuck":
 			if (who as Dictionary).kind == "arrow":
 				_stuck.append([_along(at, who.v, 1.4)])
 				if _stuck.size() > 36:
 					_stuck.pop_front()
 		"shot_arrow", "shot_harpoon":
-			Sfx.at("arrow", at, -10.0, 0.15)
+			Sfx.at("shot", at)
 		"down":
 			_moment(0.7)
-			Sfx.at("cry", at, -2.0, 0.1)
+			Sfx.at("down", at)
 			shaken.emit(0.4)
 		"death":
-			Sfx.at("lose", at, -14.0, 1.0)
+			Sfx.at("death", at)
 		"tide":
 			_climbs.start(so, rigs)
 			for i in 5:
-				puff(at + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), Color("8fa4ad"), 2.2, 1.7)
-			Sfx.play("splash", -8.0, 0.5)
-			Sfx.play("horn", -14.0, 3.0)
+				puff(at + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), "tide")
+			Sfx.play("tide_splash")
+			Sfx.play("tide_horn")
 		"boat":
-			Sfx.play("order", -6.0, 1.0)
+			Sfx.play("boat")
 
 
 func _moment(sec: float) -> void:
@@ -525,7 +525,7 @@ func _bleed(o: Body, to: Vector3, heavy: bool) -> void:
 	if heavy or randf() < 0.16:
 		var p := o.v3(0.02)
 		if p.y > 0.06:
-			_mark(_dry, _dry_n % 90, p, randf_range(0.25, 0.5) * (1.4 if heavy else 1.0), Color(0.33, 0.055, 0.055, 0.48))
+			_mark(_dry, _dry_n % 90, p, randf_range(0.25, 0.5) * (1.4 if heavy else 1.0), Look.color("blood_dry"))
 			_dry_n += 1
 			_dry.visible_instance_count = mini(_dry_n, 90)
 
@@ -546,11 +546,15 @@ func bubbles() -> Dictionary:
 	return _bubbles
 
 
-func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0, dir := Vector3.UP) -> void:
+## Брызги, пыль и искры. Виды лежат в look.json, раздел puffs: [цвет, размер, скорость].
+func puff(at: Vector3, kind: String, dir := Vector3.UP) -> void:
+	var how := Look.puff(kind)
+	var size: float = how[1]
+	var speed: float = how[2]
 	var p := _puffs[_puff]
 	_puff = (_puff + 1) % _puffs.size()
 	p.position = at
-	p.color = color
+	p.color = how[0]
 	p.direction = dir
 	p.spread = 75.0 if dir == Vector3.UP else 38.0
 	p.scale_amount_min = 0.6 * size

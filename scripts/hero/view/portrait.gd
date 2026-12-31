@@ -30,7 +30,7 @@ func _shoot(h: Dictionary, key: String) -> void:
 	v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.65, -0.6, 0)
-	sun.light_color = Color(1.0, 0.94, 0.84)
+	sun.light_color = Look.color("portrait_sun")
 	sun.light_energy = 0.95
 	v.add_child(sun)
 	var r := HeroRig.create(h.look, HeroMaker.style(h))

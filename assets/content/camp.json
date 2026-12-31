@@ -1,4 +1,5 @@
 {
+	"numbers": {"days": 3, "parts": 4, "most_days": 8, "build_max": 3, "log": 40},
 	"work": {
 		"farmer": {"do": "[растил|растила] хлеб", "now": "Растит хлеб", "food": 2},
 		"fisher": {"do": "[рыбачил|рыбачила]", "now": "Ловит рыбу", "food": 3},

@@ -10,21 +10,21 @@ func _init(so: Sortie = null) -> void:
 	layer = 8
 	_text = Report.make(so)
 	var shade := ColorRect.new()
-	shade.color = Color(0.2, 0.24, 0.3, 0.45)
+	shade.color = Look.color("shade_report")
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.theme = Ui.theme()
 	add_child(shade)
-	var v := Ui.column(12)
-	v.custom_minimum_size = Vector2(680, 0)
-	v.add_child(Ui.label("Сообщить", 32, true))
+	var v := Ui.column(Look.px("gap_wide"))
+	v.custom_minimum_size = Vector2(Look.px("report_width"), 0)
+	v.add_child(Ui.label("Сообщить", Look.px("text_window"), true))
 	v.add_child(_line("Игра запишет людей, регуляторы, ваши знаки и последние секунды вылазки. По этой записи разработчик повторит её у себя. Сама игра ничего не отправляет: пришлите запись в чат и допишите словами, что было не так."))
 	_said = _line("")
-	_said.add_theme_color_override("font_color", Color("4d9a58"))
+	_said.add_theme_color_override("font_color", Look.color("good_text"))
 	v.add_child(_said)
-	var r := Ui.row(12)
-	r.add_child(Ui.button("Сохранить файл", _file, Ui.CORAL, 230.0))
-	r.add_child(Ui.button("Скопировать", _copy, Ui.TEAL, 210.0))
-	r.add_child(Ui.button("Закрыть", queue_free, Ui.DEEP, 210.0))
+	var r := Ui.row(Look.px("gap_wide"))
+	r.add_child(Ui.button("Сохранить файл", _file, Ui.CORAL, Look.px("button_file")))
+	r.add_child(Ui.button("Скопировать", _copy, Ui.TEAL, Look.px("button_sign")))
+	r.add_child(Ui.button("Закрыть", queue_free, Ui.DEEP, Look.px("button_sign")))
 	v.add_child(r)
 	var mid := CenterContainer.new()
 	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -33,7 +33,7 @@ func _init(so: Sortie = null) -> void:
 
 
 func _line(t: String) -> Label:
-	var l := Ui.label(t, 20)
+	var l := Ui.label(t, Look.px("text_line"))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 

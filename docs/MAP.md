@@ -30,7 +30,14 @@
 | черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
 | шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
 | враги лезут через обрыв (только картинка) | `view/climbs.gd` |
-| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Sortie.PLACE` |
+| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Content.place` |
+| цвета, размеры кнопок и надписей, брызги | `look.json`, в коде `Look.color`, `Look.px`, `Look.puff` |
+| звук и случай, когда он играет, громкость | `sounds.json`, в коде `Sfx.play("случай")` |
+| погода и свет | `weather.json` |
+| размеры предметов, препятствия, дым | `props.json` (общий для игры и `tools/art/island.py`) |
+| краски, высоты ярусов и названия создаваемых островов | `land.json` |
+| регуляторы, пределы мастерской | `rules.json` |
+| сколько людей на вылазке | `economy.json`, `team` |
 | чувства, дружба, горе, отставка | `camp/life.gd`, `person.gd`, `life.json` |
 | дела людей, стройка, походы без игрока | `camp/routine.gd`, `camp.json` |
 | решения героя, слушает ли знак | `sortie/mind.gd` (`think`, `heed`, `words`) |

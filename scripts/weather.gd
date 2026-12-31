@@ -1,28 +1,9 @@
 class_name Weather
 extends Node3D
-## Погода и свет. Переключение плавное, все параметры - в таблице PRESETS.
+## Погода и свет. Переключение плавное, все параметры в assets/content/weather.json.
 
-const ORDER := ["clear", "sunset", "fog", "rain", "night"]
-const PRESETS := {
-	"clear": {title = "Ясно", sun = Color(1.0, 0.94, 0.82), energy = 0.8, pitch = -46.0, yaw = -32.0, haze = Color("dfeae6"),
-		range = Vector2(30, 56), mist = 0.06, cloud = 0.3, wind = 1.0, wet = 0.0, glow = 0.12, deep = Color("6aa7ac"), shallow = Color("b4dccd"),
-		shade = Color("bcc0d8"), fogbank = 0.35, rain = 0.0},
-	"sunset": {title = "Закат", sun = Color(1.0, 0.74, 0.5), energy = 0.82, pitch = -25.0, yaw = -44.0, haze = Color("f3d3bd"),
-		range = Vector2(28, 54), mist = 0.12, cloud = 0.15, wind = 0.7, wet = 0.0, glow = 0.9, deep = Color("7a93a8"), shallow = Color("e3bfae"),
-		shade = Color("b3a2c6"), fogbank = 0.45, rain = 0.0},
-	"fog": {title = "Туман", sun = Color(0.95, 0.95, 0.92), energy = 0.42, pitch = -55.0, yaw = -32.0, haze = Color("dde3e2"),
-		range = Vector2(10, 31), mist = 0.8, cloud = 0.0, wind = 0.35, wet = 0.15, glow = 0.7, deep = Color("8fb0b2"), shallow = Color("bcd6cf"),
-		shade = Color("cdd3dc"), fogbank = 1.0, rain = 0.0},
-	"rain": {title = "Дождь", sun = Color(0.8, 0.87, 0.95), energy = 0.4, pitch = -58.0, yaw = -32.0, haze = Color("b9c6cc"),
-		range = Vector2(22, 48), mist = 0.28, cloud = 0.25, wind = 2.2, wet = 1.0, glow = 0.85, deep = Color("5f8693"), shallow = Color("98bcbd"),
-		shade = Color("b7c0d0"), fogbank = 0.6, rain = 1.0},
-	"tide": {title = "Чёрный прилив", sun = Color(1.0, 0.83, 0.62), energy = 0.95, pitch = -34.0, yaw = -48.0, haze = Color("aeb0bd"),
-		range = Vector2(38, 72), mist = 0.03, cloud = 0.22, wind = 1.6, wet = 0.0, glow = 1.0, deep = Color("202b38"), shallow = Color("4f6670"),
-		shade = Color("a8a9c8"), fogbank = 0.7, rain = 0.0},
-	"night": {title = "Ночь", sun = Color(0.58, 0.7, 1.0), energy = 0.42, pitch = -48.0, yaw = 28.0, haze = Color("3b4a68"),
-		range = Vector2(17, 40), mist = 0.2, cloud = 0.2, wind = 0.6, wet = 0.0, glow = 1.6, deep = Color("2c4562"), shallow = Color("55788c"),
-		shade = Color("6d7bab"), fogbank = 0.25, rain = 0.0},
-}
+static var ORDER: Array = Content.weather.order          ## по кругу в прогулке
+static var PRESETS: Dictionary = _presets()
 var current := "clear"
 var sun := DirectionalLight3D.new()
 var surfaces: Array[ShaderMaterial] = []
@@ -32,6 +13,15 @@ var _rain := ShaderMaterial.new()
 var _rain_node: MultiMeshInstance3D
 var _state: Dictionary = {}
 var _tween: Tween
+
+
+static func _presets() -> Dictionary:
+	var out: Dictionary = Content.weather.presets.duplicate(true)
+	for id: String in out:
+		for k: String in ["sun", "haze", "deep", "shallow", "shade"]:
+			out[id][k] = Look.paint(out[id][k])
+		out[id].range = Content.v2(out[id].range)
+	return out
 
 
 func _ready() -> void:

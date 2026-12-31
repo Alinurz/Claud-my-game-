@@ -36,7 +36,7 @@ TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/t
 
 ## Договорённости кода
 - Godot 4.8, GDScript с типами, комментарии на русском.
-- Герои: `scripts/hero/{core,sortie,camp}` без графики, `view` экраны. Числа и свойства врагов и ремёсел в `assets/content/*.json`, код спрашивает о свойстве (`Content.job`, `Content.foe`), а не о названии. Следит `tests/arch_test.gd`.
+- Герои: `scripts/hero/{core,sortie,camp}` без графики, `view` экраны. Числа и свойства врагов и ремёсел в `assets/content/*.json`, код спрашивает о свойстве (`Content.job`, `Content.foe`), а не о названии. Цвета, размеры и звуки в `look.json` и `sounds.json`, код берёт их по имени (`Look`, `Sfx.play`). В `static var` при запуске можно обращаться только к `Content` и `Look`. Следит `tests/arch_test.gd`.
 - `IslandData` хранит карту без графики. `IslandView` только рисует. Расчёт вылазки должен работать без окна.
 - Сцена собирается кодом из `scripts/main.gd`; одинаковые предметы рисует MultiMesh.
 - Каналы вершин моделей: COLOR цвет, COLOR.a=0 светящееся окно, UV.x затенение, UV.y ветер.
@@ -44,4 +44,4 @@ TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/t
 - После правки картинки обязательно посмотри снимки, после правки карты запусти тесты.
 
 ## Документы
-GAME_DESIGN (часть 1: главная концепция), docs/CONCEPT_REVIEW (разбор и порядок версий), docs/TECH_PLAN (аудит кода и технические этапы), ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/PLAN (все принятые идеи по версиям 0.5-1.1), docs/RESEARCH, docs/ENVIRONMENT.
+GAME_DESIGN (часть 1: главная концепция), docs/CONCEPT_REVIEW (разбор и порядок версий), docs/COMBAT_REVIEW (разбор боя и ума), docs/TECH_PLAN (аудит кода и технические этапы), ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/PLAN (все принятые идеи по версиям 0.5-1.1), docs/RESEARCH, docs/ENVIRONMENT.

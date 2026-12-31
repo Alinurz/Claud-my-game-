@@ -4,8 +4,8 @@ extends RefCounted
 ## День из четырёх частей: утро, день, вечер, ночь. Каждый сам выбирает дело, причины как в Life.choose.
 ## Без игрока ходят только в подземелья и на пройденные ступени: могут вернуться ранеными или пустыми, но живыми.
 
-const PARTS := 4
-const BUILD_MAX := 3
+static var PARTS := int(Content.camp.numbers.parts)
+static var BUILD_MAX := int(Content.camp.numbers.build_max)
 var camp: Camp
 var life: Life
 var store: HeroStore
@@ -272,7 +272,7 @@ func _go(team: Array[Person], lead: Person, why: Array) -> void:
 	var cave := rng.randf() < 0.55
 	var hole: Dictionary = _c.places[life.day % (_c.places as Array).size()]
 	var at := 1 if cave else clampi(roundi(mean) - rng.randi() % 2, 1, store.depth)
-	var where: String = hole.name if cave else "%s, опасность %d" % [Content.isles[Sortie.PLACE].name, at]
+	var where: String = hole.name if cave else "%s, опасность %d" % [Content.isles[Content.place].name, at]
 	var force := 0.0
 	for p in team:
 		force += (0.75 + 0.5 * float(Content.trades[p.hero.trade].craft)) * (1.0 + 0.1 * (int(p.hero.level) - 1)) * (1.0 - 0.3 * p.m.stress)

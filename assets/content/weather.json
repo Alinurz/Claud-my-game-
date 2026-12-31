@@ -1,0 +1,11 @@
+{
+	"order": ["clear", "sunset", "fog", "rain", "night"],
+	"presets": {
+		"clear": {"title": "Ясно", "sun": [1.0, 0.94, 0.82], "energy": 0.8, "pitch": -46.0, "yaw": -32.0, "haze": "dfeae6", "range": [30, 56], "mist": 0.06, "cloud": 0.3, "wind": 1.0, "wet": 0.0, "glow": 0.12, "deep": "6aa7ac", "shallow": "b4dccd", "shade": "bcc0d8", "fogbank": 0.35, "rain": 0.0},
+		"sunset": {"title": "Закат", "sun": [1.0, 0.74, 0.5], "energy": 0.82, "pitch": -25.0, "yaw": -44.0, "haze": "f3d3bd", "range": [28, 54], "mist": 0.12, "cloud": 0.15, "wind": 0.7, "wet": 0.0, "glow": 0.9, "deep": "7a93a8", "shallow": "e3bfae", "shade": "b3a2c6", "fogbank": 0.45, "rain": 0.0},
+		"fog": {"title": "Туман", "sun": [0.95, 0.95, 0.92], "energy": 0.42, "pitch": -55.0, "yaw": -32.0, "haze": "dde3e2", "range": [10, 31], "mist": 0.8, "cloud": 0.0, "wind": 0.35, "wet": 0.15, "glow": 0.7, "deep": "8fb0b2", "shallow": "bcd6cf", "shade": "cdd3dc", "fogbank": 1.0, "rain": 0.0},
+		"rain": {"title": "Дождь", "sun": [0.8, 0.87, 0.95], "energy": 0.4, "pitch": -58.0, "yaw": -32.0, "haze": "b9c6cc", "range": [22, 48], "mist": 0.28, "cloud": 0.25, "wind": 2.2, "wet": 1.0, "glow": 0.85, "deep": "5f8693", "shallow": "98bcbd", "shade": "b7c0d0", "fogbank": 0.6, "rain": 1.0},
+		"tide": {"title": "Чёрный прилив", "sun": [1.0, 0.83, 0.62], "energy": 0.95, "pitch": -34.0, "yaw": -48.0, "haze": "aeb0bd", "range": [38, 72], "mist": 0.03, "cloud": 0.22, "wind": 1.6, "wet": 0.0, "glow": 1.0, "deep": "202b38", "shallow": "4f6670", "shade": "a8a9c8", "fogbank": 0.7, "rain": 0.0},
+		"night": {"title": "Ночь", "sun": [0.58, 0.7, 1.0], "energy": 0.42, "pitch": -48.0, "yaw": 28.0, "haze": "3b4a68", "range": [17, 40], "mist": 0.2, "cloud": 0.2, "wind": 0.6, "wet": 0.0, "glow": 1.6, "deep": "2c4562", "shallow": "55788c", "shade": "6d7bab", "fogbank": 0.25, "rain": 0.0}
+	}
+}

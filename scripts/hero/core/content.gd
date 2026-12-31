@@ -8,11 +8,18 @@ static var usual: Dictionary = _read("traits").usual       ## человек б�
 static var traits: Dictionary = _read("traits").list
 static var people: Dictionary = _read("people")
 static var isles: Dictionary = _read("isles")
+static var place: String = isles.keys()[0]       ## пока остров вылазки один
 static var economy: Dictionary = _read("economy")
 static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
 static var foes: Dictionary = _read("foes")     ## враги вылазки: ум, умение, оружие, вид
 static var combat: Dictionary = _read("combat") ## удары, серии и общие числа боя
+static var look: Dictionary = _read("look")     ## цвета, размеры и эффекты, см. Look
+static var sounds: Dictionary = _read("sounds") ## звуки и случаи, когда они играют
+static var weather: Dictionary = _read("weather")
+static var props: Dictionary = _read("props")   ## предметы острова: размеры, препятствия, дым
+static var land: Dictionary = _read("land")     ## ярусы, краски и названия создаваемых островов
+static var rules: Dictionary = _read("rules")   ## регуляторы и пределы мастерской
 static var _forms := RegEx.create_from_string("\\[([^|\\]]*)\\|([^\\]]*)\\]")
 
 
