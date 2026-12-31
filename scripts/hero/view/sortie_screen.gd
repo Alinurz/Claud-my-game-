@@ -38,7 +38,7 @@ var _ask := 0.0
 ## saved: снимок прерванной вылазки, тогда она продолжается с той же секунды.
 func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, level := 1) -> void:
 	world = w
-	so.setup(w.data, team, seed_value, hard, "shore_01", level)
+	so.setup(w.data, team, seed_value, hard, Sortie.PLACE, level)
 	if not saved.is_empty():
 		SortieSave.unpack(so, saved)
 	w.add_child(view)
@@ -146,7 +146,7 @@ func _process(dt: float) -> void:
 func keep() -> void:
 	_kept = 0.0
 	if so.result == 0 and not demo:
-		SortieSave.write(so, "shore_01")
+		SortieSave.write(so, Sortie.PLACE)
 		Report.snap(so)
 
 
@@ -423,7 +423,7 @@ func toggle_menu() -> void:
 		_pause.icon = "pause"
 		return
 	paused = true
-	_dialog("Вылазка", "Игру можно просто закрыть: вылазка продолжится с этого места. Если что-то идёт странно, нажмите «Сообщить». Если бросить людей, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Сообщить", Color("3f6f78"), func() -> void:
+	_dialog("Вылазка", "Игру можно просто закрыть: вылазка продолжится с этого места. Если что-то идёт странно, нажмите «Сообщить». Если бросить людей, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Сообщить", Ui.DEEP, func() -> void:
 		paused = true
 		_pause.icon = "play"
 		add_child(ReportCard.new(so))], ["Бросить их", Ui.CORAL, so.abandon]])
@@ -496,7 +496,7 @@ class Card extends Control:
 		get_child(0).modulate = Color(0.6, 0.6, 0.65) if b.dead else Color.WHITE
 		draw_string(Ui.BOLD, Vector2(80, 24), b.hero.name, HORIZONTAL_ALIGNMENT_LEFT, 122, 20, Ui.INK)
 		var part := clampf(b.hp / b.max_hp, 0.0, 1.0)
-		var c := Color("5fae69") if part > 0.6 else Color("e0a83c") if part > 0.3 else Color("cf5a4a")
+		var c := Ui.GOOD if part > 0.6 else Color("e0a83c") if part > 0.3 else Color("cf5a4a")
 		if b.down:
 			part = b.bleed / Sortie.BLEED
 			c = Color("b84a5a")

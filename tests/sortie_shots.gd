@@ -27,23 +27,23 @@ func _init() -> void:
 		s.rng.seed = 12
 		for i in 30: await process_frame
 		await _snap("summon")
-		s._call_up(1, false)
+		s.call_up(1, false)
 		for i in 60: await process_frame
 		await _snap("light")
 		for i in 60: await process_frame
 		await _snap("reveal")
-		s._next()
+		s.next_newcomer()
 		for i in 11: store.summon(s.rng)
 		s.tab = "people"
 		s.picked = store.list[2].id
-		s._ring()
-		s._show()
+		CampScene.gather(s)
+		s.refresh()
 		for i in 60: await process_frame
 		await _snap("people")
 		store.fallen = [store.list[4]]
 		store.fallen[0]["end"] = "Погиб на Пустом берегу. Последний враг: громила. До этого поверг врагов: 4."
 		s.tab = "memory"
-		s._show()
+		s.refresh()
 		for i in 12: await process_frame
 		await _snap("memory")
 		quit()

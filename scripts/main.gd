@@ -157,7 +157,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 		if not saved.is_empty():   # игру закрыли посреди вылазки
 			sortie(store, [], saved)
 			return
-	await open_world("shore_01", "tide")
+	await open_world(Sortie.PLACE, "tide")
 	world.camera.input_enabled = false
 	var s := HeroesScreen.new()
 	_set_screen(s)
@@ -169,7 +169,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 
 ## Вылазка пятёрки. Погибшие погибают навсегда, итог пишется сразу.
 func sortie(store: HeroStore, team: Array, saved := {}) -> void:
-	await open_world("shore_01", "tide")
+	await open_world(Sortie.PLACE, "tide")
 	var b := SortieScreen.new()
 	_set_screen(b)
 	b.setup(world, team, randi(), store.threat(), saved, store.level)
@@ -180,8 +180,8 @@ func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	b.keep()
 	_cover(0.0)
 	var so: Sortie = await b.finished
-	var got := store.settle(so, "shore_01")
-	var news := Camp.new(store).evening(so, "shore_01")
+	var got := store.settle(so, Sortie.PLACE)
+	var news := Camp.new(store).evening(so, Sortie.PLACE)
 	SortieSave.clear()
 	var res := SortieResult.new()
 	add_child(res)

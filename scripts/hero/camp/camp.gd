@@ -5,7 +5,6 @@ extends RefCounted
 
 const DAYS := 3               ## дней между вылазками
 const MOST := 8 * Routine.PARTS                         ## дальше восьми дней (двое суток) лагерь ждёт
-const KEPT := 80              ## записей общей хроники
 const LOG := 40               ## записей в летописи одного человека
 ## Что остаётся в летописи человека и что показывать вечером: чем больше, тем важнее.
 const WORTH := {"fallen": 11, "stone": 8, "death": 10, "retire": 9, "grief": 8, "return": 8, "friend": 6, "foe": 6, "thanks": 7, "ask": 5, "comfort": 4, "dead": 4, "quarrel": 3, "memory_talk": 3, "voice_good": 2, "voice_bad": 3, "meet": 1, "built": 6}

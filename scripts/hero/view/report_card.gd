@@ -24,7 +24,7 @@ func _init(so: Sortie = null) -> void:
 	var r := Ui.row(12)
 	r.add_child(Ui.button("Сохранить файл", _file, Ui.CORAL, 230.0))
 	r.add_child(Ui.button("Скопировать", _copy, Ui.TEAL, 210.0))
-	r.add_child(Ui.button("Закрыть", queue_free, Color("3f6f78"), 210.0))
+	r.add_child(Ui.button("Закрыть", queue_free, Ui.DEEP, 210.0))
 	v.add_child(r)
 	var mid := CenterContainer.new()
 	mid.set_anchors_preset(Control.PRESET_FULL_RECT)

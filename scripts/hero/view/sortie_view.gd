@@ -4,9 +4,8 @@ extends Node3D
 
 signal shaken(k: float)
 
-const FOES: Array[String] = ["e_grunt", "e_shield", "e_bow", "e_runner", "e_brute"]
 const LOOKS := 3                   ## разных лиц у каждого вида врагов
-const MOODS := {"talk": Color("6f9fa3"), "laugh": Color("e3b84f"), "sad": Color("7a8fb8"), "angry": Color("cf5a4a"), "alarm": Color("e08a3c"), "help": Color("5fae69"), "pain": Color("b84a5a"), "fear": Color("8a6fa8"), "joy": Color("e3b84f")}
+const MOODS := {"talk": Color("6f9fa3"), "laugh": Color("e3b84f"), "sad": Color("7a8fb8"), "angry": Color("cf5a4a"), "alarm": Color("e08a3c"), "help": Ui.GOOD, "pain": Color("b84a5a"), "fear": Color("8a6fa8"), "joy": Color("e3b84f")}
 const SHOT_COLORS := {"arrow": Color(1, 0.98, 0.9, 0.5), "harpoon": Color(0.85, 0.95, 1.0, 0.7), "fire": Color("ff9a3c"), "spark": Color("bfe89a")}
 
 var so: Sortie
@@ -47,39 +46,39 @@ func setup(s: Sortie, w: World) -> void:
 		add_child(r)
 		world.weather.add_surface(r.mat)
 		rigs[b] = r
-	for c in FOES:   # тела врагов готовятся заранее, чтобы высадка не дёргала картинку
+	for c: String in Content.foes:   # тела врагов готовятся заранее, чтобы высадка не дёргала картинку
 		for i in LOOKS:
 			_idle["%s%d" % [c, i]] = [_raider(c, i)]
-	_rings = _marks(1.0, 0.9, 12, 0.3)
-	_stains = _marks(0.0, 0.9, 120, 0.12)
+	_rings = Draw.marks(self, 1.0, 0.9, 12, 0.3)
+	_stains = Draw.marks(self, 0.0, 0.9, 120, 0.12)
 	var flat := PlaneMesh.new()
 	flat.size = Vector2.ONE
 	var dried := ShaderMaterial.new()
 	dried.shader = preload("res://shaders/blood.gdshader")
 	dried.render_priority = -1
-	_dry = _multi(flat, dried, 90, true, false, false)
+	_dry = Draw.multi(self, flat, dried, 90, true, false, false)
 	var arc := ShaderMaterial.new()
 	arc.shader = preload("res://shaders/slash.gdshader")
 	arc.render_priority = 2
-	_slashes = _multi(flat, arc, 40, true, false, false)
-	_arrows = _multi(IslandView.mesh_of("arrow"), world.island.surface, 80)
+	_slashes = Draw.multi(self, flat, arc, 40, true, false, false)
+	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), world.island.surface, 80)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.022, 0.022, 0.6)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.vertex_color_use_as_albedo = true
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_trails = _multi(streak, sm, 40, true, false, false)
+	_trails = Draw.multi(self, streak, sm, 40, true, false, false)
 	var am := StandardMaterial3D.new()
 	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	am.vertex_color_use_as_albedo = true
 	am.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_arrow = _multi(_arrow_mesh(), am, 6, true, false, false)
+	_arrow = Draw.multi(self, FxShapes.arrow_mesh(), am, 6, true, false, false)
 	for i in 22:
-		_puffs.append(_make_puff())
+		_puffs.append(FxShapes.puff_node(self))
 	for i in 3:
-		_fires.append(_make_fire(0.8))
-	var camp := _make_fire(0.55)
+		_fires.append(FxShapes.fire_node(self, 0.8))
+	var camp := FxShapes.fire_node(self, 0.55)
 	camp.position = Vector3(so.camp.x, so.data.height_at(so.camp) + 0.12, so.camp.y)
 	camp.emitting = true
 	var glow := OmniLight3D.new()
@@ -97,57 +96,6 @@ func setup(s: Sortie, w: World) -> void:
 	_boat.visible = false
 	so.event.connect(_on_event)
 	so.said.connect(_on_said)
-
-
-func _multi(mesh: Mesh, mat: Material, n: int, colors := false, custom := false, shadow := true) -> MultiMesh:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = colors
-	mm.use_custom_data = custom
-	mm.mesh = mesh
-	mm.instance_count = n
-	mm.visible_instance_count = 0
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = mm
-	node.material_override = mat
-	node.custom_aabb = AABB(Vector3(-50, -3, -50), Vector3(100, 20, 100))
-	if not shadow:
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return mm
-
-
-## Четырёхгранная стрелка остриём вниз.
-func _arrow_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rim: Array[Vector3] = []
-	var top: Array[Vector3] = []
-	for i in 4:
-		var a := i * PI / 2.0
-		rim.append(Vector3(cos(a) * 0.26, 0.34, sin(a) * 0.26))
-		top.append(Vector3(cos(a) * 0.1, 0.0, sin(a) * 0.1))
-	for i in 4:
-		var j := (i + 1) % 4
-		var shade := Color.WHITE.darkened(0.1 + 0.12 * (i % 2))
-		var a := top[i] + Vector3(0, 0.34, 0)
-		var b := top[j] + Vector3(0, 0.34, 0)
-		for t: Array in [[Vector3.ZERO, rim[i], rim[j]], [rim[i], Vector3(0, 0.34, 0), rim[j]], [a, a + Vector3(0, 0.42, 0), b], [b, a + Vector3(0, 0.42, 0), b + Vector3(0, 0.42, 0)], [a + Vector3(0, 0.42, 0), Vector3(0, 0.76, 0), b + Vector3(0, 0.42, 0)]]:
-			for v: Vector3 in t:
-				st.set_color(shade)
-				st.add_vertex(v)
-	return st.commit()
-
-
-func _marks(ring: float, radius: float, n: int, bias: float) -> MultiMesh:
-	var p := PlaneMesh.new()
-	p.size = Vector2.ONE
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/tile.gdshader")
-	m.set_shader_parameter("ring", ring)
-	m.set_shader_parameter("round_", radius)
-	m.set_shader_parameter("bias", bias)
-	return _multi(p, m, n, true, false, false)
 
 
 # ---------- кадр ----------
@@ -184,7 +132,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	r.stiff = 240.0
 	r.damp = 22.0
 	var xf := Transform3D(Basis(Vector3.UP, b.face), Vector3(b.pos.x, b.y, b.pos.y))
-	var clip := Sortie.clip_of(b) if b.act != "" else ""
+	var clip := SortieStrike.clip_of(b) if b.act != "" else ""
 	var pale := clampf(1.0 - b.hp / b.max_hp, 0.0, 1.0)
 	if b.dead and b.team == 1:
 		g = _lying(g, r, b)
@@ -316,7 +264,7 @@ func _bury(b: Body, r: HeroRig) -> void:
 
 ## Враг сделан из тех же костей, что и герой, поэтому замахивается рукой, а не всем телом.
 func _raider(c: String, i: int) -> HeroRig:
-	var r := HeroRig.create(HeroLook.foe(c, i), {"e_grunt": "shield", "e_shield": "shield", "e_bow": "bow", "e_runner": "dual", "e_brute": "great"}[c])
+	var r := HeroRig.create(HeroLook.foe(c, i), Content.foes[c].style)
 	add_child(r)
 	world.weather.add_surface(r.mat)
 	r.visible = false
@@ -593,33 +541,6 @@ func bubbles() -> Dictionary:
 	return _bubbles
 
 
-func _make_puff() -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.05
-	s.height = 0.09
-	s.radial_segments = 5
-	s.rings = 2
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	s.material = m
-	p.mesh = s
-	p.one_shot = true
-	p.emitting = false
-	p.amount = 8
-	p.lifetime = 0.55
-	p.explosiveness = 0.95
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.9))
-	fade.set_color(1, Color(1, 1, 1, 0.0))
-	p.color_ramp = fade
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	return p
-
-
 func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0, dir := Vector3.UP) -> void:
 	var p := _puffs[_puff]
 	_puff = (_puff + 1) % _puffs.size()
@@ -633,39 +554,3 @@ func puff(at: Vector3, color: Color, size := 1.0, speed := 1.0, dir := Vector3.U
 	p.initial_velocity_max = 1.5 * speed
 	p.gravity = Vector3(0, -2.5 * speed * speed, 0)
 	p.restart()
-
-
-func _make_fire(k: float) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.1
-	s.height = 0.26
-	s.radial_segments = 5
-	s.rings = 2
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	s.material = m
-	p.mesh = s
-	p.amount = 18
-	p.lifetime = 0.9
-	p.emitting = false
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 0.32 * k
-	p.direction = Vector3(0.15, 1, 0.05)
-	p.spread = 10.0
-	p.gravity = Vector3(0.1, 0.5, 0.05)
-	p.initial_velocity_min = 0.35
-	p.initial_velocity_max = 0.8
-	p.scale_amount_min = 0.5 * k
-	p.scale_amount_max = 1.1 * k
-	var g := Gradient.new()
-	g.set_color(0, Color("ffe08a"))
-	g.set_color(1, Color(0.3, 0.28, 0.32, 0.0))
-	g.add_point(0.35, Color("f39a4d"))
-	g.add_point(0.6, Color(0.75, 0.32, 0.22, 0.8))
-	p.color_ramp = g
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	return p

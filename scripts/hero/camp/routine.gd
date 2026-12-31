@@ -210,7 +210,7 @@ func _build(k: float) -> void:
 # ---------- вечер и ночь ----------
 func _feast() -> void:
 	var price := int(life.here().size() * (2.0 - 0.3 * built("kitchen")))
-	var cook := life.here().any(func(p: Person) -> bool: return p.hero.trade == "cook")
+	var cook := life.here().any(func(p: Person) -> bool: return Content.job(p.hero.trade, "feeds"))
 	if life.here().size() < 2 or int(store.camp.food) < price or life.day - int(store.camp.feast) < (3 if cook else 4):
 		return
 	store.camp.food = int(store.camp.food) - price
@@ -272,7 +272,7 @@ func _go(team: Array[Person], lead: Person, why: Array) -> void:
 	var cave := rng.randf() < 0.55
 	var hole: Dictionary = _c.places[life.day % (_c.places as Array).size()]
 	var at := 1 if cave else clampi(roundi(mean) - rng.randi() % 2, 1, store.depth)
-	var where: String = hole.name if cave else "%s, опасность %d" % [Content.isles.shore_01.name, at]
+	var where: String = hole.name if cave else "%s, опасность %d" % [Content.isles[Sortie.PLACE].name, at]
 	var force := 0.0
 	for p in team:
 		force += (0.75 + 0.5 * float(Content.trades[p.hero.trade].craft)) * (1.0 + 0.1 * (int(p.hero.level) - 1)) * (1.0 - 0.3 * p.m.stress)

@@ -996,14 +996,14 @@ func _away() -> void:
 	await _drag(Vector2(160, 330), Vector2(160, 210))
 	print("ok люди прокручиваются за лица: %d" % roll.scroll_vertical if is_instance_valid(roll) and roll.scroll_vertical > 60 and s.picked == was_picked else "FAIL прокрутка людей")
 	s.picked = s.store.list[6].id
-	s._show()
+	s.refresh()
 	await _frames(3)
 	await _check_fit("занятие человека")
 	await _snap("/tmp/shots/a_people.png")
 	for k: String in Content.camp.builds:
 		s.store.camp.built[k] = 1 + k.length() % 3
-	s._ring()
-	s._roam(true)
+	CampScene.gather(s)
+	s.set_roam(true)
 	world_cam()._size_t = 10.0
 	await get_tree().create_timer(1.5).timeout
 	await _snap("/tmp/shots/a_roam.png")
@@ -1120,7 +1120,7 @@ func _heroes() -> void:
 	print("ok бесплатный один раз" if s.store.list.size() == 6 and s.store.free_in() > 0 else "FAIL бесплатный призыв")
 	await _press("Люди")
 	await _frames(3)
-	var faces := main.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is HeroesScreen.Face)
+	var faces := main.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is TabPeople.Face)
 	await _tap(faces[0].get_global_rect().get_center())
 	await _frames(3)
 	await _check_fit("карточка человека")
@@ -1155,7 +1155,7 @@ func _heroes() -> void:
 		await _frames(2)
 	print("ok касание человека открыло карточку" if not s.roam and s.picked == last.h.id else "FAIL касание в лагере")
 	s.picked = faces[0].h.id if is_instance_valid(faces[0]) else s.store.team[0]
-	s._show()
+	s.refresh()
 	await _frames(3)
 	await _press("Убрать из пятёрки")
 	await _frames(3)
@@ -1273,7 +1273,7 @@ func _heroes() -> void:
 	if not s.store.list.is_empty():
 		var who: Dictionary = s.store.list[0]
 		s.store.camp.ask = {"id": who.id, "why": ["рана ещё не зажила", "силы кончились"]}
-		s._show()
+		s.refresh()
 		await _frames(4)
 		await _check_fit("просьба")
 		await _snap("/tmp/shots/h_ask.png")
@@ -1282,7 +1282,7 @@ func _heroes() -> void:
 		print("ok просьба выполнена" if s.store.camp.ask.is_empty() and s.camp.of(who.id).rest > 0 else "FAIL просьба")
 	await _press("Люди")
 	await _frames(3)
-	faces = main.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is HeroesScreen.Face)
+	faces = main.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is TabPeople.Face)
 	if not faces.is_empty():
 		await _tap(faces[0].get_global_rect().get_center())
 		await _frames(4)

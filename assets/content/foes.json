@@ -1,0 +1,7 @@
+{
+	"e_grunt": {"name": "Налётчики", "one": "налётчик", "max": 10, "style": "shield", "craft": 0.16, "wit": 0.0, "look": {"cloth": "66718c", "trim": "d8452f", "weapon": "axe", "off": "round", "hair": "", "beard": true}},
+	"e_shield": {"name": "Щитоносцы", "one": "щитоносец", "max": 10, "style": "shield", "craft": 0.34, "wit": 0.0, "wall": true, "look": {"cloth": "565f7a", "trim": "2fb3ae", "weapon": "sword", "off": "tower", "hair": "", "beard": true}},
+	"e_bow": {"name": "Стрелки", "one": "стрелок", "max": 8, "style": "bow", "craft": 0.25, "wit": 0.08, "archer": true, "agile": true, "look": {"cloth": "6b7a78", "trim": "a9cf3e", "weapon": "bow", "off": "", "hair": "short", "beard": false}},
+	"e_runner": {"name": "Головорезы", "one": "головорез", "max": 10, "style": "dual", "craft": 0.3, "wit": 0.12, "stalker": true, "agile": true, "look": {"cloth": "7a6a86", "trim": "b455d8", "weapon": "daggers", "off": "", "hair": "messy", "beard": false}},
+	"e_brute": {"name": "Громилы", "one": "громила", "max": 4, "style": "great", "craft": 0.4, "wit": -0.2, "big": true, "dmg_k": 0.75, "look": {"cloth": "5e6884", "trim": "f0ad25", "weapon": "maul", "off": "", "hair": "", "beard": false}}
+}

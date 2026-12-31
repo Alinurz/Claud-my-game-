@@ -22,6 +22,7 @@
 - 0.6.1: замыслы врага видны по поведению, «Засада» и «Ждать сигнала», расчёт боя по частям.
 - 0.6.2: ровный путь в плане боя, план двумя касаниями, пехота и стрелки действуют парой.
 - 0.6.3: самостоятельность своих отрядов, прямые маршруты, плашка стычки с камерой сбоку.
+- После 0.8.4: чистка архитектуры (см. CHANGELOG). Не тронуты большие файлы замороженной осады: battle.gd (3300 строк), battle_screen, battle_view.
 - 0.8.4: суставы воинов осады: метки предплечья, голени и оружия в UV.y (`Q`, `GRIP` в soldiers.py), позы в soldier.gdshader (`cut_arm`), смотр поз `res://tests/lineup.tscn -- ФАЙЛ.png [x]`.
 - 0.8.3: `HeroRules`, `Knobs`, `Lab`, `Report`, `ReportCard`, `HeroStore.use/lab`, `Sortie.tape/start/steps/again`, `Siege.OWN/FOES`, `Benchmark` по экранам; `Trails` (дороги вылазки), `Roll` в ui.gd (прокрутка), `HeroLook.foe`, `Body.wit`, `Sortie._gather/_gap/_open`; проверки walk_test, stuck_test, lab_test.gd, `-- lab`, повтор replay.gd. Поход, поселение и арена из меню удалены (`Arena` остался стендом тестов).
 - 0.8.2: `Absence` (часы ухода), `Routine` (дела, стройка, походы без игрока, рассказ), `assets/content/camp.json`, `Camp.catch_up`, `HeroesScreen._camp/_raise/returned`, проверки away_test.gd и `-- away`. В подземелья с игроком пока войти нельзя.

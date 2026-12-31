@@ -14,7 +14,7 @@ const KNOBS := [
 	["camp", "Время лагеря без вас", 1, 12, 1, 4, "x"],
 ]
 ## Враги вылазки, которых можно выбрать в «Мастерской»: [класс, шаг, предел, название].
-const FOES := [["e_grunt", 1, 10, "Налётчики"], ["e_shield", 1, 10, "Щитоносцы"], ["e_bow", 1, 8, "Стрелки"], ["e_runner", 1, 10, "Головорезы"], ["e_brute", 1, 4, "Громилы"]]
+static var FOES: Array = Content.foes.keys().map(func(c: String) -> Array: return [c, 1, int(Content.foes[c].max), Content.foes[c].name])
 const MOST_FOES := 16         ## врагов в одной высадке
 static var now := fresh()
 

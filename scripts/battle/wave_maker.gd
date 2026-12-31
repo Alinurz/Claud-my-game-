@@ -5,7 +5,6 @@ extends RefCounted
 
 const MIGHT := 1.1               ## враги крепче и бьют сильнее на десятую: вместе это пятая часть силы
 const RANK := [1.0, 1.12, 1.25]  ## новички, бывалые, ветераны
-const MODEL := [["ship_s", 10], ["ship_m", 18], ["ship_l", 30]]
 
 
 static func make(difficulty: float, seed_value: int, count := -1, boss := "", force := 1.0) -> Array:

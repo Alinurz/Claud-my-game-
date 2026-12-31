@@ -8,6 +8,7 @@ Godot 4.8, GDScript, рендер Mobile (Vulkan).
 scenes/main.tscn        единственная сцена, корень
 scripts/main.gd         приложение: переходы между экранами, настройки, звук моря
 scripts/world.gd        остров с погодой, камерой и чайками; общий для меню, прогулки и боя
+scripts/hero/           герои: core, sortie, camp (без окна) и view (экраны)
 scripts/island/         IslandData - карта, проходы, поиск пути; IslandView - отрисовка;
                         IslandPlan и IslandMaker - новый остров прямо на телефоне
 scripts/battle/         Battle - правила боя; Squad, Soldier, Ship, House - состояние;
@@ -61,4 +62,4 @@ tests/                  автотесты, боты, снимки
 - Проверки: tiers_test.gd (ярусы), stand_test.gd (стоят ли спокойно), idle_test.gd (топчутся ли враги).
 
 ## Вылазка пятёрки (0.7)
-Отдельно от `Battle`, папка `scripts/hero`. `Sortie` считает бой без окна (бойцы `Body`: думают, дерутся, падают, спасают), `SortieView` рисует, `SortieScreen` принимает касания и ведёт камеру. `HeroMaker` придумывает человека, `HeroLook` собирает его из частей heroes.glb и красит, `HeroRig` ставит позу: 14 костей на пружинах, кости уходят в `shaders/hero.gdshader`. `HeroStore` хранит людей, кристаллы и погибших в user://heroes.json; смерть пишется сразу (`bury`). `HeroesScreen` лагерь и призыв, `SortieResult` итог. Сила врагов: `Sortie.FOE_HP`, `FOE_DMG`; первая вылазка на 15% легче.
+Отдельно от `Battle`, папка `scripts/hero` (`core`, `sortie`, `camp`, `view`, см. docs/MAP.md). Правила расчёта разложены по `SortieHero`, `SortieFoe`, `SortieStrike`, `SortieHurt`, `SortieMove`: статические функции, состояние в `Sortie`. `Sortie` считает бой без окна (бойцы `Body`: думают, дерутся, падают, спасают), `SortieView` рисует, `SortieScreen` принимает касания и ведёт камеру. `HeroMaker` придумывает человека, `HeroLook` собирает его из частей heroes.glb и красит, `HeroRig` ставит позу: 14 костей на пружинах, кости уходят в `shaders/hero.gdshader`. `HeroStore` хранит людей, кристаллы и погибших в user://heroes.json; смерть пишется сразу (`bury`). `HeroesScreen` лагерь и призыв, `SortieResult` итог. Сила врагов: `Sortie.FOE_HP`, `FOE_DMG`; первая вылазка на 15% легче.

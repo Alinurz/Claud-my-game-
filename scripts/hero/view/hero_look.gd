@@ -3,8 +3,6 @@ extends RefCounted
 ## Собирает модель героя из деталей heroes.glb и красит их: кожа, волосы, две ткани.
 
 const SHEET := "res://assets/models/heroes.glb"
-const SKINS: Array[String] = ["f3c9a5", "eab98f", "d9a27a", "b97f58", "8a5a40"]
-const HAIRS: Array[String] = ["4a3328", "2b2526", "8a5a34", "c98f4a", "e4c27a", "b5502e", "9a9aa2", "e8e6e2"]
 
 static var _parts: Dictionary = {}   ## имя детали -> массивы сетки
 static var _ready_made: Dictionary = {}
@@ -21,10 +19,9 @@ static func _load() -> void:
 
 ## Враг вылазки: цвета вида постоянные, лица и бороды разные.
 static func foe(cls: String, n: int) -> Dictionary:
-	var c: Array = {"e_grunt": ["66718c", "d8452f", "axe", "round"], "e_shield": ["565f7a", "2fb3ae", "sword", "tower"], "e_bow": ["6b7a78", "a9cf3e", "bow", ""],
-		"e_runner": ["7a6a86", "b455d8", "daggers", ""], "e_brute": ["5e6884", "f0ad25", "maul", ""]}[cls]
-	return {"trade": cls, "sex": "m", "face": ["m_a", "m_old", "m_a"][n % 3], "hair": {"e_runner": "messy", "e_bow": "short"}.get(cls, ""), "beard": "" if cls in ["e_bow", "e_brute", "e_runner"] else ["full", "moustache", "goatee"][n % 3],
-		"weapon": c[2], "off": c[3], "skin": ["d9b79a", "c9a58c", "b08a72"][n % 3], "hair_color": ["4a4254", "8a5a34", "9a9aa2"][n % 3], "cloth": c[0], "trim": c[1], "shield": c[1]}
+	var c: Dictionary = Content.foes[cls].look
+	return {"trade": cls, "sex": "m", "face": ["m_a", "m_old", "m_a"][n % 3], "hair": c.hair, "beard": ["full", "moustache", "goatee"][n % 3] if c.beard else "",
+		"weapon": c.weapon, "off": c.off, "skin": ["d9b79a", "c9a58c", "b08a72"][n % 3], "hair_color": ["4a4254", "8a5a34", "9a9aa2"][n % 3], "cloth": c.cloth, "trim": c.trim, "shield": c.trim}
 
 
 ## look: sex "m"/"f", trade, face, hair, beard, weapon, off, skin, hair_color, cloth, trim (цвета строками).

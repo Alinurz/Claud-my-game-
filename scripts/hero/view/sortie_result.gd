@@ -28,12 +28,12 @@ func setup(so: Sortie, got: Dictionary) -> void:
 		c.add_child(p)
 		var lines: Array = [[h.name, 23, Ui.INK, true]]
 		if alive:
-			lines.append(["уровень %d%s" % [h.level, ", новый!" if got.ups.has(h.id) else ""], 18, Color("5fae69") if got.ups.has(h.id) else Ui.SOFT, false])
+			lines.append(["уровень %d%s" % [h.level, ", новый!" if got.ups.has(h.id) else ""], 18, Ui.GOOD if got.ups.has(h.id) else Ui.SOFT, false])
 		else:
 			lines.append(["погибла навсегда" if h.fem else "погиб навсегда", 18, Ui.CORAL, false])
 		lines.append(["врагов: %d" % b.kills, 18, Ui.INK, false])
 		if b.saves > 0:
-			lines.append(["спас%s своих: %d" % ["ла" if h.fem else "", b.saves], 18, Color("5fae69"), false])
+			lines.append(["спас%s своих: %d" % ["ла" if h.fem else "", b.saves], 18, Ui.GOOD, false])
 		for l: Array in lines:
 			var t := Ui.label(l[0], l[1], l[3], l[2])
 			t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -47,7 +47,7 @@ func setup(so: Sortie, got: Dictionary) -> void:
 	coin.add_child(Ui.label("Кристаллов: +%d. Повержено врагов: %d" % [got.crystals, so.kills], 22))
 	v.add_child(coin)
 	if got.has("opened"):
-		v.add_child(Ui.label("Опасность %d пройдена. Открыта опасность %d" % [so.level, got.opened], 21, true, Color("5fae69")))
+		v.add_child(Ui.label("Опасность %d пройдена. Открыта опасность %d" % [so.level, got.opened], 21, true, Ui.GOOD))
 	v.add_child(Ui.button("К людям", closed.emit, Ui.CORAL, 400.0))
 	var p := Ui.panel(v)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

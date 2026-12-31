@@ -36,6 +36,7 @@ TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/t
 
 ## Договорённости кода
 - Godot 4.8, GDScript с типами, комментарии на русском.
+- Герои: `scripts/hero/{core,sortie,camp}` без графики, `view` экраны. Числа и свойства врагов и ремёсел в `assets/content/*.json`, код спрашивает о свойстве (`Content.job`, `Content.foe`), а не о названии. Следит `tests/arch_test.gd`.
 - `IslandData` хранит карту без графики. `IslandView` только рисует. Логика боёв должна работать без окна.
 - Сцена собирается кодом из `scripts/main.gd`; одинаковые предметы рисует MultiMesh.
 - Каналы вершин моделей: COLOR цвет, COLOR.a=0 светящееся окно, UV.x затенение, UV.y ветер.

@@ -9,35 +9,35 @@
 | Общая основа: остров, камера, погода, звук, кнопки | `scripts/island/`, `camera/`, `weather.gd`, `world.gd`, `sfx.gd`, `ui/ui.gd` | трогать осторожно, нужна обеим |
 | Модели и острова | `tools/art/*.py` создают `assets/` | руками assets не править |
 
-## Герои: кто за что отвечает
-`HeroMaker` придумывает человека → `HeroStore` хранит людей, кристаллы, погибших (`user://heroes.json`) → `HeroesScreen` лагерь и призыв → `Sortie` считает вылазку без окна (`Body` один человек, `Mind` его решения, `SortieSave` снимок посреди вылазки) → `SortieView` рисует, `SortieScreen` принимает касания → `SortieResult` итог → `Camp` вечер в лагере (связывает `HeroStore` и `Life`).
-Внешность: `HeroLook` собирает и красит, `HeroRig` ставит позы, `Portrait` лицо для карточек. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
+## Герои: четыре папки в `scripts/hero`
+| Папка | Что внутри | Знает о картинке |
+|---|---|---|
+| `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская | нет |
+| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `SortieStrike`, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
+| `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence` | нет |
+| `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `HeroLook` | это она и есть |
+
+Порядок людей: `HeroMaker` → `HeroStore` (`user://heroes.json`) → `HeroesScreen` → `Sortie` → `SortieView`. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
+`tests/arch_test.gd` следит: расчёт не обращается к картинке, названий врагов и ремёсел в коде нет, файлы не длиннее 600 строк.
 
 ## Где менять
 | Хочу поменять | Файл |
 |---|---|
-| ремесло, черты, страхи, мечты, имена, прошлое, шансы, цены, волны | `assets/content/*.json`, читает `content.gd` |
-| как собирается человек, перевод старых сохранений | `hero_maker.gd` (`make`, `upgrade`) |
-| чувства, дружба, горе, отказы, отставка, Горнило без графики | `life.gd`, `person.gd`, `assets/content/life.json` |
-| решения героя | `mind.gd`, `think`; в `sortie.gd` `_pick` (кого бить), `_skill` (приёмы) |
-| чем и как бьёт, промахи, уклонение | `sortie.gd`, `MOVES`, `_choose`, `_warn`; умение `craft` в `trades.json`; позы `hero_rig.gd`, `_bake` |
-| замыслы высадки | `sortie.gd`, `_scheme`, `_assign`, `_act_role` |
-| опасное место | `Mind.wary`, `Sortie._warned` |
-| слушает ли герой знак, слова отказа | `mind.gd`, `heed`, `words`; знаки `Sortie.sign_to` |
-| события вечера, готовность плыть, просьбы | `camp.gd` |
-| регуляторы, мастерская, рассказ для повтора | `hero_rules.gd`, `lab.gd`, `report.gd`, `report_card.gd`, `HeroStore.use` |
-| дела людей, стройка, походы без игрока, рассказ о них | `routine.gd`, `assets/content/camp.json` |
-| сколько игрока не было | `absence.gd` (user://away.json) |
-| награды, цена призыва, сила врага по ступеням опасности | `economy.json`, `HeroStore.threat` |
-| поведение врага на вылазке | `sortie.gd`, `_foe_mind`, `_warn` |
-| силу врага | `sortie.gd`, `FOE_HP`, `FOE_DMG`; `economy.json` `foe_first`, `foe_per_level` |
-| ум врага | `sortie.gd`, `Body.wit`, `_gather`, `_gap`, `_open`, `_foe_do`; регулятор `wits` |
-| дороги на вылазке, застревание | `trails.gd`, `Body.wedge` |
-| тело врага | `HeroLook.foe`, модели `tools/art/heroes.py` `raider` |
-| сохранение, итог вылазки | `hero_store.gd` |
-| позы и удары | `hero_rig.gd` |
-| остров вылазки | `tools/art/shores.py` |
-| остров, создаваемый телефоном | `island_plan.gd` (план), `island_maker.gd` (рельеф) |
+| нового врага вылазки или его нрав, вид, предел в мастерской | `assets/content/foes.json` (боевые числа в `unit_types.gd`) |
+| удары, серии, длину оружия, общие числа боя | `assets/content/combat.json` |
+| ремесло: приём, кто лечит, кто жжёт, внешность | `assets/content/trades.json` (`special`, `heals`, `casts`, `prey`, `beards`, `hat`) |
+| черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
+| шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
+| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Sortie.PLACE` |
+| чувства, дружба, горе, отставка | `camp/life.gd`, `person.gd`, `life.json` |
+| дела людей, стройка, походы без игрока | `camp/routine.gd`, `camp.json` |
+| решения героя, слушает ли знак | `sortie/mind.gd` (`think`, `heed`, `words`) |
+| кого бить, приёмы ремёсел, спасение | `sortie/sortie_hero.gd` |
+| поведение врага, замыслы высадки | `sortie/sortie_foe.gd` |
+| удары, защита, стрелы | `sortie/sortie_strike.gd` |
+| раны и смерть | `sortie/sortie_hurt.gd` |
+| ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |
+| позы и удары на экране | `view/hero_rig.gd`, модели `tools/art/heroes.py` |
 
 ## Неочевидное
 - Одно зерно даёт одну и ту же вылазку до мелочей: `Sortie` берёт случай только из своего `rng`, шаг всегда 1/60 с. Не ломать, на этом держатся проверки.

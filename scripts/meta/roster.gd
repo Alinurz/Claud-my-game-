@@ -30,13 +30,6 @@ const RELICS := {
 	"ram": ["Таранный венец", "Способность бьёт на 40% сильнее"],
 	"anchor": ["Якорь", "Отряд нельзя отбросить, здоровье выше на 10%"],
 }
-## Ветви прокачки: название, значок, цены ступеней, что даёт ступень.
-const TRACKS := {
-	"level": ["Ряды", "recruit", [8, 14, 22], "Больше бойцов, все крепче и сильнее"],
-	"weapon": ["Оружие", "sword", [6, 10, 16], "Урон выше на 10%"],
-	"armor": ["Доспех", "wall", [6, 10, 16], "Здоровье выше на 10%, чаще отбивают удары"],
-	"skill": ["Мастерство", "star", [5, 9, 14], "Способность готова на 12% раньше"],
-}
 
 
 static func hero(id: int, cls: String, rng: RandomNumberGenerator) -> Dictionary:
@@ -48,16 +41,6 @@ static func hero(id: int, cls: String, rng: RandomNumberGenerator) -> Dictionary
 
 static func step(h: Dictionary, track: String) -> int:
 	return int(h.get(track, 0))
-
-
-## Боевые числа отряда при такой прокачке: для карточки «было и станет».
-static func stats(h: Dictionary) -> Dictionary:
-	var s := Squad.new()
-	var lv := step(h, "level")
-	s.setup(h.cls, UnitTypes.LEVEL_POWER[lv])
-	apply(s, h)
-	return {"men": UnitTypes.squad_size(h.cls, lv) + (2 if h.get("trait", "") == "drill" else 0), "hp": s.hp, "dmg": s.dmg, "block": s.block * 100.0, "speed": s.speed,
-		"cooldown": float(UnitTypes.T[h.cls].cooldown) * s.cool_k}
 
 
 ## Переносит особенность, прокачку и артефакт командира на отряд.

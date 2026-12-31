@@ -24,7 +24,6 @@ var endless := false
 var camera: OrbitCamera
 var _root: MarginContainer
 var _cards := Ui.row(8)
-var _cards_for: Array[Squad] = []
 var _wave := Ui.outlined("", 24, true)
 var _houses := Ui.row(4)
 var _note := Ui.outlined("", 24, true)
@@ -399,7 +398,7 @@ func toggle_menu() -> void:
 	var v := Ui.column(12)
 	v.add_child(Ui.label("Покинуть остров?", 26, true))
 	v.add_child(Ui.button("Остаться", toggle_menu, Ui.TEAL, 380.0))
-	v.add_child(Ui.button("В меню, бой сохранится", leave_pressed.emit, Color("3f6f78"), 380.0))
+	v.add_child(Ui.button("В меню, бой сохранится", leave_pressed.emit, Ui.DEEP, 380.0))
 	v.add_child(Ui.label("Отступление: бой проигран, выжившие отряды уйдут.", 17, false, Ui.SOFT))
 	v.add_child(Ui.button("Отступить", exit_pressed.emit, Ui.CORAL, 380.0))
 	_menu = Ui.panel(v)
@@ -457,12 +456,12 @@ class SquadCard extends Control:
 			if battle.self_rule and not squad.own:  # держит приказ игрока
 				Glyph.draw(self, "flag", Vector2(size.x - 15, y - 9), 0.42, Ui.INK)
 			if squad.relic != "":
-				Glyph.draw(self, "relic", Vector2(15, r.position.y + 24), 0.42, Color("d8a03c"))
+				Glyph.draw(self, "relic", Vector2(15, r.position.y + 24), 0.42, Ui.GOLD)
 			draw_rect(Rect2(10, r.end.y - 9, w * cd, 3), Color("e0b75c") if cd >= 1.0 else Color(0.6, 0.63, 0.66))
 			if squad.fighting and fmod(battle.time, 0.7) < 0.4:
 				draw_circle(Vector2(size.x - 13, r.position.y + 23), 5, Ui.CORAL, true, -1, true)
 			elif squad.shelter:
-				draw_circle(Vector2(size.x - 16, r.position.y + 25), 11, Color("5fae69"), true, -1, true)
+				draw_circle(Vector2(size.x - 16, r.position.y + 25), 11, Ui.GOOD, true, -1, true)
 				Glyph.draw(self, "house", Vector2(size.x - 16, r.position.y + 25), 0.45, Color.WHITE)
 
 
@@ -582,7 +581,7 @@ class FortCard extends Control:
 		Glyph.draw(self, kind, Vector2(42, 32), 1.05, Ui.INK if ok else Color("a9b0b4"))
 		draw_string(Ui.FONT, Vector2(0, 66), Barrier.TITLE[kind], HORIZONTAL_ALIGNMENT_CENTER, 84, 16, Ui.INK)
 		for i in int(Barrier.COST[kind]):
-			draw_circle(Vector2(42 + (i - (int(Barrier.COST[kind]) - 1) * 0.5) * 12, 79), 4, Color("d8a03c") if ok else Color("a9b0b4"), true, -1, true)
+			draw_circle(Vector2(42 + (i - (int(Barrier.COST[kind]) - 1) * 0.5) * 12, 79), 4, Ui.GOLD if ok else Color("a9b0b4"), true, -1, true)
 
 
 ## Полоса здоровья вожака.

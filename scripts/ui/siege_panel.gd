@@ -27,7 +27,7 @@ func _init(r: Dictionary, low: Dictionary) -> void:
 	_page.custom_minimum_size = Vector2(900, 372)
 	v.add_child(_page)
 	var row := Ui.row(12)
-	row.add_child(Ui.button("Как обычно", _reset, Color("3f6f78"), 260.0))
+	row.add_child(Ui.button("Как обычно", _reset, Ui.DEEP, 260.0))
 	row.add_child(Ui.button("Готово", closed.emit, Ui.CORAL, 260.0))
 	row.alignment = BoxContainer.ALIGNMENT_END
 	v.add_child(row)

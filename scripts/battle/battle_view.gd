@@ -34,7 +34,6 @@ var _tomb: Array = []           ## [место, цвет]
 var lighthouse := 0
 var plans: Dictionary = {}      ## нарисованный план боя, пока его правят
 var _burst := 0                 ## облачков пыли и брызг за этот кадр
-var _blow_mark: Array = []
 var fort := ""                  ## какое укрепление ставит игрок до боя
 var free_place := false         ## расстановка до боя
 var _dry: MultiMesh
@@ -71,76 +70,47 @@ func setup(b: Battle, view: IslandView, w: Weather) -> void:
 			dye.append(Color(c))
 		m.set_shader_parameter("team", dye)
 		weather.add_surface(m)
-		var mm := _multi(IslandView.mesh_of("s_" + cls), m, CAPACITY, true, true)
+		var mm := Draw.multi(self, IslandView.mesh_of("s_" + cls), m, CAPACITY, true, true)
 		var pack := Pack.new()
 		pack.mm = mm
 		pack.buf.resize(CAPACITY * 20)
 		pack.size = UnitTypes.body(cls)
 		pack.ranged = t.range > 0.0
 		_men[cls] = pack
-	_poles = _multi(IslandView.mesh_of("squad_flag", "pole"), island.surface, 40)
-	_cloths = _multi(IslandView.mesh_of("squad_flag", "cloth"), island.cloth, 40, true)
-	_arrows = _multi(IslandView.mesh_of("arrow"), island.surface, 400)
+	_poles = Draw.multi(self, IslandView.mesh_of("squad_flag", "pole"), island.surface, 40)
+	_cloths = Draw.multi(self, IslandView.mesh_of("squad_flag", "cloth"), island.cloth, 40, true)
+	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), island.surface, 400)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.035, 0.035, 1.0)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.albedo_color = Color(1, 0.98, 0.9, 0.5)
-	_trails = _multi(streak, sm, 280, false, false, false)
-	_barriers = {"barricade": _multi(IslandView.mesh_of("barricade"), island.surface, 40), "spikes": _multi(IslandView.mesh_of("spikes"), island.surface, 24, false, false, false), "tower": _multi(IslandView.mesh_of("fort_tower"), island.surface, 12)}
-	_graves = _multi(IslandView.mesh_of("grave"), island.surface, 12)
-	_torches = _multi(IslandView.mesh_of("torch"), island.surface, 120, false, false, false)
-	_glows = _marks(0.0, 0.9, 120, 0.3)
+	_trails = Draw.multi(self, streak, sm, 280, false, false, false)
+	_barriers = {"barricade": Draw.multi(self, IslandView.mesh_of("barricade"), island.surface, 40), "spikes": Draw.multi(self, IslandView.mesh_of("spikes"), island.surface, 24, false, false, false), "tower": Draw.multi(self, IslandView.mesh_of("fort_tower"), island.surface, 12)}
+	_graves = Draw.multi(self, IslandView.mesh_of("grave"), island.surface, 12)
+	_torches = Draw.multi(self, IslandView.mesh_of("torch"), island.surface, 120, false, false, false)
+	_glows = Draw.marks(self, 0.0, 0.9, 120, 0.3)
 	var flat := PlaneMesh.new()
 	flat.size = Vector2.ONE
 	var dried := ShaderMaterial.new()
 	dried.shader = preload("res://shaders/blood.gdshader")
 	dried.render_priority = -1  # под метками и свежей кровью
-	_dry = _multi(flat, dried, DRY, true, false, false)
+	_dry = Draw.multi(self, flat, dried, DRY, true, false, false)
 	for g: Array in battle.gore.values():  # продолжение сохранённого боя
 		_show_dry(g)
-	_stains = _marks(0.0, 0.9, 150, 0.12)
+	_stains = Draw.marks(self, 0.0, 0.9, 150, 0.12)
 	var arc := ShaderMaterial.new()
 	arc.shader = preload("res://shaders/slash.gdshader")
 	arc.render_priority = 2
-	_slashes = _multi(flat, arc, 48, true, false, false)
-	_tiles = _marks(1.0, 0.4, 320, 0.45)
-	_dots = _marks(0.0, 0.9, 400, 0.7)
-	_rings = _marks(1.0, 0.5, 40, 0.35)
+	_slashes = Draw.multi(self, flat, arc, 48, true, false, false)
+	_tiles = Draw.marks(self, 1.0, 0.4, 320, 0.45)
+	_dots = Draw.marks(self, 0.0, 0.9, 400, 0.7)
+	_rings = Draw.marks(self, 1.0, 0.5, 40, 0.35)
 	for i in 26:
 		_puffs.append(_make_puff())
 	battle.event.connect(_on_event)
 	battle.commit()
-
-
-func _multi(mesh: Mesh, mat: Material, n: int, colors := false, custom := false, shadow := true) -> MultiMesh:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = colors
-	mm.use_custom_data = custom
-	mm.mesh = mesh
-	mm.instance_count = n
-	mm.visible_instance_count = 0
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = mm
-	node.material_override = mat
-	node.custom_aabb = AABB(Vector3(-50, -3, -50), Vector3(100, 20, 100))
-	if not shadow:
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
-	return mm
-
-
-func _marks(ring: float, radius: float, n: int, bias: float) -> MultiMesh:
-	var p := PlaneMesh.new()
-	p.size = Vector2.ONE
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://shaders/tile.gdshader")
-	m.set_shader_parameter("ring", ring)
-	m.set_shader_parameter("round_", radius)
-	m.set_shader_parameter("bias", bias)
-	return _multi(p, m, n, true, false, false)
 
 
 func _exit_tree() -> void:

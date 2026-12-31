@@ -3,7 +3,7 @@ extends RefCounted
 ## «Мастерская»: собрать людей, выбрать врага, прокрутить лагерь. Настоящих людей не касается: у неё свои файлы.
 
 const MOST := 20               ## людей, чтобы список не разрастался
-static var trade := "farmer"
+static var trade: String = Content.trades.keys()[0]
 static var level := 1
 static var stars := 1
 

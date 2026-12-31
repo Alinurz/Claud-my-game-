@@ -1,0 +1,90 @@
+class_name FxShapes
+extends RefCounted
+## Из чего сделаны брызги, огонь и стрелка с неба на вылазке.
+
+
+## Четырёхгранная стрелка остриём вниз.
+static func arrow_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rim: Array[Vector3] = []
+	var top: Array[Vector3] = []
+	for i in 4:
+		var a := i * PI / 2.0
+		rim.append(Vector3(cos(a) * 0.26, 0.34, sin(a) * 0.26))
+		top.append(Vector3(cos(a) * 0.1, 0.0, sin(a) * 0.1))
+	for i in 4:
+		var j := (i + 1) % 4
+		var shade := Color.WHITE.darkened(0.1 + 0.12 * (i % 2))
+		var a := top[i] + Vector3(0, 0.34, 0)
+		var b := top[j] + Vector3(0, 0.34, 0)
+		for t: Array in [[Vector3.ZERO, rim[i], rim[j]], [rim[i], Vector3(0, 0.34, 0), rim[j]], [a, a + Vector3(0, 0.42, 0), b], [b, a + Vector3(0, 0.42, 0), b + Vector3(0, 0.42, 0)], [a + Vector3(0, 0.42, 0), Vector3(0, 0.76, 0), b + Vector3(0, 0.42, 0)]]:
+			for v: Vector3 in t:
+				st.set_color(shade)
+				st.add_vertex(v)
+	return st.commit()
+
+
+## Брызги крови, пыли и искр: вспышка на полсекунды.
+static func puff_node(at: Node) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.05
+	s.height = 0.09
+	s.radial_segments = 5
+	s.rings = 2
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s.material = m
+	p.mesh = s
+	p.one_shot = true
+	p.emitting = false
+	p.amount = 8
+	p.lifetime = 0.55
+	p.explosiveness = 0.95
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0.9))
+	fade.set_color(1, Color(1, 1, 1, 0.0))
+	p.color_ramp = fade
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	at.add_child(p)
+	return p
+
+
+## Горящая земля и костёр.
+static func fire_node(at: Node, k: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.1
+	s.height = 0.26
+	s.radial_segments = 5
+	s.rings = 2
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s.material = m
+	p.mesh = s
+	p.amount = 18
+	p.lifetime = 0.9
+	p.emitting = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.32 * k
+	p.direction = Vector3(0.15, 1, 0.05)
+	p.spread = 10.0
+	p.gravity = Vector3(0.1, 0.5, 0.05)
+	p.initial_velocity_min = 0.35
+	p.initial_velocity_max = 0.8
+	p.scale_amount_min = 0.5 * k
+	p.scale_amount_max = 1.1 * k
+	var g := Gradient.new()
+	g.set_color(0, Color("ffe08a"))
+	g.set_color(1, Color(0.3, 0.28, 0.32, 0.0))
+	g.add_point(0.35, Color("f39a4d"))
+	g.add_point(0.6, Color(0.75, 0.32, 0.22, 0.8))
+	p.color_ramp = g
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	at.add_child(p)
+	return p

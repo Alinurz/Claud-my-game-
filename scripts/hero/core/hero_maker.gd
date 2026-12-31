@@ -52,7 +52,7 @@ static func make(rng: RandomNumberGenerator, need := 1, taken: Array[String] = [
 	if trade == "":
 		trade = _weighted(rng, Content.trades)
 	var info: Dictionary = Content.trades[trade]
-	var fem := rng.randf() < (0.7 if trade == "healer" else 0.2 if trade in ["smith", "woodcutter", "knight"] else 0.45)
+	var fem := rng.randf() < float(info.get("fem_chance", 0.45))
 	var all: Array = lore.names_f if fem else lore.names_m
 	var free: Array = all.filter(func(n: String) -> bool: return not taken.has(n))
 	var who: String = _one(rng, free) if not free.is_empty() else all[0] + " II"
@@ -72,18 +72,17 @@ static func _look(rng: RandomNumberGenerator, trade: String, fem: bool, age: int
 	var face := "f" if fem else "m"
 	face += "_old" if age > 50 else "_a" if brow > 0 else "_k" if brow < 0 else ""
 	var hairs: Array = ["long", "braid", "bun", "bob", "tail"] if fem else (["grey", "short", "tail"] if age > 50 else ["short", "messy", "messy", "long", "tail"])
-	var tone := HeroLook.HAIRS[rng.randi_range(6, 7) if age > 50 else rng.randi_range(0, 5)]
+	var tone := String(Content.people.hairs[rng.randi_range(6, 7) if age > 50 else rng.randi_range(0, 5)])
 	var beards: Array = ["", "", "stubble", "moustache", "goatee", "full"] if age > 24 else ["", "", "", "stubble"]
-	if trade in ["smith", "woodcutter"]:
-		beards = ["full", "full", "moustache"]
+	beards = info.get("beards", beards)
 	var hair: String = _one(rng, hairs)
 	# под глубокими шапками пышная причёска торчит насквозь
-	if trade in ["thief", "knight", "cook", "woodcutter", "fisher", "militia", "mage", "farmer", "hunter"] and hair in ["messy", "bun"]:
+	if info.get("hat", false) and hair in ["messy", "bun"]:
 		hair = "short" if not fem else "braid"
-	if trade in ["thief", "knight"]:
+	if info.get("short_hair", false):
 		hair = "short"
-	return {"trade": trade, "sex": "f" if fem else "m", "face": face, "hair": hair, "beard": "" if fem or trade in ["knight", "thief"] else String(_one(rng, beards)),
-		"weapon": info.weapon, "off": info.get("off", ""), "skin": HeroLook.SKINS[mini(rng.randi() % 7, 4) if rng.randf() < 0.5 else rng.randi() % 2], "hair_color": tone,
+	return {"trade": trade, "sex": "f" if fem else "m", "face": face, "hair": hair, "beard": "" if fem or info.get("no_beard", false) else String(_one(rng, beards)),
+		"weapon": info.weapon, "off": info.get("off", ""), "skin": Content.people.skins[mini(rng.randi() % 7, 4) if rng.randf() < 0.5 else rng.randi() % 2], "hair_color": tone,
 		"cloth": _one(rng, info.cloth), "trim": _one(rng, info.trim)}
 
 

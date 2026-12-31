@@ -47,7 +47,6 @@ const ABILITIES := {
 	"volley": {title = "Залп", aim = true, reach = 9.5}, "slam": {title = "Удар оземь", aim = false}, "rage": {title = "Ярость", aim = false},
 	"barricade": {title = "Рогатка", aim = true, reach = 4.2},
 }
-const PLAYER := ["sword", "spear", "pike", "archer", "heavy", "crossbow", "berserk", "cavalry", "engineer"]
 ## Числа бойцов по уровням отряда.
 const SIZES := [12, 14, 16, 20]
 const LEVEL_POWER := [1.0, 1.1, 1.22, 1.36]

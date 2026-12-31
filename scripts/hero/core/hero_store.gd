@@ -261,9 +261,9 @@ static func need(level: int) -> int:
 static func last_minutes(b: Body) -> String:
 	var f: bool = b.hero.fem
 	if b.last_foe.begins_with("остал"):
-		return "%s на Пустом берегу, когда лодка ушла." % ("Осталась" if f else "Остался")
-	var by := {"e_grunt": "налётчик", "e_shield": "щитоносец", "e_bow": "стрелок", "e_runner": "головорез", "e_brute": "громила", "огонь": "огонь", "обрыв": "обрыв"}.get(b.last_foe, "Прилив") as String
-	var t := "%s на Пустом берегу. Последний враг: %s." % ["Погибла" if f else "Погиб", by]
+		return "%s %s, когда лодка ушла." % ["Осталась" if f else "Остался", Content.isles[Sortie.PLACE].where]
+	var by: String = Content.foes.get(b.last_foe, {}).get("one", {"огонь": "огонь", "обрыв": "обрыв"}.get(b.last_foe, "Прилив"))
+	var t := "%s %s. Последний враг: %s." % ["Погибла" if f else "Погиб", Content.isles[Sortie.PLACE].where, by]
 	if b.kills > 0:
 		t += " До этого %s врагов: %d." % ["повергла" if f else "поверг", b.kills]
 	if b.saves > 0:

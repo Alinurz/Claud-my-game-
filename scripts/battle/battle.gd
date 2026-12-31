@@ -298,11 +298,6 @@ func muster_cell() -> Vector2i:
 	return best
 
 
-# ---------- приказы ----------
-func can_go(s: Squad, cell: Vector2i) -> bool:
-	return data.is_free(cell) and not find_route(s, cell).is_empty()
-
-
 func occupant(cell: Vector2i, team: int) -> Squad:
 	for s in squads:
 		if s.team == team and s.cell == cell:

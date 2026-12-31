@@ -4,8 +4,6 @@ extends MeshInstance3D
 ## Между позами тело переходит на пружинах, поэтому движения мягкие и с отдачей.
 
 enum { ROOT, TURN, PELV, CHEST, HEAD, FOOT_L, FOOT_R, HAND_R, ARMS, HAND_L, SHIELD, CAPE, N }
-const B_CHEST := 0
-const B_PELV := 1
 const P_HIP := Vector3(0, 0.235, 0)
 const P_CHEST := Vector3(0, 0.255, 0)
 const P_HEAD := Vector3(0, 0.43, 0)

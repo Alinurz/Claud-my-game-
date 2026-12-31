@@ -11,6 +11,8 @@ static var isles: Dictionary = _read("isles")
 static var economy: Dictionary = _read("economy")
 static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
+static var foes: Dictionary = _read("foes")     ## враги вылазки: ум, умение, оружие, вид
+static var combat: Dictionary = _read("combat") ## удары, серии и общие числа боя
 static var _forms := RegEx.create_from_string("\\[([^|\\]]*)\\|([^\\]]*)\\]")
 
 
@@ -29,6 +31,15 @@ static func say(text: String, fem: bool) -> String:
 
 static func v2(a: Array) -> Vector2:
 	return Vector2(a[0], a[1])
+
+
+## Есть ли у ремесла или у вида врага такое свойство. Код спрашивает о свойстве, а не о названии.
+static func job(trade: String, flag: String) -> bool:
+	return trades.get(trade, {}).has(flag)
+
+
+static func foe(cls: String, flag: String) -> bool:
+	return foes.get(cls, {}).has(flag)
 
 
 ## Числа характера: обычный человек плюс отличия каждой черты и мечты.
@@ -63,6 +74,24 @@ static func problems() -> Array[String]:
 			bad.append("ремесло %s: меньше трёх историй" % t)
 		if not camp.work.has(t):
 			bad.append("ремесло %s: нет работы в лагере" % t)
+	for c: String in foes:
+		for k: String in ["name", "one", "max", "style", "craft", "wit", "look"]:
+			if not foes[c].has(k):
+				bad.append("враг %s: нет поля %s" % [c, k])
+		if not UnitTypes.T.has(c):
+			bad.append("враг %s: нет боевых чисел" % c)
+		if not combat.combo.has(foes[c].get("style", "")):
+			bad.append("враг %s: нет серии ударов для оружия" % c)
+	for t: String in trades:
+		if not combat.reach.has(trades[t].style) or not combat.combo.has(trades[t].style):
+			bad.append("ремесло %s: оружие %s не описано в combat.json" % [t, trades[t].style])
+	for style: String in combat.combo:
+		for m: String in combat.combo[style]:
+			if not combat.moves.has(m):
+				bad.append("серия %s: нет удара %s" % [style, m])
+	for c: String in combat.reinforce:
+		if not foes.has(c):
+			bad.append("подкрепление: нет врага %s" % c)
 	for t: String in traits:
 		var o: Dictionary = traits[t]
 		for k: String in ["name", "fem", "about", "do", "anti", "brow", "weight"]:
@@ -91,6 +120,6 @@ static func problems() -> Array[String]:
 				bad.append("остров %s: волна на %s с" % [i, w[0]])
 			t = w[0]
 			for c: String in w[2]:
-				if not UnitTypes.T.has(c):
+				if not foes.has(c):
 					bad.append("остров %s: нет врага %s" % [i, c])
 	return bad

@@ -25,7 +25,7 @@ func _initialize() -> void:
 			n += 1
 			var t := 0.0
 			while t < 45.0 and b.pos.distance_to(to) > 1.5:
-				so._walk(b, to, 1.0 / 30.0, 1.0)
+				SortieMove.walk(so, b, to, 1.0 / 30.0, 1.0)
 				if b.wedge > 2.2: slid += 1.0
 				t += 1.0 / 30.0
 			if t >= 45.0:
