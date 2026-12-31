@@ -468,7 +468,7 @@ func _draw_boat(dt: float) -> void:
 		_sail += dt
 	var k := 1.0 - pow(1.0 - _boat_k, 2.2)
 	var at := far.lerp(end, k) + Vector3(_sail * _sail * 0.35, 0, _sail * _sail * 0.55)
-	at.y = 0.03 * sin(_clock * 1.4)
+	at.y = so.data.sea + 0.03 * sin(_clock * 1.4)
 	_boat.position = at
 	_boat.rotation = Vector3(0.03 * sin(_clock * 1.1), 0.12 + (1.0 - k) * 0.9, 0.04 * sin(_clock * 1.7))
 	var i := 0

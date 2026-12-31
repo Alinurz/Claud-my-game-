@@ -6,6 +6,7 @@ render_mode world_vertex_coords, specular_disabled, ambient_light_disabled, cull
 uniform sampler2D ground_map : filter_linear_mipmap, repeat_disable;
 uniform vec2 map_origin;
 uniform vec2 map_size;
+uniform float sea_level = 0.0;
 uniform vec3 shade_color : source_color = vec3(0.60, 0.62, 0.78);
 uniform vec3 path_color : source_color = vec3(0.85, 0.76, 0.6);
 uniform vec3 path_edge : source_color = vec3(0.73, 0.68, 0.48);
@@ -31,7 +32,7 @@ void fragment() {
 	float p = g.g + (fine - 0.5) * 0.16;
 	c = mix(c, path_edge, flat_ * smoothstep(0.38, 0.44, p) * 0.75);
 	c = mix(c, path_color * (0.95 + 0.1 * fine), flat_ * smoothstep(0.5, 0.56, p));
-	float shore = smoothstep(0.2, 0.06, wpos.y + sin(TIME * 0.7) * 0.03 + (fine - 0.5) * 0.08);
+	float shore = smoothstep(0.2, 0.06, wpos.y - sea_level + sin(TIME * 0.7) * 0.03 + (fine - 0.5) * 0.08);
 	c = mix(c, wet_sand, shore * smoothstep(0.3, 0.6, n.y));
 	c *= mix(vec3(1.0), vec3(0.46, 0.44, 0.58), g.r * flat_);
 	c *= mix(vec3(0.44, 0.41, 0.55), vec3(1.0), smoothstep(0.0, 0.72, UV.x));

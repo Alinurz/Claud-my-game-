@@ -12,10 +12,13 @@ import numpy as np
 from scipy import ndimage as ndi
 from skimage import measure
 from PIL import Image
-from common import Mesh, hexc, save, rock, box
+from common import Mesh, hexc, save, rock, box, beam
 from mathutils.geometry import delaunay_2d_cdt
 from mathutils import Vector
+import shapely
 from shapely.geometry import Polygon, Point
+from shapely.ops import unary_union
+from torn import jagged, cliff, chunk, cobbles, overhang, slab
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..')
 CELL = 2.0
@@ -78,6 +81,10 @@ BIOMES = {
 BIOMES['shore'] = dict(grass=['#b3b78c', '#a5ad82', '#98a47c', '#b4c48a'], sand='#d9cdb4', rock=['#a9a3a6', '#8a8590', '#65637a'],
                       forest=['pine_c', 'tree_bare', 'pine_a'], trees=['tree_bare', 'tree_bare', 'pine_c'], bush=['bush_b', 'bush_heath'], tuft='grass_dry', tall='tall_dry', flowers=60)
 BIO = BIOMES[CFG['biome']]
+# рваный край: остров выглядит вырванным куском материка, море ниже суши (только вид)
+TORN = CFG.get('torn')
+trng = np.random.default_rng(SEED * 31 + 5)
+coast = []                                           # рваные контуры берега: для карты пены
 
 region = {}
 for L in (1, 2, 3, 4):
@@ -148,8 +155,14 @@ def height_top(x, z, L):
     return h
 
 
+land_mesh = terrain
+coast_polys = []
 for L in (1, 2, 3, 4):
+    # у рваного острова прежний берег считается впустую (чтобы случай остальных частей не сбился) и заменяется обрывом ниже
+    terrain = Mesh() if TORN and L == 1 else land_mesh
     for poly in ring_polys(L):
+        if L == 1:
+            coast_polys.append(poly)
         V2, F = cap(poly, L)
         y = height_top(V2[:, 0], V2[:, 1], L)
         V = np.stack([V2[:, 0], y, V2[:, 1]], 1)
@@ -223,6 +236,31 @@ for L in (1, 2, 3, 4):
             return (c * (1 - low) + ROCK_B * low) * (1 + band[k])
         for k in range(NR):
             strip(wall[k], wall[k + 1], rc(wall[k], k), rc(wall[k + 1], k + 1), .045)
+
+terrain = land_mesh
+if TORN:
+    SEA = TORN['sea']
+    calm = None
+    if CFG.get('dock'):                             # у причала край ровный: тут сходят к лодке
+        p_ = np.array(cell_center(*CFG['dock'][:2])); d_ = np.array(CFG['dock'][2:], float); d_ /= np.linalg.norm(d_)
+        while sample(sdf[1], *p_)[0] < 0:
+            p_ = p_ + d_ * .05
+        calm = p_
+    keep_rng, rng = rng, trng
+    for poly in coast_polys:
+        q = jagged(poly, trng, calm)
+        coast.append(q)
+        V2, F = cap(q, 1)
+        y = height_top(V2[:, 0], V2[:, 1], 1)
+        V = np.stack([V2[:, 0], y, V2[:, 1]], 1)
+        k = np.clip(sample(tone, V2[:, 0], V2[:, 1]) * .16, -.3, .3)[:, None]
+        fn = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); N = np.zeros_like(V)
+        for i in range(3):
+            np.add.at(N, F[:, i], fn)
+        N /= np.linalg.norm(N, axis=1, keepdims=True)
+        terrain.add(V, F, GRASS[1][None] * (1 + k * np.array([[.55, .28, .1]])), jitter=.012, rng=trng, nrm=N)
+        cliff(terrain, q, height_top(q[:, 0], q[:, 1], 1), GRASS[1], SEA, trng)
+    rng = keep_rng
 
 # --- дороги и проходы ---
 heights = np.full(big.shape, H[0])
@@ -451,13 +489,17 @@ def shore_from(c, r, dx, dz):
 if CFG.get('dock'):
     p, d = shore_from(*CFG['dock']); yaw = math.atan2(d[0], d[1]); dk = p - d * .9
     put('dock', dk[0], dk[1], yaw, 1.35, -.06); block(*dk, 1.2)
-    s_ = np.array([d[1], -d[0]]); q = p + d * 1.9 + s_ * 1.2; put('boat', q[0], q[1], yaw + 1.45, 1.25, 0.); q = p + d * 1.2 - s_ * 1.15; put('rowboat', q[0], q[1], yaw + 1.7, 1.2, 0.)
+    s_ = np.array([d[1], -d[0]]); q = p + d * 1.9 + s_ * 1.2; put('boat', q[0], q[1], yaw + 1.45, 1.25, TORN['sea'] if TORN else 0.); q = p + d * 1.2 - s_ * 1.15; put('rowboat', q[0], q[1], yaw + 1.7, 1.2, TORN['sea'] if TORN else 0.)
 if CFG.get('beached'):
     p, d = shore_from(*CFG['beached']); q = p - d * .75; put('rowboat', q[0], q[1], .9, 1.2, .16); block(*q, .9)
 
 stacks = CFG['stacks']                               # морские скалы: [модель, x, z, размер]
 for n, x, z, s in stacks:
     put(n, x, z, rng.uniform(0, 6.28), s, 0.)
+if TORN:                                            # вместо круглых скал в море стоят отколовшиеся куски земли
+    for n in list(props):
+        if n.startswith('stack_'):
+            del props[n]
 
 # --- маски поверхности ---
 top = np.zeros(big.shape, int)
@@ -559,6 +601,54 @@ while CFG.get('meadow') and len(sheep) < 9 and tries < 3000:
     if free(x, z, .5, .3, .9):
         sheep.append([round(float(x), 2), round(float(z), 2)])
 
+if TORN:
+    sand = np.zeros(big.shape)                       # пляжа нет: трава доходит до самого обрыва
+    for n in ('reeds', 'pebbles'):
+        props.pop(n, None)
+
+    def ground_y(x, z):
+        return float(sample(heights, x, z, 0)[0]) if sample(sdf[1], x, z)[0] < .25 else None
+
+    shards = []
+    main = max(coast, key=lambda q: Polygon(q).area)
+    shards += slab(terrain, main, GRASS[1], SEA, trng, TORN.get('slabs', 12), calm)
+    if CFG.get('dock'):                              # сваи причала достают до опущенной воды
+        dk_, = props['dock']; c_, s_ = math.cos(dk_[3]), math.sin(dk_[3])
+        for side in (-1, 1):
+            for z_ in (1.6, 2.5, 3.4):
+                x_, z2 = dk_[0] + side * .62 * c_ + z_ * s_, dk_[2] - side * .62 * s_ + z_ * c_
+                terrain.add(*beam((x_, SEA - .5, z2), (x_, -.2, z2), .1), '#6b4a37', jitter=.05, rng=trng)
+    for c in TORN['chunks']:                         # [x, z, rx, rz, верх, наклон_x, наклон_z]
+        shards.append(chunk(terrain, c[0], c[1], c[2], c[3], c[4], GRASS[1], SEA, trng, (c[5], c[6])))
+    for road in TORN['roads']:                       # дорога идёт до края и обрывается; продолжение на отколотом куске
+        a, b = np.array(P(*road['from'])), np.array(P(*road['to'])); d = (b - a) / np.linalg.norm(b - a)
+        end = a.copy(); U = unary_union([Polygon(q) for q in coast])
+        while U.contains(Point(*(end + d * .1))) and np.linalg.norm(end - a) < 14:
+            end = end + d * .1
+        start = end - d * np.linalg.norm(b - a)
+        cobbles(terrain, start, end - d * .1, ground_y, trng, fade=True)
+        overhang(terrain, end, d, ground_y(*(end - d * .5)) or .05, trng)
+        m = np.ones(big.shape, bool)
+        for t in np.linspace(0, 1, 300):
+            px, pz = w2p(*(start + (end - start) * t))
+            if 0 <= px < NX - 1 and 0 <= pz < NZ - 1:
+                m[int(pz), int(px)] = False
+        pathd = np.minimum(pathd, ndi.distance_transform_edt(m) * S + warp * 1.6)
+    for x, z, ry, L_, y in TORN['paving']:            # дорога на отколотых кусках
+        d = np.array([math.cos(ry), math.sin(ry)])
+        cobbles(terrain, np.array([x, z]) - d * L_ / 2, np.array([x, z]) + d * L_ / 2, lambda px, pz, y=y: y + .05 if any(g.buffer(-.25).contains(Point(px, pz)) for g in shards) else None, trng)
+    for name, x, z, ry, s, y in TORN['props']:
+        put(name, x, z, ry, s, y)
+    main_p = Polygon(main)
+    # трава там, где раньше был пляж: только мелкая, она никому не мешает
+    k = 0
+    while k < 420:
+        x, z = trng.uniform(OX - 1, 1 - OX), trng.uniform(OZ - 1, 1 - OZ)
+        if not main_p.contains(Point(x, z)) or main_p.exterior.distance(Point(x, z)) < .25 or sample(sdf[1], x, z)[0] < -3 or sample(sdf[2], x, z)[0] < .3 or sample(pathd, x, z)[0] < .4 or sample(solid, x, z)[0] < 0:
+            k += .02; continue
+        y = float(height_top(np.array([x]), np.array([z]), 1)[0])
+        put(BIO['tuft'] if trng.random() < .85 else BIO['tall'], x, z, trng.uniform(0, 6.28), trng.uniform(.7, 1.2), y); k += 1
+
 # --- запись ---
 occ = np.clip(1 - (1 - shadow) * (1 - foot), 0, 1)
 rgba = np.stack([occ, np.clip(.5 - (pathd - .42) / .8, 0, 1), sand, np.clip(tone * .17 + .5, 0, 1)], -1)
@@ -566,8 +656,11 @@ img = Image.fromarray(np.uint8(np.round(rgba * 255)), 'RGBA')
 os.makedirs(f'{ROOT}/assets/maps', exist_ok=True)
 img.resize((NX * 2, NZ * 2), Image.BICUBIC).save(f'{ROOT}/assets/maps/{ID}_ground.png')
 land = mask[1].copy()
-for n, x, z, s in stacks:
+for n, x, z, s in stacks if not TORN else []:
     land |= np.hypot(GX - x, GZ - z) < {'stack_a': .95, 'stack_b': .8, 'stack_c': .66}[n] * s
+if TORN:                                             # пена идёт вдоль подножия обрыва
+    U = unary_union([Polygon(q) for q in coast] + shards)
+    land = shapely.contains_xy(U, GX, GZ)
 sd = (ndi.distance_transform_edt(~land) - ndi.distance_transform_edt(land)) * S
 u = np.uint8(np.clip(ndi.gaussian_filter(sd, 1.2) / 14 * 255 + 32, 0, 255))
 Image.fromarray(u, 'L').save(f'{ROOT}/assets/maps/{ID}_shore.png')
@@ -581,6 +674,6 @@ json.dump(dict(
     links_cells=[dict(low=[b[0] - 2 * d[0], b[1] - 2 * d[1]], high=list(b), foot=[b[0] - d[0], b[1] - d[1]]) for b, d, _ in LINKS] + [dict(low=list(a), high=list(b)) for a, b in BRIDGES],
     map_origin=[X0, Z0], map_size=[NX * S, NZ * S],
     height_cols=hm.shape[1], height_rows=hm.shape[0], height_step=S * step, height=[round(float(v), 2) for v in hm.ravel()],
-    props=props, sheep=sheep), open(f'{ROOT}/assets/maps/{ID}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    props=props, sheep=sheep, **({'sea': TORN['sea']} if TORN else {})), open(f'{ROOT}/assets/maps/{ID}.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 n = save(f'{ROOT}/assets/models/{ID}.glb', {'terrain': terrain}, 1.6, False, 24)
 print('рельеф', n, 'треугольников;', {k: len(v) for k, v in props.items()})

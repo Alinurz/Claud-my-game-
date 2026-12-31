@@ -59,6 +59,7 @@ func _terrain() -> void:
 	m.set_shader_parameter("map_size", data.map_size)
 	for k: String in GROUND[data.biome]:
 		m.set_shader_parameter(k, Color(GROUND[data.biome][k]))
+	m.set_shader_parameter("sea_level", data.sea)
 	var mi := MeshInstance3D.new()
 	mi.name = "Terrain"
 	mi.mesh = mesh_of(data.id) if data.terrain.is_empty() else _mesh(data.terrain)
@@ -97,6 +98,7 @@ func _sea() -> void:
 	sea.mesh = plane
 	sea.material_override = m
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.position.y = data.sea
 	add_child(sea)
 	# рамка открытой воды: при низкой камере море уходит в дымку, а не обрывается краем
 	var rim := PlaneMesh.new()
@@ -107,7 +109,7 @@ func _sea() -> void:
 		far.material_override = m
 		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		far.rotation.y = i * PI / 2.0
-		far.position = Vector3(0, -0.25, 237).rotated(Vector3.UP, i * PI / 2.0)
+		far.position = Vector3(0, data.sea - 0.25, 237).rotated(Vector3.UP, i * PI / 2.0)
 		add_child(far)
 
 
