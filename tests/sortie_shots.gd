@@ -132,7 +132,7 @@ func _init() -> void:
 	if a[1] == "fight":
 		while b.so.result == 0:
 			b.so.step(1.0 / 60.0)
-		var got := store.settle(b.so, "shore_01")
+		var got := store.settle(b.so)
 		var r := SortieResult.new()
 		root.add_child(r)
 		r.setup(b.so, got)

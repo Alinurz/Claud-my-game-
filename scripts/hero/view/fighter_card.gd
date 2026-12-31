@@ -81,7 +81,7 @@ func _state() -> String:
 		return "слушает Голос"
 	if b.dread != "" and b.fear > 0.6:
 		return b.dread
-	if b.plan == "fight" and b.why != "":
+	if (b.plan == "fight" or b.wish in ["duty", "line"]) and b.why != "":
 		return b.why
 	if b.wish in ["avoid", "idle"] and Spirit.heeds(so, b) != "":
 		return {"shun": "обходит опасное место", "watch": "следит за опасным местом", "bold": "идёт проверить", "deaf": "не верит Голосу"}[Spirit.heeds(so, b)]

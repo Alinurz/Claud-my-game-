@@ -87,7 +87,7 @@ func _save() -> void:
 				if cut > 0.0 and so.time >= cut:
 					cut = 0.0
 					SortieSave.path = "user://test_sortie.dat"
-					SortieSave.write(so, "shore_01")
+					SortieSave.write(so)
 					so = _start(99, _team(99))
 					SortieSave.unpack(so, SortieSave.read())
 					SortieSave.clear()

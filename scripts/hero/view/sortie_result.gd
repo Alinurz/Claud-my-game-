@@ -46,6 +46,8 @@ func setup(so: Sortie, got: Dictionary) -> void:
 	coin.add_child(Ui.Icon.new("star", Look.px("icon_reward"), Look.color("crystal")))
 	coin.add_child(Ui.label("Кристаллов: +%d. Повержено врагов: %d" % [got.crystals, so.kills], Look.px("text_strong")))
 	v.add_child(coin)
+	if Quest.on(so):
+		v.add_child(Ui.label(so.isle.quest.done if so.won() else so.isle.quest.failed, Look.px("text_strong"), true, Ui.GOOD if so.won() else Ui.CORAL))
 	if got.has("opened"):
 		v.add_child(Ui.label("Опасность %d пройдена. Открыта опасность %d" % [so.level, got.opened], Look.px("text"), true, Ui.GOOD))
 	v.add_child(Ui.button("К людям", closed.emit, Ui.CORAL, Look.px("button_result")))

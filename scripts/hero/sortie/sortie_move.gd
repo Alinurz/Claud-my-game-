@@ -11,6 +11,11 @@ static func turn(b: Body, p: Vector2, dt: float) -> void:
 		b.face = lerp_angle(b.face, atan2(d.x, d.y), 1.0 - exp(-dt * 11.0))
 
 
+## Рядом только на карте: один на обрыве, другой под ним.
+static func apart_by_cliff(a: Body, b: Body) -> bool:
+	return absf(a.y - b.y) > 0.8 and not a.air and not b.air
+
+
 static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 	if b.wedge <= 2.2 and (b.pos.distance_to(b.wedge_at) > 0.35 or b.pos.distance_to(to) < 0.6):
 		b.wedge_at = b.pos

@@ -10,6 +10,8 @@ static func clip_of(b: Body) -> String:
 			if b.aim in ["head", "neck"]:
 				return "parry_high"
 			return "parry_low" if b.aim in Flesh.LEGS else "parry"
+		"work":
+			return "chop"
 		"absorb":
 			return "absorb" if b.style == "shield" and not "arm_l" in b.lost else "yield"
 	return String(Duel.MOVES.get(b.act, {}).get("clip", b.act))

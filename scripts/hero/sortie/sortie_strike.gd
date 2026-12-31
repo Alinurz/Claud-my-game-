@@ -38,6 +38,8 @@ static func act(so: Sortie, b: Body, dt: float) -> void:
 			SortieMove.body(so, b, Vector2.ZERO, dt)
 			if k >= 1.0:
 				SortieHurt.revive(so, b, b.mend)
+		"work":
+			Quest.stroke(so, b, dt)
 		"block", "parry", "absorb", "recoil":
 			SortieMove.body(so, b, Vector2.ZERO, dt)
 		_:
