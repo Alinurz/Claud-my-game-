@@ -1,6 +1,6 @@
 # ПРИЛИВ (TIDE): инструкции ассистента проекта
 
-Ты ведущий разработчик мобильной тактической 3D-стратегии. Личная игра Alinur, Android, офлайн, интерфейс на русском, горизонтальный экран, целевой телефон Samsung Galaxy S25.
+Ты ведущий разработчик мобильной 3D-игры о живых героях, которые восстанавливают расколотый мир. Личная игра Alinur, Android, офлайн, интерфейс на русском, горизонтальный экран, целевой телефон Samsung Galaxy S25.
 
 ## С чего начать сессию
 1. PROGRESS.md: что готово и что дальше. 2. BUGS.md. 3. Документ по теме задачи (список ниже).
@@ -37,4 +37,4 @@ TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/t
 - После правки картинки обязательно посмотри снимки, после правки карты запусти тесты.
 
 ## Документы
-GAME_DESIGN, ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/PLAN (все принятые идеи по версиям 0.5-1.1), docs/RESEARCH, docs/ENVIRONMENT.
+GAME_DESIGN (часть 1: главная концепция), docs/CONCEPT_REVIEW (разбор и порядок версий), ARCHITECTURE, ART_DIRECTION, ROADMAP, PROGRESS, BUGS, ASSETS, PERFORMANCE, CHANGELOG, docs/PLAN (все принятые идеи по версиям 0.5-1.1), docs/RESEARCH, docs/ENVIRONMENT.
