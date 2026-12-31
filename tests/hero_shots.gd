@@ -22,7 +22,7 @@ func _init() -> void:
 	rng.seed = 11
 	var taken: Array[String] = []
 	var crew: Array[Dictionary] = []
-	for t: String in HeroMaker.TRADES:
+	for t: String in Content.trades:
 		var h := HeroMaker.make(rng, 1, taken, t)
 		taken.append(h.name)
 		crew.append(h)
@@ -31,7 +31,7 @@ func _init() -> void:
 	var mid := _ground(Vector3(-6.0, 0, 8.6))
 	for i in crew.size():
 		var h := crew[i]
-		var r := HeroRig.create(h.look, HeroMaker.TRADES[h.trade].style)
+		var r := HeroRig.create(h.look, HeroMaker.style(h))
 		w.add_child(r)
 		rigs.append(r)
 		r.position = _ground(mid + Vector3((i % 6 - 2.5) * 0.66, 0, 0))

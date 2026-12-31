@@ -1,0 +1,15 @@
+{
+	"price": 20,
+	"start": 100,
+	"free_hours": 4,
+	"pity": 5,
+	"stars": [50, 30, 15, 4, 1],
+	"max_level": 10,
+	"win": 10,
+	"per_alive": 3,
+	"kills_per_crystal": 6,
+	"first_time": 15,
+	"exp_run": 6,
+	"exp_kill": 2,
+	"exp_save": 5
+}

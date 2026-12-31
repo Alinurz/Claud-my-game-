@@ -3,10 +3,13 @@ extends RefCounted
 ## Люди игрока: кто призван, кто погиб, кристаллы и гарантия после неудач. Хранится в user://heroes.json.
 
 const PATH := "user://heroes.json"
-const PRICE := 20             ## кристаллов за одного человека
-const FREE_EVERY := 4 * 3600  ## бесплатный призыв раз в четыре часа
-const PITY := 5               ## после стольких 1★ подряд следующий не ниже 2★
-const MAX_LEVEL := 10
+const VERSION := 2            ## вид файла. 1: 0.7.0, без номера
+static var PRICE := int(Content.economy.price)                  ## кристаллов за одного человека
+static var FREE_EVERY := int(Content.economy.free_hours) * 3600
+static var PITY := int(Content.economy.pity)                    ## после стольких 1★ подряд следующий не ниже 2★
+static var MAX_LEVEL := int(Content.economy.max_level)
+
+const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done"]
 
 static var path := PATH
 var list: Array = []
@@ -20,30 +23,43 @@ var lost := 0                 ## провалов подряд
 var done: Array = []          ## пройденные острова
 
 
+## Читает людей. Испорченный файл заменяет запасной копией, старый вид переводит в новый и хранит его копию рядом.
 static func load_saved() -> HeroStore:
 	var s := HeroStore.new()
-	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
-	if j is Dictionary:
-		for k: String in ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done"]:
-			if j.has(k):
-				s.set(k, j[k])
-	else:
-		s.crystals = PRICE * 5   # первая пятёрка сразу
+	var j := _read(path)
+	if j.is_empty():
+		j = _read(path + ".bak")
+	if j.is_empty():
+		s.crystals = int(Content.economy.start)   # первая пятёрка сразу
+		return s
+	var v := int(j.get("version", 1))
+	if v < VERSION and not FileAccess.file_exists("%s.v%d" % [path, v]):
+		DirAccess.copy_absolute(path, "%s.v%d" % [path, v])
+	for k: String in FIELDS:
+		if j.has(k):
+			s.set(k, j[k])
 	for h: Dictionary in s.list + s.fallen:
-		for k: String in ["id", "age", "stars", "level", "exp", "kills", "runs", "saved"]:
-			h[k] = int(h[k])
-		for k: String in h.bonds:
-			h.bonds[k] = int(h.bonds[k])
-	s.team = s.team.map(func(v: Variant) -> int: return int(v)).filter(func(i: int) -> bool: return not s.by_id(i).is_empty())
+		HeroMaker.upgrade(h)
+	s.team = s.team.map(func(i: Variant) -> int: return int(i)).filter(func(i: int) -> bool: return not s.by_id(i).is_empty())
 	return s
+
+
+static func _read(file: String) -> Dictionary:
+	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(file)) if FileAccess.file_exists(file) else null
+	return j if j is Dictionary and j.has("list") else {}
 
 
 func save() -> void:
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_string(JSON.stringify({"list": list, "fallen": fallen, "team": team, "crystals": crystals, "dry": dry, "free_at": free_at, "runs": runs, "lost": lost, "done": done}))
+	var out := {"version": VERSION}
+	for k: String in FIELDS:
+		out[k] = get(k)
+	f.store_string(JSON.stringify(out))
 	f.close()
+	if FileAccess.file_exists(path):
+		DirAccess.rename_absolute(path, path + ".bak")
 	DirAccess.rename_absolute(path + ".new", path)
 
 
@@ -112,29 +128,32 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 	runs += 1
 	var got := {"crystals": 0, "ups": [], "dead": [], "safe": []}
 	var won := so.result > 0
-	got.crystals = so.kills / 2
+	var eco := Content.economy
+	got.crystals = so.kills / int(eco.kills_per_crystal)
 	if won:
-		got.crystals += 20 + 6 * so.heroes.filter(func(b: Body) -> bool: return b.aboard).size() + (30 if not done.has(isle) else 0)
+		got.crystals += int(eco.win) + int(eco.per_alive) * so.heroes.filter(func(b: Body) -> bool: return b.aboard).size() + (0 if done.has(isle) else int(eco.first_time))
 		lost = 0
 		if not done.has(isle):
 			done.append(isle)
 	else:
 		lost += 1
 	for b in so.heroes:
-		var h: Dictionary = b.hero
-		h.kills += b.kills
-		h.saved += b.saves
-		if b.aboard:
-			h.runs += 1
-			h.exp += 6 + b.kills * 2 + b.saves * 5
-			while h.level < MAX_LEVEL and h.exp >= need(h.level):
-				h.exp -= need(h.level)
-				h.level += 1
-				got.ups.append(h)
-			got.safe.append(b)
-		else:
+		if not b.aboard:
 			got.dead.append(b)
 			bury(b)
+			continue
+		var h := by_id(b.hero.id)
+		h.bonds = b.hero.bonds
+		h.kills += b.kills
+		h.saved += b.saves
+		h.runs += 1
+		h.exp += int(eco.exp_run) + b.kills * int(eco.exp_kill) + b.saves * int(eco.exp_save)
+		while h.level < MAX_LEVEL and h.exp >= need(h.level):
+			h.exp -= need(h.level)
+			h.level += 1
+			got.ups.append(h.id)
+		b.hero = h
+		got.safe.append(b)
 	crystals += got.crystals
 	save()
 	return got
@@ -142,12 +161,16 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 
 ## Смерть записывается сразу: закрыв игру посреди вылазки, погибшего не вернуть.
 func bury(b: Body) -> void:
-	var h: Dictionary = b.hero
-	h["end"] = last_minutes(b)
-	if by_id(h.id).is_empty():
+	var h := by_id(b.hero.id)
+	if h.is_empty():
 		return
+	h.bonds = b.hero.bonds
+	h.kills += b.kills
+	h.saved += b.saves
+	h["end"] = last_minutes(b)
+	b.hero = h
 	fallen.append(h)
-	list.erase(by_id(h.id))
+	list.erase(h)
 	team.erase(h.id)
 	save()
 

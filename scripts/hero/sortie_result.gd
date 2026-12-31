@@ -28,7 +28,7 @@ func setup(so: Sortie, got: Dictionary) -> void:
 		c.add_child(p)
 		var lines: Array = [[h.name, 23, Ui.INK, true]]
 		if alive:
-			lines.append(["уровень %d%s" % [h.level, ", новый!" if got.ups.has(h) else ""], 18, Color("5fae69") if got.ups.has(h) else Ui.SOFT, false])
+			lines.append(["уровень %d%s" % [h.level, ", новый!" if got.ups.has(h.id) else ""], 18, Color("5fae69") if got.ups.has(h.id) else Ui.SOFT, false])
 		else:
 			lines.append(["погибла навсегда" if h.fem else "погиб навсегда", 18, Ui.CORAL, false])
 		lines.append(["врагов: %d" % b.kills, 18, Ui.INK, false])

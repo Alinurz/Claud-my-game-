@@ -19,21 +19,6 @@ const COMBO := {
 	"spear": ["thrust", "thrust", "kick", "thrust", "slash"], "dual": ["slash", "left", "back", "left", "kick"], "great": ["slash", "back", "chop"],
 	"shield": ["slash", "back", "left", "chop"], "staff": ["slash", "kick"], "bow": ["kick", "slash"],
 }
-const DODGERS := ["thief", "hunter", "fisher", "mage", "healer", "farmer"]
-## Волны «Пустого берега»: секунда, берег, кто выходит.
-const SHORE_01 := [
-	[14.0, "w", ["e_grunt", "e_grunt", "e_grunt", "e_grunt"]],
-	[52.0, "e", ["e_runner", "e_grunt", "e_grunt", "e_runner", "e_grunt"]],
-	[95.0, "n", ["e_shield", "e_grunt", "e_grunt", "e_bow", "e_bow", "e_grunt"]],
-	[138.0, "w", ["e_runner", "e_runner", "e_runner", "e_grunt", "e_grunt"]],
-	[150.0, "e", ["e_shield", "e_grunt", "e_grunt", "e_bow"]],
-	[192.0, "s", ["e_grunt", "e_grunt", "e_shield", "e_shield", "e_bow", "e_runner"]],
-	[232.0, "w", ["e_brute", "e_grunt", "e_grunt", "e_grunt"]],
-	[262.0, "e", ["e_runner", "e_runner", "e_grunt", "e_grunt", "e_bow"]],
-	[290.0, "n", ["e_grunt", "e_grunt", "e_runner", "e_runner", "e_shield"]],
-]
-const BOAT_AT := 210.0
-const BOAT_WAIT := 95.0
 static var FOE_HP := 10.0           ## во столько раз враг живучее, чем в больших битвах
 static var FOE_DMG := 8.0
 
@@ -44,13 +29,14 @@ var heroes: Array[Body] = []
 var foes: Array[Body] = []
 var shots: Array[Dictionary] = []   ## стрелы, гарпуны, огонь
 var pyres: Array[Dictionary] = []   ## горящая земля
+var isle: Dictionary = {}     ## описание места из isles.json: волны, лодка, берега
 var waves: Array = []
 var wave := 0
 var result := 0               ## 0 идёт, 1 кто-то уплыл, -1 никто
-var camp := Vector2(-1.0, 3.6)
-var pier := Vector2(-2.0, 8.9)
-var pier_end := Vector2(-2.0, 13.0)
-var boat_t := BOAT_AT
+var camp := Vector2.ZERO
+var pier := Vector2.ZERO
+var pier_end := Vector2.ZERO
+var boat_t := 0.0
 var boat_in := false
 var boat_left := 0.0
 var leaving := false          ## Голос велел идти к лодке
@@ -62,30 +48,35 @@ var _spoke := -3.0
 var _notes: Dictionary = {}
 
 
-func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0) -> void:
+func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := "shore_01") -> void:
 	data = d
 	if data._nav.is_empty():
 		data.bake_nav()
 	rng.seed = seed_value
 	ease_ = hard
-	waves = SHORE_01
+	isle = Content.isles[place]
+	waves = isle.waves
+	camp = Content.v2(isle.camp)
+	pier = Content.v2(isle.pier)
+	pier_end = Content.v2(isle.pier_end)
+	boat_t = isle.boat_at
 	var i := 0
 	for h: Dictionary in team:
 		var b := Body.new()
 		_id += 1
 		b.id = _id
-		b.hero = h
+		b.hero = h.duplicate(true)   # расчёт не трогает сохранённого человека, итог запишет HeroStore
 		b.trade = h.trade
-		b.temper = h.temper
-		var t: Dictionary = HeroMaker.TRADES[h.trade]
+		b.soul = Content.soul(h)
+		var t: Dictionary = Content.trades[h.trade]
 		b.style = t.style
-		var k: float = 1.0 + 0.09 * (int(h.level) - 1) + 0.06 * (int(h.stars) - int(t.stars))
+		var k: float = 1.0 + 0.09 * (int(h.level) - 1) + 0.3 * (float(h.gift) - 0.45)
 		b.max_hp = t.hp * k
 		b.hp = b.max_hp * float(h.get("health", 1.0))
 		b.dmg = t.dmg * k
-		b.speed = {"thief": 2.35, "hunter": 2.1, "knight": 1.7, "smith": 1.75, "cook": 1.75}.get(h.trade, 1.95)
+		b.speed = t.speed
 		b.reach = {"spear": 1.15, "great": 0.95, "dual": 0.72, "shield": 0.8, "staff": 0.85, "bow": 0.7}[b.style]
-		b.mass = {"knight": 2.0, "smith": 1.7, "woodcutter": 1.6, "cook": 1.5, "mercenary": 1.6}.get(h.trade, 1.0)
+		b.mass = t.mass
 		var a := i * TAU / maxi(team.size(), 1) + 0.6
 		b.pos = data.nearest_stand(camp + Vector2.from_angle(a) * 1.35, 0.5)
 		b.y = data.floor_at(b.pos, 1.0)
@@ -206,10 +197,10 @@ func _story(dt: float) -> void:
 		_land(waves[wave][1], waves[wave][2])
 		wave += 1
 	if not boat_in:
-		boat_t = maxf(0.0, BOAT_AT - time)
+		boat_t = maxf(0.0, float(isle.boat_at) - time)
 		if boat_t <= 0.0:
 			boat_in = true
-			boat_left = BOAT_WAIT
+			boat_left = isle.boat_wait
 			event.emit("boat", Vector3(pier_end.x, 0.5, pier_end.y), null)
 	else:
 		boat_left -= dt
@@ -226,7 +217,7 @@ func _story(dt: float) -> void:
 
 ## Чёрный прилив выносит врагов из воды.
 func _land(side: String, list: Array) -> void:
-	var from := {"w": Vector2(-22.5, 4.6), "e": Vector2(22.0, 5.0), "n": Vector2(-1.6, -7.2), "s": Vector2(5.5, 9.6)}[side] as Vector2
+	var from := Content.v2(isle.sides[side])
 	var at := Vector3.ZERO
 	for i in list.size():
 		var c: String = list[i]
@@ -373,7 +364,7 @@ func _mind(b: Body) -> void:
 		b.foe = null
 		return
 	var part := b.hp / b.max_hp
-	var scared: float = {"brave": 0.12, "careful": 0.5, "kind": 0.22, "greedy": 0.34, "calm": 0.28, "hot": 0.1, "loner": 0.32, "joker": 0.25}[b.temper]
+	var scared: float = b.soul.rest
 	# раненый товарищ
 	var best: Body = null
 	var best_v := 0.0
@@ -381,7 +372,7 @@ func _mind(b: Body) -> void:
 		if not o.down or o.dead or o.carrier or o == b:
 			continue
 		var d := o.pos.distance_to(b.pos)
-		var v: float = {"kind": 1.7, "brave": 1.15, "loner": 0.6, "greedy": 0.55, "careful": 0.75, "calm": 1.0, "hot": 0.9, "joker": 1.0}[b.temper] + float(b.hero.bonds.get(str(o.hero.id), 0)) * 0.12
+		var v: float = b.soul.save + float(b.hero.bonds.get(str(o.hero.id), 0)) * 0.12
 		v += 0.8 if b.trade == "healer" else 0.0
 		v += 0.5 * (1.0 - o.bleed / BLEED) - d * 0.06 - 0.25 * _count(foes, o.pos, 2.0)
 		for q in heroes:
@@ -398,7 +389,7 @@ func _mind(b: Body) -> void:
 		return
 	b.mend = null
 	# страх: дрогнувший бежит к лодке или к пристани
-	if b.fear > 1.0 and b.temper not in ["brave", "hot"]:
+	if b.fear > 1.0 and b.soul.steady < 0.5:
 		if b.plan != "flee":
 			_say(b, "fear", "%s не выдерживает и отступает" % b.hero.name)
 		b.plan = "flee"
@@ -419,7 +410,7 @@ func _mind(b: Body) -> void:
 	# бой
 	var mate := _middle(b)
 	# держатся друг друга: гонятся недалеко, смелые дальше остальных
-	var leash := 7.5 if b.temper in ["brave", "hot", "loner"] else 5.5
+	var leash: float = b.soul.leash
 	if b.style == "bow" or b.trade in ["mage", "healer"]:
 		leash += 1.5
 	b.foe = _pick(b, (b.pos + mate) * 0.5, leash)
@@ -437,7 +428,7 @@ func _mind(b: Body) -> void:
 		var s: Vector2 = spots[rng.randi() % spots.size()]
 		if not foes.is_empty():   # враг на берегу: собираются вместе
 			s = _middle(null).lerp(camp, 0.4)
-		elif b.temper != "loner" and b.pos.distance_to(mate) > 6.0:
+		elif b.soul.solo < 0.5 and b.pos.distance_to(mate) > 6.0:
 			s = mate
 		b.order_at = data.nearest_stand(s + Vector2.from_angle(rng.randf() * TAU) * 1.1, data.height_at(s) + 0.1)
 		if foes.is_empty() and time - _spoke > 7.0 and rng.randf() < 0.5:
@@ -453,8 +444,8 @@ func _chat(b: Body) -> void:
 	b.face = atan2(o.pos.x - b.pos.x, o.pos.y - b.pos.y)
 	o.face = b.face + PI
 	var bond: int = b.hero.bonds.get(str(o.hero.id), 0)
-	var t: Array = [["talk", "%s о чём-то расспрашивает: %s"], ["laugh", "%s смешит. Слушает %s"], ["sad", "%s вспоминает дом. Рядом %s"], ["angry", "%s спорит. Напротив %s"]][rng.randi() % 3 if b.temper != "hot" else 3]
-	if b.temper == "joker":
+	var t: Array = [["talk", "%s о чём-то расспрашивает: %s"], ["laugh", "%s смешит. Слушает %s"], ["sad", "%s вспоминает дом. Рядом %s"], ["angry", "%s спорит. Напротив %s"]][rng.randi() % 3 if b.soul.wrath < 0.5 else 3]
+	if b.soul.cheer > 0.5:
 		t = ["laugh", "%s шутит. Слушает %s"]
 	_spoke = time
 	b.hero.bonds[str(o.hero.id)] = clampi(bond + (1 if t[0] != "angry" else -1), -5, 10)
@@ -482,7 +473,7 @@ func _pick(b: Body, around: Vector2, r: float) -> Body:
 		var d := f.pos.distance_to(b.pos)
 		var v := -d
 		v += 1.2 if f == b.foe else 0.0
-		v += (1.0 - f.hp / f.max_hp) * (2.6 if b.temper == "greedy" else 1.0)
+		v += (1.0 - f.hp / f.max_hp) * b.soul.finish
 		if f.foe and f.foe != b:
 			v += 0.8 if f.foe.hp < f.foe.max_hp * 0.5 else 0.2
 			v += 2.4 if f.foe.down else 0.0
@@ -495,7 +486,7 @@ func _pick(b: Body, around: Vector2, r: float) -> Body:
 		for q in heroes:
 			if q != b and q.up() and q.foe == f:
 				busy += 1
-		v -= busy * (1.1 if b.temper != "loner" else 2.4) * (0.4 if f.cls == "e_brute" else 1.0)
+		v -= busy * b.soul.crowd * (0.4 if f.cls == "e_brute" else 1.0)
 		if v > best_v:
 			best_v = v
 			best = f
@@ -641,7 +632,7 @@ func _duel(b: Body, dt: float) -> void:
 			b.breath -= 0.35
 		b.chain += 1
 		_begin(b, n, float(MOVES[n][0]) * (0.85 if b.rage > 0.0 or b.style == "dual" else 1.0) * (1.25 if b.falls > 0 else 1.0))
-		b.cool = b.act_len + (0.02 if b.chain % list.size() != 0 else {"calm": 0.75, "hot": 0.25, "careful": 0.8}.get(b.temper, 0.5) as float)
+		b.cool = b.act_len + (0.02 if b.chain % list.size() != 0 else b.soul.pause as float)
 		return
 	if l > need:
 		# к врагу подходят не строем, а каждый со своей стороны
@@ -947,7 +938,7 @@ func _wound(o: Body, a: Body, pow: float, by: String) -> void:
 	o.hp -= pow
 	if o.team == 0:
 		o.hurt_sum += pow
-		if o.temper == "hot" and o.hp < o.max_hp * 0.6 and o.rage <= 0.0 and rng.randf() < 0.3:
+		if o.soul.wrath > 0.5 and o.hp < o.max_hp * 0.6 and o.rage <= 0.0 and rng.randf() < 0.3:
 			o.rage = 6.0
 			_say(o, "angry", "%s в ярости" % o.hero.name)
 	if o.hp > 0.0:
@@ -981,11 +972,11 @@ func _wound(o: Body, a: Body, pow: float, by: String) -> void:
 	for h in heroes:
 		if h.up():
 			h.think = minf(h.think, 0.3)
-			h.fear += {"careful": 0.5, "greedy": 0.5, "kind": 0.15, "calm": 0.1, "loner": 0.35, "joker": 0.3}.get(h.temper, 0.0) as float * (0.5 if _joker(h) else 1.0)
+			h.fear += h.soul.alarm * (0.5 if _joker(h) else 1.0)
 
 
 func _joker(h: Body) -> bool:
-	return heroes.any(func(o: Body) -> bool: return o.temper == "joker" and o.up() and o != h and o.pos.distance_to(h.pos) < 5.0)
+	return heroes.any(func(o: Body) -> bool: return o.soul.cheer > 0.5 and o.up() and o != h and o.pos.distance_to(h.pos) < 5.0)
 
 
 func _bleed(b: Body, dt: float) -> void:
@@ -1020,8 +1011,8 @@ func _die(b: Body) -> void:
 	for h in heroes:
 		if h.up():
 			var bond: int = h.hero.bonds.get(str(b.hero.id), 0)
-			h.fear += 0.35 if h.temper in ["careful", "greedy", "loner"] else 0.15
-			if h.temper in ["hot", "brave"] or bond >= 4:
+			h.fear += h.soul.grief
+			if h.soul.avenge > 0.5 or bond >= 4:
 				h.rage = 10.0
 	var near := _nearest(heroes.filter(func(h: Body) -> bool: return h.up()), b.pos, 14.0)
 	if near:
@@ -1137,13 +1128,13 @@ func _warn(b: Body, h: Body) -> void:
 	if h.team != 0 or not h.up() or not h.ready() and h.act not in ["slash", "back", "left"] or h.carried or h.act_t > h.act_len * 0.3 and h.act != "":
 		return
 	var see := absf(angle_difference(h.face, atan2(b.pos.x - h.pos.x, b.pos.y - h.pos.y))) < 1.5
-	var skill := 0.48 + 0.05 * int(h.hero.level) + 0.05 * int(h.hero.stars) + {"calm": 0.14, "careful": 0.1, "hot": -0.12}.get(h.temper, 0.0) as float
+	var skill := 0.48 + 0.05 * int(h.hero.level) + 0.05 * int(Content.trades[h.trade].rank) + float(h.soul.guard)
 	skill *= 0.45 if not see else 1.0
 	skill *= clampf(h.breath * 1.4, 0.15, 1.0) * (0.75 if h.falls > 0 else 1.0)
 	if rng.randf() > skill:
 		return
 	var heavy := b.cls == "e_brute"
-	if h.trade in DODGERS or heavy or h.style == "dual":
+	if Content.trades[h.trade].dodge > 0 or heavy or h.style == "dual":
 		var away := (h.pos - b.pos).normalized()
 		var side := away.orthogonal() * (1.0 if rng.randf() < 0.5 else -1.0)
 		var to := side + away * 0.35

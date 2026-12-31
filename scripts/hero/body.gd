@@ -7,7 +7,7 @@ var team := 0                 ## 0 свои, 1 враги
 var hero: Dictionary = {}     ## только у своих
 var cls := ""                 ## только у врагов
 var trade := ""
-var temper := ""
+var soul: Dictionary = {}     ## числа характера, см. Content.soul
 var style := "sword"
 
 var pos := Vector2.ZERO

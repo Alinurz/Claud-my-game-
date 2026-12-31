@@ -56,7 +56,7 @@ func _ring() -> void:
 	var crew := store.crew()
 	for i in crew.size():
 		var h: Dictionary = crew[i]
-		var r := HeroRig.create(h.look, HeroMaker.TRADES[h.trade].style)
+		var r := HeroRig.create(h.look, HeroMaker.style(h))
 		world.add_child(r)
 		world.weather.add_surface(r.mat)
 		var a := -1.2 + i * 0.62
@@ -173,7 +173,7 @@ func _about(h: Dictionary) -> Control:
 	n.add_child(Ui.label("★".repeat(h.stars), 24, true, Color("d8a03c")))
 	r.add_child(n)
 	v.add_child(r)
-	for t: Array in [["%s. %s" % [HeroMaker.temper_name(h), HeroMaker.about(h)], Ui.INK], [HeroMaker.TRADES[h.trade].skill + ".", Color("4f8a8e")], [h.story, Ui.SOFT]]:
+	for t: Array in _facts(h):
 		v.add_child(_wrap(t[0], t[1]))
 	var bits := "Уровень %d, опыт %d из %d" % [h.level, h.exp, HeroStore.need(h.level)]
 	if h.runs > 0:
@@ -192,6 +192,23 @@ func _about(h: Dictionary) -> Control:
 	return sc
 
 
+## Что известно о человеке: две черты, слабость, мечта, приём ремесла и то, что он помнит.
+func _facts(h: Dictionary) -> Array:
+	var out: Array = []
+	for t: String in h.traits:
+		out.append(["%s. %s" % [HeroMaker.trait_name(h, t), HeroMaker.trait_about(h, t)], Ui.INK])
+	out.append(["Мечта: " + Content.say(Content.people.dreams[h.dream].text, h.fem), Color("b07d24")])
+	out.append([Content.trades[h.trade].skill + ".", Color("4f8a8e")])
+	out.append([h.story, Ui.SOFT])
+	if h.stars >= 2:
+		out.append(["Дом: %s. %s" % [h.home[1], h.kin], Ui.SOFT])
+	if h.stars >= 3:
+		out.append([h.witness, Ui.SOFT])
+	if h.stars >= 4:
+		out.append([h.secret, Ui.SOFT])
+	return out
+
+
 func _wrap(t: String, c := Ui.INK) -> Label:
 	var l := Ui.label(t, 19, false, c)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -202,15 +219,11 @@ func _wrap(t: String, c := Ui.INK) -> Label:
 func _summon(all: Control) -> void:
 	var v := Ui.column(9)
 	v.add_child(Ui.label("Призыв", 28, true))
-	v.add_child(_wrap("Маяк возвращает по одному человеку за раз. Чаще приходят крестьяне, рыбаки и воры, редко рыцари и маги."))
-	var odds := {1: 0, 2: 0, 3: 0, 4: 0}
-	var sum := 0
-	for t: String in HeroMaker.TRADES:
-		odds[HeroMaker.TRADES[t].stars] += HeroMaker.TRADES[t].weight
-		sum += int(HeroMaker.TRADES[t].weight)
+	v.add_child(_wrap("Маяк возвращает по одному человеку. Звёзды говорят, сколько он помнит о прошлом, а не сколько в нём силы."))
+	var odds: Array = Content.economy.stars
 	var s := ""
-	for k: int in odds:
-		s += "%s  %.0f%%%s" % ["★".repeat(k), 100.0 * odds[k] / sum, "" if k == 4 else "\n" if k == 2 else "      "]
+	for i in odds.size():
+		s += "%s  %d%%%s" % ["★".repeat(i + 1), odds[i], "" if i == odds.size() - 1 else "\n" if i == 2 else "    "]
 	v.add_child(_wrap(s, Color("b07d24")))
 	v.add_child(_wrap("Следующий придёт не ниже ★★" if store.dry >= HeroStore.PITY or store.lost >= 3 else "Не ниже ★★ через %d" % (HeroStore.PITY - store.dry) + " или после трёх неудачных вылазок", Ui.SOFT))
 	var gap := Control.new()
@@ -263,12 +276,12 @@ func _next() -> void:
 	_light.position = at + Vector3(0, 3.3, 0)
 	_light.visible = true
 	_light_k = 0.0
-	(_light.mesh as CylinderMesh).material.set_shader_parameter("tint", [Color("dfe8ea"), Color("dfe8ea"), Color("8fd0f0"), Color("c79af0"), Color("ffcf6a")][h.stars])
+	(_light.mesh as CylinderMesh).material.set_shader_parameter("tint", [Color("dfe8ea"), Color("dfe8ea"), Color("8fd0f0"), Color("c79af0"), Color("ffcf6a"), Color("ff9a6a")][h.stars])
 	Sfx.play("charge", -12.0)
 	await get_tree().create_timer(0.9).timeout
 	if not is_inside_tree():
 		return
-	_newcomer = HeroRig.create(h.look, HeroMaker.TRADES[h.trade].style)
+	_newcomer = HeroRig.create(h.look, HeroMaker.style(h))
 	world.add_child(_newcomer)
 	world.weather.add_surface(_newcomer.mat)
 	_newcomer.position = at

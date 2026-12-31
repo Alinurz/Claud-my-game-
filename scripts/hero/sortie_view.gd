@@ -226,7 +226,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		elif b.talk_t > 0.0 and b.amp < 0.1 and not ready:
 			g[HeroRig.HAND_L] = Vector3(0.15, 0.33 + 0.06 * sin(_clock * 6.0 + b.id), 0.14)
 			g[HeroRig.HEAD] += Vector3(0.08 * sin(_clock * 7.0 + b.id), 0, 0)
-		if not near and b.temper == "careful" and b.fear > 0.3:
+		if not near and b.soul.get("danger", 0.0) > 0.15 and b.fear > 0.3:
 			g[HeroRig.HEAD] += Vector3(0, 0.6 * sin(_clock * 2.2), 0)
 	# после раскрутки корпус не раскручивается обратно
 	if r.pose[HeroRig.TURN].y - g[HeroRig.TURN].y > PI:

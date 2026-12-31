@@ -33,7 +33,7 @@ func _shoot(h: Dictionary, key: String) -> void:
 	sun.light_color = Color(1.0, 0.94, 0.84)
 	sun.light_energy = 0.95
 	v.add_child(sun)
-	var r := HeroRig.create(h.look, HeroMaker.TRADES[h.trade].style)
+	var r := HeroRig.create(h.look, HeroMaker.style(h))
 	r.mat.set_shader_parameter("studio", 1.0)
 	r.rotation.y = -0.28
 	v.add_child(r)
