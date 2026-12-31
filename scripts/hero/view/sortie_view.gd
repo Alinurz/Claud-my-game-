@@ -158,7 +158,10 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		else:
 			xf.basis = xf.basis * Basis(Vector3.RIGHT, -PI * 0.5)
 			xf.origin.y += 0.085
-	elif b.lying > 0.0 or b.air:
+	elif b.air and b.lying <= 0.0:   # прыгнул сам: группируется, а не летит спиной
+		g = Posture.jumping(b, r)
+		xf.basis = xf.basis * Basis(Vector3.RIGHT, 0.12 - b.vy * 0.05)
+	elif b.lying > 0.0:
 		g = Posture.lying(b, _clock)
 		if b.air:
 			xf = Posture.spin(xf, -0.7 + b.vy * 0.3)

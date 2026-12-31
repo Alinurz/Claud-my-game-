@@ -125,6 +125,18 @@ static func lying(b: Body, clock: float) -> PackedVector3Array:
 	return g
 
 
+## В прыжке: руки разведены для равновесия, колени поджаты, к земле ноги выпрямляются.
+static func jumping(b: Body, r: HeroRig) -> PackedVector3Array:
+	var g := HeroRig.rest(r.style)
+	var tuck := clampf(0.6 + b.vy * 0.2, 0.0, 1.0)
+	g[HeroRig.CHEST] = Vector3(0.35, 0, 0)
+	g[HeroRig.HAND_R] = Vector3(-0.36, 0.52, -0.02)
+	g[HeroRig.HAND_L] = Vector3(0.36, 0.54, 0.04)
+	g[HeroRig.FOOT_R] = Vector3(-0.09, 0.05 + 0.13 * tuck, 0.12 * tuck)
+	g[HeroRig.FOOT_L] = Vector3(0.09, 0.02 + 0.1 * tuck, -0.1 * tuck)
+	return g
+
+
 ## Как падает убитый враг: навзничь, ничком, набок или с оборотом. Колени подгибаются раньше.
 static func fallen(b: Body, g: PackedVector3Array, r: HeroRig, xf: Transform3D) -> Transform3D:
 	var k := clampf(b.dead_t / 0.55, 0.0, 1.0)
