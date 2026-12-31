@@ -25,7 +25,7 @@ func run() -> String:
 
 
 func _sortie(st: HeroStore) -> void:
-	await app.open_world(Sortie.PLACE, "tide")
+	await app.open_world(Content.place, "tide")
 	var b := SortieScreen.new()
 	b.demo = true
 	app._set_screen(b)
@@ -40,7 +40,7 @@ func _sortie(st: HeroStore) -> void:
 
 
 func _camp(st: HeroStore) -> void:
-	await app.open_world(Sortie.PLACE, "tide")
+	await app.open_world(Content.place, "tide")
 	app.world.camera.input_enabled = false
 	var s := HeroesScreen.new()
 	app._set_screen(s)

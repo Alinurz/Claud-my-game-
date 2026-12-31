@@ -11,12 +11,12 @@ static func text(kind: String, v: int) -> String:
 static func sliders(into: Control, table: Array, now: Dictionary, low: Dictionary, width: float, moved: Callable) -> Dictionary:
 	var out := {}
 	for k: Array in table:
-		var c := Ui.column(0)
-		var top := Ui.row(8)
-		var t := Ui.label(k[1], 20)
+		var c := Ui.column(Look.px("gap_none"))
+		var top := Ui.row(Look.px("gap_icon"))
+		var t := Ui.label(k[1], Look.px("text_line"))
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(t)
-		var val := Ui.label("", 21, true, Ui.CORAL)
+		var val := Ui.label("", Look.px("text"), true, Ui.CORAL)
 		top.add_child(val)
 		c.add_child(top)
 		var from := int(low.get(k[0], k[2]))
@@ -33,21 +33,21 @@ static func sliders(into: Control, table: Array, now: Dictionary, low: Dictionar
 
 ## less и more: какое число станет, -1 если нельзя. Кнопки зовутся less_ИМЯ и more_ИМЯ.
 static func step(id: String, title: String, shown: String, less: int, more: int, width: float, moved: Callable, icon := "") -> Control:
-	var r := Ui.row(6)
+	var r := Ui.row(Look.px("gap_step"))
 	r.custom_minimum_size.x = width
 	if icon != "":
-		r.add_child(Ui.Icon.new(icon, 30.0))
-	var t := Ui.label(title, 19)
+		r.add_child(Ui.Icon.new(icon, Look.px("icon")))
+	var t := Ui.label(title, Look.px("text_note"))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	r.add_child(t)
 	for x: Array in [["−", less, "less_"], ["+", more, "more_"]]:
 		if x[0] == "+":
-			var l := Ui.label(shown, 22, true, Ui.SOFT if shown == "0" else Ui.CORAL)
-			l.custom_minimum_size.x = 34
+			var l := Ui.label(shown, Look.px("text_strong"), true, Ui.SOFT if shown == "0" else Ui.CORAL)
+			l.custom_minimum_size.x = Look.px("knob_number")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			r.add_child(l)
-		var b := Ui.button(x[0], func() -> void: moved.call(x[1]), Ui.TEAL, 52.0)
+		var b := Ui.button(x[0], func() -> void: moved.call(x[1]), Ui.TEAL, Look.px("button_step"))
 		b.name = x[2] + id
 		b.disabled = x[1] < 0
 		r.add_child(b)

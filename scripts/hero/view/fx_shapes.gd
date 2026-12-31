@@ -45,8 +45,8 @@ static func puff_node(at: Node) -> CPUParticles3D:
 	p.lifetime = 0.55
 	p.explosiveness = 0.95
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.9))
-	fade.set_color(1, Color(1, 1, 1, 0.0))
+	fade.set_color(0, Look.color("puff_start"))
+	fade.set_color(1, Look.color("puff_end"))
 	p.color_ramp = fade
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	at.add_child(p)
@@ -80,10 +80,10 @@ static func fire_node(at: Node, k: float) -> CPUParticles3D:
 	p.scale_amount_min = 0.5 * k
 	p.scale_amount_max = 1.1 * k
 	var g := Gradient.new()
-	g.set_color(0, Color("ffe08a"))
-	g.set_color(1, Color(0.3, 0.28, 0.32, 0.0))
-	g.add_point(0.35, Color("f39a4d"))
-	g.add_point(0.6, Color(0.75, 0.32, 0.22, 0.8))
+	g.set_color(0, Look.color("fire_start"))
+	g.set_color(1, Look.color("fire_end"))
+	g.add_point(0.35, Look.color("fire_mid"))
+	g.add_point(0.6, Look.color("fire_low"))
 	p.color_ramp = g
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	at.add_child(p)

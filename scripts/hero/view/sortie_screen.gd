@@ -39,7 +39,7 @@ var _ask := 0.0
 ## saved: снимок прерванной вылазки, тогда она продолжается с той же секунды.
 func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, level := 1) -> void:
 	world = w
-	so.setup(w.data, team, seed_value, hard, Sortie.PLACE, level)
+	so.setup(w.data, team, seed_value, hard, Content.place, level)
 	if not saved.is_empty():
 		SortieSave.unpack(so, saved)
 	w.add_child(view)
@@ -64,7 +64,7 @@ func _build() -> void:
 	var all := Control.new()
 	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(all)
-	var left_ := Ui.column(7)
+	var left_ := Ui.column(Look.px("gap_card"))
 	left_.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	all.add_child(left_)
 	for b in so.heroes:
@@ -72,22 +72,22 @@ func _build() -> void:
 		c.pressed.connect(_pick_card.bind(b))
 		left_.add_child(c)
 		_cards[b] = c
-	var top := Ui.column(2)
+	var top := Ui.column(Look.px("gap_tight"))
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	all.add_child(top)
-	_goal = _light("", 26, true)
+	_goal = _light("", Look.px("text_goal"), true)
 	_goal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_goal)
-	_hint = _light("", 21)
+	_hint = _light("", Look.px("text"))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_hint)
-	var tools := Ui.row(10)
+	var tools := Ui.row(Look.px("gap"))
 	tools.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	tools.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	all.add_child(tools)
-	_eye = RoundButton.new("eye", 58)
+	_eye = RoundButton.new("eye", Look.px("round"))
 	_eye.active = true
 	_eye.pressed.connect(func() -> void:
 		follow = not follow
@@ -96,25 +96,25 @@ func _build() -> void:
 		_hand = -99.0
 		_tell("Камера следит за боем" if follow else "Камера свободна", 1.6))
 	tools.add_child(_eye)
-	_pause = RoundButton.new("pause", 58)
+	_pause = RoundButton.new("pause", Look.px("round"))
 	_pause.pressed.connect(toggle_pause)
 	tools.add_child(_pause)
-	var m := RoundButton.new("menu", 58)
+	var m := RoundButton.new("menu", Look.px("round"))
 	m.pressed.connect(toggle_menu)
 	tools.add_child(m)
-	var acts := Ui.column(8)
+	var acts := Ui.column(Look.px("gap_icon"))
 	acts.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	acts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	acts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	all.add_child(acts)
-	_off = Ui.button("Отчаливать", _cast_off, Ui.CORAL, 210.0)
-	_warn = Ui.button("Опасное место", _to_warn, Ui.TEAL, 210.0)
-	_free = Ui.button("Пусть решают сами", _let_go, Ui.TEAL, 210.0)
-	_boat = Ui.button("Все к лодке", _to_boat, Ui.TEAL, 210.0)
-	_all = Ui.button("Выбрать всех", _pick_all, Ui.TEAL, 210.0)
+	_off = Ui.button("Отчаливать", _cast_off, Ui.CORAL, Look.px("button_sign"))
+	_warn = Ui.button("Опасное место", _to_warn, Ui.TEAL, Look.px("button_sign"))
+	_free = Ui.button("Пусть решают сами", _let_go, Ui.TEAL, Look.px("button_sign"))
+	_boat = Ui.button("Все к лодке", _to_boat, Ui.TEAL, Look.px("button_sign"))
+	_all = Ui.button("Выбрать всех", _pick_all, Ui.TEAL, Look.px("button_sign"))
 	for x: Button in [_off, _free, _warn, _boat, _all]:
 		acts.add_child(x)
-	_feed = Ui.column(2)
+	_feed = Ui.column(Look.px("gap_tight"))
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_feed.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_feed.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -149,7 +149,7 @@ func _process(dt: float) -> void:
 func keep() -> void:
 	_kept = 0.0
 	if so.result == 0 and not demo:
-		SortieSave.write(so, Sortie.PLACE)
+		SortieSave.write(so, Content.place)
 		Report.snap(so)
 
 
@@ -158,7 +158,7 @@ func _finish() -> void:
 		Report.close(so)
 	chosen.clear()
 	Sfx.melee(0.0)
-	Sfx.play("win" if so.result > 0 else "lose", -6.0)
+	Sfx.play("won" if so.result > 0 else "lost")
 	_tell("Лодка уходит от берега" if so.result > 0 else "На берегу никого не осталось", 5.0)
 	if so.result > 0:
 		world.camera.fly_to(Vector3(so.pier_end.x, 0.4, so.pier_end.y + 2.0), 0.25, deg_to_rad(24), 9.0)
@@ -229,9 +229,9 @@ func _words() -> void:
 
 ## Светлая надпись с тёмной каймой: читается и на траве, и на песке.
 static func _light(t: String, px: int, bold := false) -> Label:
-	var l := Ui.label(t, px, bold, Color("fff7e6"))
-	l.add_theme_color_override("font_outline_color", Color(0.17, 0.16, 0.22, 0.85))
-	l.add_theme_constant_override("outline_size", 7)
+	var l := Ui.label(t, px, bold, Look.color("light_text"))
+	l.add_theme_color_override("font_outline_color", Look.color("light_text_edge"))
+	l.add_theme_constant_override("outline_size", Look.px("outline_light"))
 	return l
 
 
@@ -244,10 +244,10 @@ func _tell(t: String, sec := 3.0) -> void:
 
 
 func _on_said(b: Body, mood: String, gist: String) -> void:
-	var l := _light(gist, 20)
+	var l := _light(gist, Look.px("text_line"))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if mood in ["pain", "fear", "refuse"]:
-		l.add_theme_color_override("font_color", Color("ffb3a8"))
+		l.add_theme_color_override("font_color", Look.color("light_alarm"))
 	_feed.add_child(l)
 	while _feed.get_child_count() > 3:
 		var old := _feed.get_child(0)
@@ -268,7 +268,7 @@ func _on_event(kind: String, _at: Vector3, who: Variant) -> void:
 		"trait":
 			var t: String = who[1]
 			_on_said(who[0], "trait", "Теперь ясно: %s %s" % [who[0].hero.name, HeroMaker.trait_name(who[0].hero, t).to_lower()])
-			Sfx.play("coin", -16.0)
+			Sfx.play("learned")
 		"down", "death":
 			chosen.erase(who)
 			if haptics:
@@ -281,7 +281,7 @@ func _sign(kind: String, what: String, at := Vector2.INF, who: Body = null) -> v
 	var list: Array = chosen if not chosen.is_empty() else so.heroes.duplicate()
 	list = list.filter(func(b: Body) -> bool: return b.up() and b.board <= 0.0 and b != who)
 	var yes := so.sign_to(list, kind, at, who)
-	Sfx.play("order", -10.0)
+	Sfx.play("sign")
 	chosen = []
 	danger = false
 	if list.is_empty():
@@ -298,7 +298,7 @@ func _sign(kind: String, what: String, at := Vector2.INF, who: Body = null) -> v
 func _beware(at: Vector2) -> void:
 	var list: Array = chosen if not chosen.is_empty() else so.heroes.duplicate()
 	so.sign_to(list, "danger", at)
-	Sfx.play("order", -10.0)
+	Sfx.play("sign")
 	chosen = []
 	danger = false
 	if so.zones.is_empty():
@@ -436,25 +436,25 @@ func _dialog(title: String, text: String, list: Array) -> void:
 	if _menu:
 		_menu.queue_free()
 	var shade := ColorRect.new()
-	shade.color = Color(0.2, 0.24, 0.3, 0.4)
+	shade.color = Look.color("shade_menu")
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.theme = Ui.theme()
 	add_child(shade)
 	_menu = shade
-	var v := Ui.column(14)
-	v.custom_minimum_size = Vector2(460, 0)
-	v.add_child(Ui.label(title, 32, true))
-	var t := Ui.label(text, 21)
+	var v := Ui.column(Look.px("gap_window"))
+	v.custom_minimum_size = Vector2(Look.px("dialog_width"), 0)
+	v.add_child(Ui.label(title, Look.px("text_window"), true))
+	var t := Ui.label(text, Look.px("text"))
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(t)
-	var row := Ui.row(12)
+	var row := Ui.row(Look.px("gap_wide"))
 	for a: Array in list:
 		row.add_child(Ui.button(a[0], func() -> void:
 			_menu.queue_free()
 			_menu = null
 			paused = false
 			_pause.icon = "pause"
-			(a[2] as Callable).call(), a[1], 224.0))
+			(a[2] as Callable).call(), a[1], Look.px("button_dialog")))
 	v.add_child(row)
 	var mid := CenterContainer.new()
 	mid.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -470,43 +470,43 @@ class Card extends Control:
 
 	func _init(body: Body) -> void:
 		b = body
-		custom_minimum_size = Vector2(206, 76)
-		var p := Portrait.of(b.hero, 68)
+		custom_minimum_size = Vector2(Look.px("fighter_width"), Look.px("fighter_height"))
+		var p := Portrait.of(b.hero, Look.px("fighter_portrait"))
 		p.position = Vector2(4, 4)
-		p.size = Vector2(68, 68)
+		p.size = Vector2(Look.px("fighter_portrait"), Look.px("fighter_portrait"))
 		add_child(p)
 
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-			Sfx.play("tap", -6.0)
+			Sfx.play("tap")
 			pressed.emit()
 			accept_event()
 
 	func _draw() -> void:
 		var s := StyleBoxFlat.new()
-		s.bg_color = Color(1, 0.97, 0.88, 0.95) if lit else Color(1, 0.99, 0.96, 0.8)
+		s.bg_color = Look.color("card_chosen") if lit else Look.color("card")
 		if b.down and not b.dead:
-			s.bg_color = Color("f3c4bb").lerp(Color("fff3ea"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008))
+			s.bg_color = Look.color("card_down_a").lerp(Look.color("card_down_b"), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008))
 		if b.no_t > 0.0:
-			s.bg_color = Color("ffe0a8")
+			s.bg_color = Look.color("card_refused")
 		if b.dead:
-			s.bg_color = Color(0.72, 0.72, 0.75, 0.75)
-		s.set_corner_radius_all(16)
+			s.bg_color = Look.color("card_dead")
+		s.set_corner_radius_all(Look.px("radius_button"))
 		if lit:
 			s.border_color = Ui.CORAL
-			s.set_border_width_all(3)
-		draw_style_box(s, Rect2(Vector2.ZERO, Vector2(206, 76)))
-		get_child(0).modulate = Color(0.6, 0.6, 0.65) if b.dead else Color.WHITE
-		draw_string(Ui.BOLD, Vector2(80, 24), b.hero.name, HORIZONTAL_ALIGNMENT_LEFT, 122, 20, Ui.INK)
+			s.set_border_width_all(Look.px("border_chosen"))
+		draw_style_box(s, Rect2(Vector2.ZERO, Vector2(Look.px("fighter_width"), Look.px("fighter_height"))))
+		get_child(0).modulate = Look.color("card_face_dead") if b.dead else Color.WHITE
+		draw_string(Ui.BOLD, Vector2(80, 24), b.hero.name, HORIZONTAL_ALIGNMENT_LEFT, Look.px("fighter_text"), Look.px("text_line"), Ui.INK)
 		var part := clampf(b.hp / b.max_hp, 0.0, 1.0)
-		var c := Ui.GOOD if part > 0.6 else Color("e0a83c") if part > 0.3 else Color("cf5a4a")
+		var c := Ui.GOOD if part > 0.6 else Look.color("life_half") if part > 0.3 else Look.color("life_low")
 		if b.down:
 			part = b.bleed / Sortie.BLEED
-			c = Color("b84a5a")
+			c = Look.color("life_bleeding")
 		if not b.dead:
-			draw_rect(Rect2(80, 32, 114, 9), Color(0.3, 0.33, 0.36, 0.25))
+			draw_rect(Rect2(80, 32, 114, 9), Look.color("life_track"))
 			draw_rect(Rect2(80, 32, 114.0 * clampf(part, 0.0, 1.0), 9), c)
-		draw_string(Ui.FONT, Vector2(80, 62), _state(), HORIZONTAL_ALIGNMENT_LEFT, 124, 16, Ui.SOFT if not b.down or b.dead else Color("a8323c"))
+		draw_string(Ui.FONT, Vector2(80, 62), _state(), HORIZONTAL_ALIGNMENT_LEFT, Look.px("fighter_state"), Look.px("text_tiny"), Ui.SOFT if not b.down or b.dead else Look.color("state_down"))
 
 	func _state() -> String:
 		var f: bool = b.hero.fem

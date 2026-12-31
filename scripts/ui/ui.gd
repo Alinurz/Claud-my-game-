@@ -2,14 +2,14 @@ class_name Ui
 extends RefCounted
 ## Общие кирпичики интерфейса.
 
-const INK := Color("4a5560")
-const SOFT := Color("7b858c")
-const TEAL := Color("6f9fa3")
-const CORAL := Color("cf6f5e")
-const GOOD := Color("5fae69")     ## удача, здоровье, готовность
-const DEEP := Color("3f6f78")     ## второстепенная кнопка
-const GOLD := Color("d8a03c")     ## звёзды и награды
-const PAPER := Color(1, 0.99, 0.96, 0.94)
+static var INK := Look.color("ink")
+static var SOFT := Look.color("soft")
+static var TEAL := Look.color("teal")
+static var CORAL := Look.color("coral")
+static var GOOD := Look.color("good")     ## удача, здоровье, готовность
+static var DEEP := Look.color("deep")     ## второстепенная кнопка
+static var GOLD := Look.color("gold")     ## звёзды и награды
+static var PAPER := Look.color("paper")
 const FONT := preload("res://assets/fonts/Philosopher-Regular.ttf")
 const BOLD := preload("res://assets/fonts/Philosopher-Bold.ttf")
 
@@ -17,12 +17,12 @@ const BOLD := preload("res://assets/fonts/Philosopher-Bold.ttf")
 static func theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = FONT
-	t.default_font_size = 21
+	t.default_font_size = Look.px("text")
 	t.set_color("font_color", "Label", INK)
 	return t
 
 
-static func box(color := PAPER, radius := 20, pad := 18) -> StyleBoxFlat:
+static func box(color := PAPER, radius := Look.px("radius_panel"), pad := Look.px("pad_panel")) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
 	s.set_corner_radius_all(radius)
@@ -30,7 +30,7 @@ static func box(color := PAPER, radius := 20, pad := 18) -> StyleBoxFlat:
 	return s
 
 
-static func label(text: String, size := 21, bold := false, color := INK) -> Label:
+static func label(text: String, size := Look.px("text"), bold := false, color := INK) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", BOLD if bold else FONT)
@@ -42,21 +42,21 @@ static func label(text: String, size := 21, bold := false, color := INK) -> Labe
 
 ## Подпись в несколько строк, по ширине места.
 static func wrap(text: String, color := INK) -> Label:
-	var l := label(text, 19, false, color)
+	var l := label(text, Look.px("text_note"), false, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
 
 
 ## Подпись поверх игрового поля: со светлой обводкой.
-static func outlined(text: String, size := 21, bold := false) -> Label:
+static func outlined(text: String, size := Look.px("text"), bold := false) -> Label:
 	var l := label(text, size, bold)
-	l.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.6))
-	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", Look.color("halo"))
+	l.add_theme_constant_override("outline_size", Look.px("outline"))
 	return l
 
 
-static func button(text: String, action: Callable, color := TEAL, width := 260.0) -> Button:
+static func button(text: String, action: Callable, color := TEAL, width: float = Look.px("button_width")) -> Button:
 	var b := Button.new()
 	b.text = text
 	style_button(b, color, width)
@@ -66,7 +66,7 @@ static func button(text: String, action: Callable, color := TEAL, width := 260.0
 	b.button_down.connect(func() -> void: fair[0] = Engine.get_process_frames() - born >= 2)
 	b.pressed.connect(func() -> void:
 		if fair[0] and not (Roll.pulled and _rolled(b)):
-			Sfx.play("tap")
+			Sfx.play("press")
 			action.call())
 	return b
 
@@ -79,22 +79,22 @@ static func _rolled(c: Node) -> bool:
 
 static func style_button(b: Button, color: Color, width: float) -> void:
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(width, 56)
+	b.custom_minimum_size = Vector2(width, Look.px("button_height"))
 	b.add_theme_font_override("font", BOLD)
-	b.add_theme_font_size_override("font_size", 22)
+	b.add_theme_font_size_override("font_size", Look.px("text_strong"))
 	for st: String in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var c := color
 		if st == "pressed":
 			c = color.darkened(0.15)
 		elif st == "disabled":
-			c = Color("c3c8c9")
-		b.add_theme_stylebox_override(st, box(c, 16, 10))
+			c = Look.color("off")
+		b.add_theme_stylebox_override(st, box(c, Look.px("radius_button"), Look.px("pad_button")))
 	for st: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-		b.add_theme_color_override(st, Color("fffdf7"))
+		b.add_theme_color_override(st, Look.color("on_button"))
 
 
 ## Ползунок под палец: толстая дорожка и крупная круглая ручка.
-static func slider(low: float, high: float, step: float, value: float, width := 380.0) -> HSlider:
+static func slider(low: float, high: float, step: float, value: float, width: float = Look.px("button_side")) -> HSlider:
 	var s := HSlider.new()
 	s.min_value = low
 	s.max_value = high
@@ -102,8 +102,8 @@ static func slider(low: float, high: float, step: float, value: float, width := 
 	s.value = value
 	s.scrollable = false
 	s.focus_mode = Control.FOCUS_NONE
-	s.custom_minimum_size = Vector2(width, 44)
-	var line := box(Color("d9dcd6"), 5, 0)
+	s.custom_minimum_size = Vector2(width, Look.px("slider_height"))
+	var line := box(Look.color("track"), 5, 0)
 	line.content_margin_top = 5
 	line.content_margin_bottom = 5
 	s.add_theme_stylebox_override("slider", line)
@@ -126,7 +126,7 @@ static func _knob() -> ImageTexture:
 		for y in 40:
 			for x in 40:
 				var d := Vector2(x - 19.5, y - 19.5).length()
-				var c := CORAL.lerp(Color("fffdf7"), clampf(12.5 - d, 0.0, 1.0))
+				var c := CORAL.lerp(Look.color("on_button"), clampf(12.5 - d, 0.0, 1.0))
 				c.a = clampf(19.0 - d, 0.0, 1.0)
 				im.set_pixel(x, y, c)
 		_knob_tex = ImageTexture.create_from_image(im)
@@ -141,27 +141,27 @@ static func panel(child: Control, color := PAPER) -> PanelContainer:
 
 
 ## Светлая рамка вокруг строки списка.
-static func framed(child: Control, pad := 7) -> PanelContainer:
+static func framed(child: Control, pad := Look.px("pad_frame")) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(Color("f4f1e8"), 12, pad))
+	p.add_theme_stylebox_override("panel", box(Look.color("frame"), Look.px("radius_frame"), pad))
 	p.add_child(child)
 	return p
 
 
-static func column(gap := 10) -> VBoxContainer:
+static func column(gap := Look.px("gap")) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", gap)
 	return v
 
 
-static func row(gap := 10) -> HBoxContainer:
+static func row(gap := Look.px("gap")) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", gap)
 	return h
 
 
 ## Отступы от выреза камеры и скруглённых углов.
-static func safe_area(m: MarginContainer, pad := Vector2(30, 18)) -> void:
+static func safe_area(m: MarginContainer, pad := Vector2(Look.px("edge_side"), Look.px("edge"))) -> void:
 	var win := Vector2(DisplayServer.window_get_size())
 	var k := m.get_viewport().get_visible_rect().size.x / maxf(win.x, 1.0)
 	var side := [0.0, 0.0, 0.0, 0.0]
@@ -214,12 +214,12 @@ class Roll extends ScrollContainer:
 		var v := get_v_scroll_bar()
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.custom_minimum_size.x = 14
-		for k: Array in [["scroll", Color(0.29, 0.33, 0.38, 0.14)], ["grabber", Color("6f9fa3")], ["grabber_highlight", Color("6f9fa3")], ["grabber_pressed", Color("5c878b")]]:
+		for k: Array in [["scroll", Look.color("scroll_track")], ["grabber", Ui.TEAL], ["grabber_highlight", Ui.TEAL], ["grabber_pressed", Look.color("teal_pressed")]]:
 			var st := StyleBoxFlat.new()
 			st.bg_color = k[1]
-			st.set_corner_radius_all(7)
-			st.content_margin_left = 7
-			st.content_margin_right = 7
+			st.set_corner_radius_all(Look.px("radius_track"))
+			st.content_margin_left = Look.px("radius_track")
+			st.content_margin_right = Look.px("radius_track")
 			v.add_theme_stylebox_override(k[0], st)
 
 	func _input(e: InputEvent) -> void:
@@ -263,7 +263,7 @@ class Icon extends Control:
 	var kind := ""
 	var color := Ui.INK
 
-	func _init(k: String, px := 30.0, c := Ui.INK) -> void:
+	func _init(k: String, px := float(Look.px("icon")), c := Ui.INK) -> void:
 		kind = k
 		color = c
 		custom_minimum_size = Vector2(px, px)

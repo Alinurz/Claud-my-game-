@@ -1,4 +1,5 @@
 {
+	"team": 5,
 	"price": 20,
 	"start": 100,
 	"free_hours": 4,

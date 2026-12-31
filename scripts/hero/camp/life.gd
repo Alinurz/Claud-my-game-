@@ -5,9 +5,9 @@ extends RefCounted
 ## и у каждого желания есть слагаемые с причинами. Две сильнейшие причины победителя и есть ответ на вопрос «почему».
 ## Опыт до встраивания в игру: tests/life_sim.gd.
 
-const FRIEND := 4.0
-const FOE := -4.0
-const SMALL := ["meet", "quarrel", "voice_good", "voice_bad", "dead", "memory_talk", "comfort", "ask", "answer", "feast", "trip", "gossip"]
+static var FRIEND: float = Content.life.numbers.friend
+static var FOE: float = Content.life.numbers.foe
+static var SMALL: Array = Content.life.small
 
 var people: Array[Person] = []
 var rng := RandomNumberGenerator.new()
@@ -256,7 +256,7 @@ func _grieve(p: Person, d: Person, from: String) -> void:
 
 ## В малом лагере должно хватать людей на лодку.
 func _may_quit() -> bool:
-	return not gentle or fighters().size() > 5 and day - _quit_day >= 3
+	return not gentle or fighters().size() > HeroStore.TEAM and day - _quit_day >= 3
 
 
 func _retire(p: Person, why: Array) -> void:

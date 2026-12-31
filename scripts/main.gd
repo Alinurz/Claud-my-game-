@@ -20,11 +20,11 @@ func _ready() -> void:
 	add_child(sound)
 	var top := CanvasLayer.new()
 	top.layer = 20
-	fade.color = Color("dfeae6")
+	fade.color = Look.color("fade")
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(fade)
-	_hint = Ui.label("Из тумана поднимается новый остров", 28, true, Ui.SOFT)
+	_hint = Ui.label("Из тумана поднимается новый остров", Look.px("text_head"), true, Ui.SOFT)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 	_hint.visible = false
 	top.add_child(_hint)
@@ -116,7 +116,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 		if not saved.is_empty():   # игру закрыли посреди вылазки
 			sortie(store, [], saved)
 			return
-	await open_world(Sortie.PLACE, "tide")
+	await open_world(Content.place, "tide")
 	world.camera.input_enabled = false
 	var s := HeroesScreen.new()
 	_set_screen(s)
@@ -128,7 +128,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 
 ## Вылазка пятёрки. Погибшие погибают навсегда, итог пишется сразу.
 func sortie(store: HeroStore, team: Array, saved := {}) -> void:
-	await open_world(Sortie.PLACE, "tide")
+	await open_world(Content.place, "tide")
 	var b := SortieScreen.new()
 	_set_screen(b)
 	b.setup(world, team, randi(), store.threat(), saved, store.level)
@@ -139,8 +139,8 @@ func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	b.keep()
 	_cover(0.0)
 	var so: Sortie = await b.finished
-	var got := store.settle(so, Sortie.PLACE)
-	var news := Camp.new(store).evening(so, Sortie.PLACE)
+	var got := store.settle(so, Content.place)
+	var news := Camp.new(store).evening(so, Content.place)
 	SortieSave.clear()
 	var res := SortieResult.new()
 	add_child(res)

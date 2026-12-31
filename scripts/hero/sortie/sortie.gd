@@ -7,7 +7,6 @@ extends RefCounted
 signal event(kind: String, at: Vector3, who: Variant)   ## удары, падения, приёмы: для звука и брызг
 signal said(who: Body, mood: String, gist: String)       ## разговоры: слова непонятны, виден только смысл
 
-const PLACE := "shore_01"             ## пока остров вылазки один, см. isles.json
 static var BLEED: float = Content.combat.bleed     ## столько секунд живёт тяжелораненый без перевязки
 static var CROWD := int(Content.combat.crowd)      ## сколько врагов бьют одного героя одновременно, остальные кружат
 static var SEE: float = Content.combat.see
@@ -53,7 +52,7 @@ var spoke := -3.0
 var _notes: Dictionary = {}
 
 
-func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := PLACE, lvl := 1) -> void:
+func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Content.place, lvl := 1) -> void:
 	data = d
 	level = lvl
 	start = {"seed": seed_value, "team": team.duplicate(true), "hard": hard, "place": place, "level": lvl, "rules": HeroRules.now.duplicate(true)}

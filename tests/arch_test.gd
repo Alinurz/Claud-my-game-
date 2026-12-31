@@ -1,6 +1,6 @@
 extends SceneTree
 ## Порядок в коде героев, чтобы он не расползался снова:
-## расчёт не знает о картинке, названия врагов и ремёсел живут в таблицах, файлы не разрастаются.
+## расчёт не знает о картинке, цвета, размеры и звуки берутся из таблиц, названия врагов и ремёсел живут в таблицах, файлы не разрастаются.
 ## godot --headless --path . --script tests/arch_test.gd
 
 const LOGIC := ["sortie", "camp", "core"]   ## папки scripts/hero, которые обязаны работать без окна
@@ -30,10 +30,60 @@ func _init() -> void:
 					hit = drawn.search(quoted.sub(line, "", true))
 					if hit:
 						bad.append("%s:%d: расчёт обращается к картинке (%s)" % [file, i + 1, hit.get_string()])
+	_looks(bad)
 	for b in bad:
 		print("FAIL ", b)
 	print("Порядок в коде: нарушений %d" % bad.size())
 	quit(1 if bad.size() else 0)
+
+
+## Цвета, размеры и звуки живут в look.json и sounds.json. Каждое имя в коде есть в таблице, и лишних в ней нет.
+func _looks(bad: Array) -> void:
+	var paint := RegEx.create_from_string("\\bColor8?\\(\\s*[\"\\d.]|\"#[0-9a-fA-F]{6}\"")
+	var size := RegEx.create_from_string("\\b(Ui\\.(label|button|column|row|framed|box)|RoundButton\\.new|Portrait\\.of|side)\\((.*)|(font_size|separation)\",\\s*\\d|set_(corner_radius|border_width)_all\\(\\d")
+	var number := RegEx.create_from_string("(^|, )([1-9]\\d+|[2-9])(\\.\\d+)?(?=[,)])")
+	var quoted := RegEx.create_from_string("\"(\\\\.|[^\"\\\\])*\"")
+	var early := RegEx.create_from_string("^static var .*=.*\\b(?!Content|Look|Color|Vector2|Vector3|RegEx|StringName|Callable)([A-Z][a-z]\\w*)\\.")
+	var tables := {"color": Content.look.colors, "px": Content.look.px, "puff": Content.look.puffs, "cue": Content.sounds.cues}
+	var all := ""
+	for file: String in _all("res://scripts"):
+		var text := FileAccess.get_file_as_string(file)
+		all += text
+		var lines := text.split("\n")
+		for i in lines.size():
+			var line := lines[i].get_slice(" ##", 0)
+			if line.strip_edges().begins_with("#"):
+				continue
+			var at := "%s:%d: " % [file, i + 1]
+			if paint.search(line) and not file.ends_with("/look.gd"):
+				bad.append(at + "цвет в коде, место ему в look.json")
+			var bare := quoted.sub(line, "''", true)
+			var hit := size.search(bare)
+			if hit and (hit.get_string(3) == "" or number.search(hit.get_string(3))):
+				bad.append(at + "размер в коде, место ему в look.json")
+			hit = early.search(bare)
+			if hit:
+				bad.append(at + "таблица при запуске зависит от %s, порядок загрузки не обещан: только Content и Look" % hit.get_string(1))
+	for kind: String in tables:
+		for name: String in tables[kind]:
+			if not "\"%s\"" % name in all:
+				bad.append("%s «%s» никому не нужен, убрать из таблицы" % [kind, name])
+	var direct := RegEx.create_from_string("Look\\.(color|px|puff)\\(\"(\\w+)\"|(Sfx)\\.(?:play|at)\\(\"(\\w+)\"")
+	for m: RegExMatch in direct.search_all(all):
+		var kind := "cue" if m.get_string(3) else m.get_string(1)
+		var name := m.get_string(4) if m.get_string(3) else m.get_string(2)
+		if not tables[kind].has(name):
+			bad.append("%s «%s» нет в таблице" % [kind, name])
+	for cue: String in Content.sounds.cues:
+		if not Content.sounds.files.has(Content.sounds.cues[cue][0]):
+			bad.append("случай «%s» зовёт звук, которого нет" % cue)
+
+
+func _all(dir: String) -> Array:
+	var out := _files(dir)
+	for sub in DirAccess.get_directories_at(dir):
+		out += _all(dir + "/" + sub)
+	return out
 
 
 func _files(dir: String) -> Array:

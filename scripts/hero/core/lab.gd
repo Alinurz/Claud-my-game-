@@ -2,7 +2,8 @@ class_name Lab
 extends RefCounted
 ## «Мастерская»: собрать людей, выбрать врага, прокрутить лагерь. Настоящих людей не касается: у неё свои файлы.
 
-const MOST := 20               ## людей, чтобы список не разрастался
+static var MOST := int(Content.rules.most_people)      ## людей, чтобы список не разрастался
+static var MOST_LEVEL := int(Content.rules.most_level)
 static var trade: String = Content.trades.keys()[0]
 static var level := 1
 static var stars := 1
@@ -34,7 +35,7 @@ static func add(s: HeroStore, rng: RandomNumberGenerator, kind: String, lvl: int
 	h.stars = star
 	h.level = lvl
 	s.list.append(h)
-	if s.team.size() < 5:
+	if s.team.size() < HeroStore.TEAM:
 		s.team.append(h.id)
 	return h
 

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Постройки и утварь не должны торчать из скал и свисать с обрывов. -- [острова], без них все 29 и шесть созданных
-const FOOT := IslandMaker.FOOT
+static var FOOT: Dictionary = IslandMaker.FOOT
 func _initialize() -> void:
 	var ids: Array = Array(OS.get_cmdline_user_args())
 	if ids.is_empty():

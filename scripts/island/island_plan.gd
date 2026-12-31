@@ -5,8 +5,8 @@ extends RefCounted
 ## План годится, если вся суша доступна пешком, причалить можно с разных сторон и есть что защищать.
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
-const HOUSES := ["house_a", "house_b", "house_c", "house_d"]
-const BIOMES := ["meadow", "autumn", "snow", "heath"]
+static var HOUSES: Array = Content.land.houses
+static var BIOMES: Array = Content.land.biomes
 
 var rng := RandomNumberGenerator.new()
 var attempt := 0                       ## с какой попытки вышел годный план

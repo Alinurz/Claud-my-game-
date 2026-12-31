@@ -5,8 +5,8 @@ extends RefCounted
 static var _cache: Dictionary = {}
 
 
-const FIRST := ["Туманный", "Забытый", "Безымянный", "Дальний", "Соляной", "Медвежий", "Лунный", "Горький", "Ястребиный", "Поющий", "Кривой", "Тёмный", "Золотой", "Седой", "Одинокий", "Рыбачий", "Гулкий", "Тихий", "Вороний", "Китовый"]
-const LAST := ["мыс", "берег", "утёс", "остров", "причал", "холм", "камень", "залив", "гребень", "порог", "дол", "предел"]
+static var FIRST: Array = Content.land.first
+static var LAST: Array = Content.land.last
 
 
 static func info(id: String) -> Dictionary:

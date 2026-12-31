@@ -5,8 +5,8 @@ extends CanvasLayer
 signal left
 signal go(team: Array)
 
-const CAMP := Vector2(-1.0, 3.6)
-const YARD := Vector2(1.0, 2.3)     ## здесь тренируются
+static var CAMP := Content.v2(Content.isles[Content.place].camp)
+static var YARD := Content.v2(Content.isles[Content.place].yard)     ## здесь тренируются
 var store: HeroStore
 var world: World
 var camp: Camp
@@ -112,7 +112,7 @@ func on_tap(at: Vector2) -> void:
 			best = f
 	if best.is_empty():
 		return
-	Sfx.play("tap", -6.0)
+	Sfx.play("tap")
 	picked = best.h.id
 	tab = "people"
 	set_roam(false)
@@ -130,32 +130,32 @@ func refresh() -> void:
 	var all := Control.new()
 	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(all)
-	var top := Ui.row(12)
+	var top := Ui.row(Look.px("gap_wide"))
 	all.add_child(top)
-	var back := RoundButton.new("back", 58)
+	var back := RoundButton.new("back", Look.px("round"))
 	back.pressed.connect(func() -> void:
 		if roam: set_roam(false)
 		else: left.emit())
 	top.add_child(back)
 	if roam:
-		var hint := Ui.label("Водите пальцем, сводите два. Коснитесь человека", 20)
+		var hint := Ui.label("Водите пальцем, сводите два. Коснитесь человека", Look.px("text_line"))
 		var plate := Ui.panel(hint)
-		plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
+		plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, Look.px("radius_button"), Look.px("pad_plate")))
 		top.add_child(plate)
 		return
 	for t: Array in [["lab", "Мастерская"] if HeroStore.lab else ["summon", "Призыв"], ["evening", "Вечер"], ["camp", "Лагерь"], ["people", "Люди"], ["memory", "Память"]]:
 		top.add_child(Ui.button(t[1], func() -> void:
 			tab = t[0]
 			aim()
-			refresh(), Ui.CORAL if tab == t[0] else Ui.TEAL, 160.0 if t[0] == "lab" else 130.0))
-	var cr := Ui.row(8)
-	cr.add_child(Ui.Icon.new("star", 26.0, Color("6fb0d8")))
-	cr.add_child(Ui.label("%d" % store.crystals, 24, true))
+			refresh(), Ui.CORAL if tab == t[0] else Ui.TEAL, Look.px("button_tab_wide") if t[0] == "lab" else Look.px("button_tab")))
+	var cr := Ui.row(Look.px("gap_icon"))
+	cr.add_child(Ui.Icon.new("star", Look.px("icon_purse"), Look.color("crystal")))
+	cr.add_child(Ui.label("%d" % store.crystals, Look.px("text_sub"), true))
 	var purse := Ui.panel(cr)
-	purse.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, 16, 12))
+	purse.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, Look.px("radius_button"), Look.px("pad_plate")))
 	purse.visible = not HeroStore.lab
 	top.add_child(purse)
-	var tune := RoundButton.new("sliders", 58)
+	var tune := RoundButton.new("sliders", Look.px("round"))
 	tune.name = "tune"
 	tune.active = tab == "rules"
 	tune.pressed.connect(func() -> void:
@@ -163,7 +163,7 @@ func refresh() -> void:
 		aim()
 		refresh())
 	top.add_child(tune)
-	var eye := RoundButton.new("eye", 58)
+	var eye := RoundButton.new("eye", Look.px("round"))
 	eye.name = "roam"
 	eye.pressed.connect(set_roam.bind(true))
 	top.add_child(eye)
@@ -190,7 +190,7 @@ func side(all: Control, v: Control, right := false, width := 470.0) -> void:
 	var p := Ui.panel(v)
 	p.anchor_top = 0.0
 	p.anchor_bottom = 1.0
-	p.offset_top = 70
+	p.offset_top = Look.px("tabs_height")
 	if right:
 		p.anchor_left = 1.0
 		p.anchor_right = 1.0
@@ -202,29 +202,29 @@ func side(all: Control, v: Control, right := false, width := 470.0) -> void:
 
 
 func _summon(all: Control) -> void:
-	var v := Ui.column(9)
-	v.add_child(Ui.label("Призыв", 28, true))
+	var v := Ui.column(Look.px("gap_list"))
+	v.add_child(Ui.label("Призыв", Look.px("text_head"), true))
 	v.add_child(Ui.wrap("Маяк возвращает по одному человеку. Звёзды говорят, сколько он помнит о прошлом, а не сколько в нём силы."))
 	var odds: Array = Content.economy.stars
 	var s := ""
 	for i in odds.size():
 		s += "%s  %d%%%s" % ["★".repeat(i + 1), odds[i], "" if i == odds.size() - 1 else "\n" if i == 2 else "    "]
-	v.add_child(Ui.wrap(s, Color("b07d24")))
+	v.add_child(Ui.wrap(s, Look.color("dream")))
 	v.add_child(Ui.wrap("Следующий придёт не ниже ★★" if store.dry >= HeroStore.PITY or store.lost >= 3 else "Не ниже ★★ через %d" % (HeroStore.PITY - store.dry) + " или после трёх неудачных вылазок", Ui.SOFT))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(gap)
-	_free_l = Ui.label("", 19)
+	_free_l = Ui.label("", Look.px("text_note"))
 	v.add_child(_free_l)
-	var fr := Ui.button("Призвать бесплатно", call_up.bind(1, true), Ui.CORAL, 380.0)
+	var fr := Ui.button("Призвать бесплатно", call_up.bind(1, true), Ui.CORAL, Look.px("button_side"))
 	fr.name = "free"
 	fr.visible = store.free_in() == 0
 	v.add_child(fr)
-	for n: int in [5] if fr.visible else [1, 5]:
-		var b := Ui.button("%s за %d" % ["Призвать одного" if n == 1 else "Призвать пятерых", n * HeroStore.PRICE], call_up.bind(n, false), Ui.TEAL if fr.visible or n == 1 else Ui.CORAL, 380.0)
+	for n: int in [HeroStore.TEAM] if fr.visible else [1, HeroStore.TEAM]:
+		var b := Ui.button("%s за %d" % ["Призвать одного" if n == 1 else "Призвать пятерых", n * HeroStore.PRICE], call_up.bind(n, false), Ui.TEAL if fr.visible or n == 1 else Ui.CORAL, Look.px("button_side"))
 		b.disabled = store.crystals < n * HeroStore.PRICE
 		v.add_child(b)
-	side(all, v, true, 420.0)
+	side(all, v, true, Look.px("side_people"))
 
 
 func call_up(n: int, free: bool) -> void:
@@ -264,8 +264,8 @@ func next_newcomer() -> void:
 	_light.position = at + Vector3(0, 3.3, 0)
 	_light.visible = true
 	_light_k = 0.0
-	(_light.mesh as CylinderMesh).material.set_shader_parameter("tint", [Color("dfe8ea"), Color("dfe8ea"), Color("8fd0f0"), Color("c79af0"), Color("ffcf6a"), Color("ff9a6a")][h.stars])
-	Sfx.play("charge", -12.0)
+	(_light.mesh as CylinderMesh).material.set_shader_parameter("tint", [Look.color("beam_1"), Look.color("beam_1"), Look.color("beam_3"), Look.color("beam_4"), Look.color("beam_5"), Look.color("beam_6")][h.stars])
+	Sfx.play("beam")
 	await get_tree().create_timer(0.9).timeout
 	if not is_inside_tree():
 		return
@@ -275,14 +275,14 @@ func next_newcomer() -> void:
 	_newcomer.position = at
 	_newcomer.pose[HeroRig.ROOT] = Vector3(0, 0.5, 0)
 	_newcomer.pose[HeroRig.CHEST] = Vector3(0.9, 0, 0)
-	Sfx.play("coin" if h.stars < 3 else "win", -10.0)
+	Sfx.play("newcomer" if h.stars < 3 else "newcomer_rare")
 	var all := Control.new()
 	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(all)
-	var v := Ui.column(10)
+	var v := Ui.column(Look.px("gap"))
 	v.add_child(TabPeople.about(self, h))
-	v.add_child(Ui.button("Дальше" if _queue.is_empty() else "Следующий, ещё %d" % _queue.size(), next_newcomer, Ui.CORAL, 380.0))
-	side(all, v, true, 420.0)
+	v.add_child(Ui.button("Дальше" if _queue.is_empty() else "Следующий, ещё %d" % _queue.size(), next_newcomer, Ui.CORAL, Look.px("button_side")))
+	side(all, v, true, Look.px("side_people"))
 
 
 func _process(dt: float) -> void:
