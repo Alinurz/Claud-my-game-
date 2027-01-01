@@ -23,7 +23,7 @@ func _init(v: SortieView, c: OrbitCamera) -> void:
 func present(dt: float) -> void:
 	_gap -= dt
 	_left -= dt
-	if _left > 0.0 and on:
+	if _left > 0.0 and on and not _view.even:
 		_cam.peek(_who.v3(0.35).lerp(_whom.v3(0.35), 0.4) if _whom else _who.v3(0.35), K.size, float(K.turn) * (1.0 if _who.id % 2 else -1.0), K.low)
 
 
@@ -46,7 +46,7 @@ func _on_event(kind: String, _at: Vector3, who: Variant) -> void:
 
 
 func _show(b: Body, o: Body) -> void:
-	if not on or b == null or _gap > 0.0 or b.team != 0 or b.craft < float(K.craft) or not _seen(b):
+	if not on or _view.even or b == null or _gap > 0.0 or b.team != 0 or b.craft < float(K.craft) or not _seen(b):
 		return
 	_who = b
 	_whom = o

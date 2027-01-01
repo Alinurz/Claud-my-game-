@@ -271,3 +271,9 @@ static func stunt(b: Body, g: PackedVector3Array, r: HeroRig, clock: float) -> v
 				g[HeroRig.HAND_R] = Vector3(-0.085, 0.165, 0.085)
 			else:   # опирается на оружие
 				g[HeroRig.HAND_R] = Vector3(-0.14, 0.26, 0.12)
+
+
+## Раненый на плече у того, кто его несёт.
+static func carried(c: Body) -> Transform3D:
+	var cb := Basis(Vector3.UP, c.face)
+	return Transform3D(cb * Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, PI * 0.5), Vector3(c.pos.x, c.y, c.pos.y) + cb * Vector3(0.34, 0.5 + 0.02 * sin(c.walk * 2.0), -0.04))

@@ -512,6 +512,7 @@ func _on_tap(p: Vector2) -> void:
 # ---------- пауза ----------
 func _change_pace() -> void:
 	_slowly = not _slowly
+	view.even = _slowly
 	_pace.text = "Обычно" if _slowly else "Медленно"
 
 
