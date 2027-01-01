@@ -42,7 +42,7 @@ func _sortie(st: HeroStore) -> void:
 
 
 func _camp(st: HeroStore) -> void:
-	await app.open_world(Content.place, "tide")
+	await app.open_world(Content.camp.home.isle, "clear")
 	app.world.camera.input_enabled = false
 	var s := HeroesScreen.new()
 	app._set_screen(s)

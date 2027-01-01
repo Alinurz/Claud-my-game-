@@ -541,6 +541,9 @@ for c, r, rad in CFG.get('clear', []):               # поляны под бу�
     block(*P(c, r), rad - .9)
 
 # --- растительность ---
+lawns = [(*P(c, r), rad) for c, r, rad in CFG.get('lawn', [])]   # двор лагеря: трава есть, деревьев, кустов и камней нет
+
+
 def free(x, z, pad, pathpad=.5, lipd=.45):
     return (sample(solid, x, z)[0] > pad and sample(pathd, x, z)[0] > pathpad and sample(edge, x, z)[0] > lipd and sample(top, x, z, 0)[0] > 0)
 
@@ -549,14 +552,14 @@ placed = []
 
 
 def scatter(names, n, test, sep, smin, smax, pad=.3, pathpad=.55, lipd=.45, sh=0., blk=0.):
-    k = tries = 0
+    k = tries = 0; tall_ = names[0] not in (BIO['tuft'], BIO['tall'], 'flowers')
     while k < n and tries < n * 400:
         tries += 1
         x, z = rng.uniform(OX, -OX), rng.uniform(OZ, -OZ)
         if not free(x, z, pad, pathpad, lipd):
             continue
         L = int(sample(top, x, z, 0)[0])
-        if not test(x, z, L):
+        if not test(x, z, L) or tall_ and any(math.hypot(x - a, z - b) < d for a, b, d in lawns):
             continue
         if any((x - a) ** 2 + (z - b) ** 2 < (sep + c) ** 2 for a, b, c in placed):
             continue

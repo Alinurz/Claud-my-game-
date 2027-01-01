@@ -58,7 +58,7 @@ func _init() -> void:
 	_gone(30 * 86400)
 	check(camp.catch_up() == Camp.MOST and camp.life.day == day + 9 and Absence.gone() == 0, "месяц без игрока: не больше восьми дней")
 	# много лагерей
-	var sum := {"trips": 0, "won": 0, "hurt": 0, "ups": 0, "food": 0, "wood": 0, "crystals": 0, "built": 0, "feasts": 0, "gone": 0, "over": 0, "late": 0, "deep": 0, "stress": 0.0, "camps": 0}
+	var sum := {"trips": 0, "won": 0, "hurt": 0, "ups": 0, "food": 0, "wood": 0, "crystals": 0, "feasts": 0, "gone": 0, "over": 0, "late": 0, "deep": 0, "stress": 0.0, "camps": 0}
 	var work := {}
 	var t0 := Time.get_ticks_msec()
 	for s in 24:
@@ -80,7 +80,6 @@ func _init() -> void:
 			sum.ups += r.ups.size()
 			for k: String in ["food", "wood", "crystals", "feasts"]:
 				sum[k] += int(r[k])
-			sum.built += r.built.size()
 			for p in camp.life.people:
 				sum.gone += 0 if p.state == "fighter" else 1
 				sum.over += 1 if int(p.hero.level) > camp.routine.cap() else 0
@@ -96,7 +95,7 @@ func _init() -> void:
 	check(sum.late == 0 and sum.deep == 0, "сами ходят только туда, где уже победили")
 	check(sum.over == 0, "уровни не убегают вперёд пройденного")
 	check(sum.won > sum.trips / 2 and sum.won < sum.trips, "бывает удача и неудача: %d из %d" % [sum.won, sum.trips])
-	check(work.size() == 8, "все дела бывают: %d" % work.size())
+	check(work.size() == 7, "все дела бывают: %d" % work.size())
 	# вылазка в это время: её людей лагерь не трогает
 	st = _store(3, 8, 2)
 	camp = Camp.new(st)

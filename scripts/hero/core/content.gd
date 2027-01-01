@@ -9,7 +9,7 @@ static var traits: Dictionary = _read("traits").list
 static var people: Dictionary = _read("people")
 static var isles: Dictionary = _read("isles")
 static var quest: Dictionary = _read("quest")   ## как пятёрка идёт к цели, работает и ждёт своих
-static var place: String = isles.keys()[0]       ## здесь стоит лагерь
+static var place: String = isles.keys()[0]       ## сюда плывут первым делом; лагерь стоит на camp.home.isle
 static var economy: Dictionary = _read("economy")
 static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
@@ -104,6 +104,26 @@ static func _gait() -> Array[String]:   ## манеры ходить
 	return bad
 
 
+static func _camp(bad: Array[String]) -> void:   ## постройки и что о них думают
+	for b: String in camp.builds:
+		if camp.builds[b].steps.size() != camp.wood.size():
+			bad.append("постройка %s: ступеней не столько же, сколько цен" % b)
+		for step: Array in camp.builds[b].steps:
+			for m: Array in step:
+				if not ResourceLoader.exists("res://assets/models/%s.glb" % m[0]):
+					bad.append("постройка %s: нет модели %s" % [b, m[0]])
+		if not camp.opinions.own.say.has(b):
+			bad.append("постройка %s: нечего сказать мастеру" % b)
+	if camp.plots.size() < camp.builds.size():
+		bad.append("мест в лагере меньше, чем построек")
+	for t: String in camp.work:
+		if not camp.builds.has(camp.work[t].get("fond", "")):
+			bad.append("ремесло %s: нет любимой постройки" % t)
+	for o: String in camp.opinions:
+		if camp.opinions[o].event != "" and not life.events.has(camp.opinions[o].event):
+			bad.append("мнение %s: нет чувства %s" % [o, camp.opinions[o].event])
+
+
 static func problems() -> Array[String]:
 	var bad: Array[String] = []
 	for t: String in trades:
@@ -114,9 +134,7 @@ static func problems() -> Array[String]:
 			bad.append("ремесло %s: меньше трёх историй" % t)
 		if not camp.work.has(t):
 			bad.append("ремесло %s: нет работы в лагере" % t)
-	for b: String in camp.builds:
-		if not ResourceLoader.exists("res://assets/models/%s.glb" % camp.builds[b].model):
-			bad.append("постройка %s: нет модели %s" % [b, camp.builds[b].model])
+	_camp(bad)
 	for c: String in foes:
 		for k: String in ["name", "one", "max", "style", "hp", "speed", "dmg", "mass", "size", "craft", "wit", "look", "mail"]:
 			if not foes[c].has(k):
