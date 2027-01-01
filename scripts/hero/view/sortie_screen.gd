@@ -7,6 +7,7 @@ signal again                     ## «Проба оружия»: тот же б�
 signal left                      ## и выход к выбору бойцов
 
 const SLOWLY := 0.3           ## замедление по кнопке в «Пробе оружия»
+const COUNCIL := 12.0         ## так далеко камера, пока люди советуются
 const CALM := 0.35            ## во столько раз медленнее, пока Голос подаёт знак
 
 var so := Sortie.new()
@@ -23,6 +24,9 @@ var _root: MarginContainer
 var _cards: Dictionary = {}
 var _goal: Label
 var _hint: Label
+var _ways: HBoxContainer         ## дороги, которые люди обсуждают на совете
+var _beacon: RoundButton        ## в какой стороне из тумана идёт лодка врага, касание ведёт туда камеру
+var _step := -1
 var _feed: VBoxContainer
 var _eye: RoundButton
 var _pause: RoundButton
@@ -41,9 +45,9 @@ var _ask := 0.0
 
 
 ## saved: снимок прерванной вылазки, тогда она продолжается с той же секунды.
-func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, level := 1) -> void:
+func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, level := 1, place := "") -> void:
 	world = w
-	so.setup(w.data, team, seed_value, hard, w.data.id, level)
+	so.setup(w.data, team, seed_value, hard, place if place != "" else w.data.id, level)
 	if not saved.is_empty():
 		SortieSave.unpack(so, saved)
 	w.add_child(view)
@@ -87,6 +91,12 @@ func _build() -> void:
 	_hint = _light("", Look.px("text"))
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	top.add_child(_hint)
+	_ways = Ui.row(Look.px("gap"))
+	_ways.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_child(_ways)
+	for s: Dictionary in so.isle.quest.steps if Quest.on(so) else []:
+		for i in s.get("ways", []).size():
+			_ways.add_child(Ui.button(s.ways[i].name, _show_way.bind(i), Ui.TEAL, Look.px("button_sign")))
 	var tools := Ui.row(Look.px("gap"))
 	tools.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	tools.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -106,6 +116,13 @@ func _build() -> void:
 	var m := RoundButton.new("menu", Look.px("round"))
 	m.pressed.connect(toggle_menu)
 	tools.add_child(m)
+	_beacon = RoundButton.new("flame", Look.px("round"))
+	_beacon.active = true
+	_beacon.visible = false
+	_beacon.pressed.connect(func() -> void:
+		_hand = view._clock
+		world.camera.fly_to(view.raider(), world.camera.yaw, world.camera._pitch_t, 9.0))
+	add_child(_beacon)
 	var acts := Ui.column(Look.px("gap_icon"))
 	acts.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	acts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -193,6 +210,10 @@ func _camera(dt: float) -> void:
 	if _ask > 0.0:
 		return
 	_ask = 0.5
+	if Council.on(so):   # на совете видно и людей, и обе дороги
+		var xs: Array = (Council.marks(so) + [so.camp]).map(func(p: Vector2) -> float: return p.x)
+		cam.fly_to(Vector3((xs.min() + xs.max()) * 0.5, so.data.height_at(so.camp) + 0.4, so.camp.y - 1.5), cam.yaw, cam._pitch_t, COUNCIL)
+		return
 	var mid := Vector2.ZERO
 	var sum := 0.0
 	var pts: Array[Vector2] = []
@@ -221,9 +242,16 @@ func _words() -> void:
 	elif so.boat_in:
 		_goal.text = "Лодка ждёт ещё %d с" % maxi(0, int(so.boat_left))
 	elif Quest.on(so):
-		_goal.text = ("Уходим к лодке" if so.quest.home else Quest.step(so).goal) + (": %d%%" % int(Quest.part(so) * 100.0) if Quest.step(so).do == "work" else "")
+		var s := Quest.step(so)
+		_goal.text = ("Уходим к лодке" if so.quest.home else s.goal) + (": %d%%" % int(Quest.share(so) * 100.0) if Quest.share(so) >= 0.0 else "") + (". %s на %d%%" % [s.safe, int(100.0 - so.quest.harm * 100.0)] if s.has("safe") and so.quest.harm > 0.0 else "")
+		if _step != int(so.quest.n):
+			_step = so.quest.n
+			if s.has("hint"):
+				_tell(s.hint, 7.0)
 	else:
 		_goal.text = "Лодка будет через %d:%02d" % [int(so.boat_t) / 60, int(so.boat_t) % 60]
+	_ways.visible = Council.on(so) and so.quest.council.get("hint", -1) < 0 and so.result == 0
+	_point()
 	var some := so.heroes.any(func(b: Body) -> bool: return b.aboard)
 	_off.visible = so.boat_in and some and so.result == 0
 	_boat.text = "Уйти с острова" if _early() else "К лодке" if not chosen.is_empty() else "Все к лодке"
@@ -244,6 +272,24 @@ func _words() -> void:
 			if o.intersects(Rect2(u.position, RuneBubble.SIZE)):
 				u.position.y = o.position.y - 48.0
 		taken.append(Rect2(u.position, RuneBubble.SIZE))
+
+
+## Значок огня у края экрана смотрит в сторону лодки, а когда она видна, висит над ней.
+func _point() -> void:
+	var at := view.raider()
+	_beacon.visible = at != Vector3.INF and so.result == 0
+	if not _beacon.visible:
+		return
+	var cam := world.camera.cam
+	var full := _root.get_viewport_rect().size
+	var mid := full * 0.5
+	var d := cam.unproject_position(at + Vector3.UP * 2.0) - mid
+	if cam.is_position_behind(at):
+		d = -d
+	var room := mid - Vector2(Look.px("beacon_side"), Look.px("beacon_top"))
+	d *= minf(1.0, minf(room.x / maxf(absf(d.x), 1.0), room.y / maxf(absf(d.y), 1.0)))
+	_beacon.size = _beacon.custom_minimum_size
+	_beacon.position = mid + d - _beacon.size * 0.5
 
 
 ## Светлая надпись с тёмной каймой: читается и на траве, и на песке.
@@ -281,11 +327,13 @@ func _on_said(b: Body, mood: String, gist: String) -> void:
 func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 	match kind:
 		"tide" when not so.trial:
-			_tell(("На шум лезут враги: %s" if Quest.on(so) and not so.quest.won else "Прилив выносит врагов: %s") % {"w": "слева, с запада", "e": "справа, с востока", "n": "со скал, с севера", "s": "с юга"}[who], 4.0)
+			_tell(("На шум лезут враги: %s" if Quest.on(so) and Quest.step(so).do == "work" else "Прилив выносит врагов: %s") % {"w": "слева, с запада", "e": "справа, с востока", "n": "со скал, с севера", "s": "с юга"}[who], 4.0)
 		"spring":
 			_tell("Завал разобран, вода возвращается!", 6.0)
 			_hand = view._clock
 			world.camera.fly_to(at + Vector3(-3.5, 0.0, 1.0), world.camera.yaw, world.camera._pitch_t, 9.0)
+		"ruined":
+			_tell("Не уберегли. Люди уходят к лодке", 6.0)
 		"boat":
 			_tell("Лодка у пристани! Все, кого успеете", 6.0)
 		"trait":
@@ -382,6 +430,13 @@ func _to_boat() -> void:
 func _to_warn() -> void:
 	danger = not danger
 	_tell("Коснитесь места, где ждать беды. Каждый поймёт по-своему" if danger else "", 4.0 if danger else 0.1)
+
+
+## Подсказка на совете: решают всё равно они.
+func _show_way(i: int) -> void:
+	so.hint(i)
+	Sfx.play("sign")
+	_tell("Голос показал: %s" % Quest.step(so).ways[i].name.to_lower(), 2.5)
 
 
 func _let_go() -> void:

@@ -659,7 +659,11 @@ func _quest() -> void:
 	await _check_fit("уйти с острова")
 	await _snap("/tmp/shots/q_leave.png")
 	await _press("Остаться")
-	await _run_quest(func(so: Sortie) -> bool: return so.time > 12.0)
+	await _run_quest(func(so: Sortie) -> bool: return so.time > 5.5)
+	await _snap("/tmp/shots/q_council.png")
+	await _press("В обход")
+	print("ok совет услышал подсказку" if b_hint() == 1 else "FAIL подсказка не дошла")
+	await _run_quest(func(so: Sortie) -> bool: return so.quest.look > 1.9)
 	await _snap("/tmp/shots/q_walk.png")
 	await _run_quest(func(so: Sortie) -> bool: return Quest.part(so) > 0.3)
 	await _snap("/tmp/shots/q_work.png")
@@ -672,9 +676,12 @@ func _quest() -> void:
 	b = main.screen
 	print("ok работа не пропала: %.2f" % Quest.part(b.so) if Quest.part(b.so) > 0.3 and b.world.data.id == "falls_s" else "FAIL работа пропала")
 	b.toggle_pause()
-	await _run_quest(func(so: Sortie) -> bool: return so.quest.won)
+	await _run_quest(func(so: Sortie) -> bool: return so.quest.flow)
 	await get_tree().create_timer(3.0).timeout
 	await _snap("/tmp/shots/q_water.png")
+	await _run_quest(func(so: Sortie) -> bool: return so.foes.any(func(f: Body) -> bool: return f.role == "raze" and f.climb <= 0.0))
+	await _snap("/tmp/shots/q_hold.png")
+	await _run_quest(func(so: Sortie) -> bool: return so.quest.won)
 	await _run_quest(func(so: Sortie) -> bool: return so.heroes.any(func(o: Body) -> bool: return o.aboard))
 	await _snap("/tmp/shots/q_boat.png")
 	await _run_quest(func(so: Sortie) -> bool: return so.result != 0)
@@ -685,6 +692,39 @@ func _quest() -> void:
 	print("ok остров спасён" if HeroStore.load_saved().done == ["falls_s"] else "FAIL остров не записан")
 	await _press("К людям")
 	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "снова лагерь")
+	await _night()
+
+
+## Второе задание того же острова: закат, ночь с огнями лодок, рассвет.
+func _night() -> void:
+	await _press("Люди")
+	await _frames(3)
+	await _press(Content.isles.falls_s_night.name)
+	await _frames(3)
+	await _press("На «%s»" % Content.isles.falls_s_night.name)
+	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "ночное задание")
+	await _run_quest(func(so: Sortie) -> bool: return so.time > 3.0)
+	await _check_fit("ночь: совет")
+	await _snap("/tmp/shots/n_council.png")
+	await _run_quest(func(so: Sortie) -> bool: return Quest.step(so).do == "hold" and so.quest.t > 9.0)
+	await get_tree().create_timer(4.0).timeout
+	var b: SortieScreen = main.screen
+	b.world.camera.fly_to(Vector3(13, 1, -2), b.world.camera.yaw, b.world.camera._pitch_t, 12.0)
+	await get_tree().create_timer(1.5).timeout
+	await _snap("/tmp/shots/n_lights.png")
+	await _run_quest(func(so: Sortie) -> bool: return so.quest.t > 81.0)
+	await _snap("/tmp/shots/n_fight.png")
+	b.so.quest.harm = maxf(b.so.quest.harm, 0.5)
+	await get_tree().create_timer(1.5).timeout
+	await _check_fit("ночь: мельницу ломают")
+	await _snap("/tmp/shots/n_fire.png")
+	await _run_quest(func(so: Sortie) -> bool: return so.result != 0)
+	await _until(func() -> bool: return main.get_children().any(func(n: Node) -> bool: return n is SortieResult), "итог ночи")
+	await _snap("/tmp/shots/n_result.png")
+
+
+func b_hint() -> int:
+	return (main.screen as SortieScreen).so.quest.council.get("hint", -1)
 
 
 ## Прокручивает вылазку без картинки до нужного мига и даёт камере догнать людей.

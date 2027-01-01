@@ -124,6 +124,8 @@ static func act_role(so: Sortie, b: Body, h: Body, dt: float) -> bool:
 		b.role = ""
 		return false
 	match b.role:
+		"raze":
+			return Quest.raze(so, b, dt)
 		"flank":
 			if b.pos.distance_to(b.role_at) < 1.0 or l < 1.7:
 				b.role = ""
@@ -144,7 +146,7 @@ static func act_role(so: Sortie, b: Body, h: Body, dt: float) -> bool:
 				return true
 			SortieMove.walk(so, b, h.pos, dt, 1.1)
 		"lurk", "guard":
-			if l < (3.6 if b.role == "lurk" else float(Quest.K.wake)) or so.foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
+			if l < (3.6 if b.role == "lurk" else Quest.wake(so)) or so.foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
 				for f in so.foes:   # все разом
 					if f.party == b.party:
 						f.role = ""

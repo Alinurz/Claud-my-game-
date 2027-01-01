@@ -69,6 +69,9 @@ static func think(s: Sortie, b: Body) -> void:
 		foe = null
 	elif post != Vector2.INF and Crew.rank(b) < 2:
 		foe = SortieHero.pick(s, b, s.crew.at, Crew.K.contact)
+	var pest := Quest.threat(s, b, gap)
+	if pest:
+		foe = pest
 	if foe:
 		list.fight = [1.0, "", "", foe]
 	if post != Vector2.INF and foe == null and not Quest.hand(s, b):   # стрелок бьёт из-за строя, как только достаёт
@@ -224,7 +227,9 @@ static func _enemy(s: Sortie, b: Body, near: Body, gap: float) -> Body:
 
 
 static func _why_foe(s: Sortie, b: Body, f: Body) -> void:
-	if Content.foe(f.cls, "big") and b.soul.big > 0.5:
+	if f.role == "raze":
+		b.why = "не даёт ломать"
+	elif Content.foe(f.cls, "big") and b.soul.big > 0.5:
 		b.why = "выбирает самого сильного"
 		reveal(s, b, cause(b, "big"))
 	elif f.foe and f.foe != b and f.foe.team == 0 and f.pos.distance_to(f.foe.pos) < 2.0 and f.pos.distance_to(b.pos) < 2.5:

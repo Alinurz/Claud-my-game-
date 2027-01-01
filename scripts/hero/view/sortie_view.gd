@@ -93,6 +93,11 @@ func setup(s: Sortie, w: World) -> void:
 	so.said.connect(_on_said)
 
 
+## Лодка врага в тумане, INF если её нет.
+func raider() -> Vector3:
+	return _quest.raider() if _quest else Vector3.INF
+
+
 # ---------- кадр ----------
 func present(dt: float) -> void:
 	_clock += dt

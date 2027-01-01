@@ -13,7 +13,7 @@ func _init() -> void:
 	var n := int(a[0]) if a.size() > 0 else 6
 	var lvl := int(o.level)
 	var eco := Content.economy
-	var data := IslandData.open(o.isle)
+	var data := IslandData.open(Content.map_of(o.isle))
 	var sum := {"won": 0, "alive": 0, "time": 0.0, "stuck": 0, "endless": 0}
 	for s in range(int(o.from), int(o.from) + n):
 		var so := Sortie.new()
@@ -21,12 +21,12 @@ func _init() -> void:
 		if "trace" in a:
 			so.said.connect(func(_w: Body, _m: String, g: String) -> void: print("%5.1f %s" % [so.time, g]))
 			so.event.connect(func(k: String, p: Vector3, _w: Variant) -> void:
-				if k in ["down", "death", "raise", "boat", "aboard", "tide", "spring"]: print("%5.1f [%s] %s завал %.2f" % [so.time, k, p, Quest.part(so)]))
+				if k in ["down", "death", "raise", "boat", "aboard", "tide", "spring", "ruined"]: print("%5.1f [%s] %s шаг %s %.2f, ущерб %.2f" % [so.time, k, p, Quest.step(so).do, Quest.share(so), so.quest.harm]))
 		var marks := _play(so, "trace" in a, sum)
 		sum.won += 1 if so.won() else 0
 		sum.alive += so.heroes.filter(func(b: Body) -> bool: return b.aboard).size()
 		sum.time += so.time
-		print("%d: %s за %d с (шаги %s), вернулось %d из 5, врагов убито %d" % [s, "сделано" if so.won() else "не сделано", so.time, marks, so.heroes.filter(func(b: Body) -> bool: return b.aboard).size(), so.kills])
+		print("%d: %s за %d с (шаги %s), вернулось %d из 5, врагов убито %d, дорога %d, ущерб %.2f" % [s, "сделано" if so.won() else "не сделано", so.time, marks, so.heroes.filter(func(b: Body) -> bool: return b.aboard).size(), so.kills, so.quest.way, so.quest.harm])
 	var quit_ := _leave(data, o.isle)
 	print("ИТОГО: сделано %d из %d, возвращается %.1f из 5, в среднем %d с, стояний %d, бесконечных %d, уход: %s" % [sum.won, n, float(sum.alive) / n, sum.time / n, sum.stuck, sum.endless, quit_])
 	quit(1 if sum.endless or sum.stuck or quit_ != "все уплыли" or sum.won * 2 < n else 0)

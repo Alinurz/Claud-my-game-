@@ -164,6 +164,8 @@
 		"report_width": 680,
 		"result_card": 176,
 		"round": 58,
+		"beacon_side": 320,
+		"beacon_top": 120,
 		"round_big": 60,
 		"settings_width": 300,
 		"side_camp": 560,
