@@ -18,6 +18,7 @@ var _slowly := false          ## «Проба оружия»: замедлено
 var follow := true
 var chosen: Array = []
 var danger := false              ## следующее касание отметит опасное место
+static var overlook := false   ## на совете камера отъезжает, чтобы видеть обе дороги; камеру без согласия Alinur не меняем
 static var haptics := true     ## вибрация в бою, настройка из прогулки
 var demo := false              ## замер скорости: ничего не сохранять
 var _root: MarginContainer
@@ -210,7 +211,7 @@ func _camera(dt: float) -> void:
 	if _ask > 0.0:
 		return
 	_ask = 0.5
-	if Council.on(so):   # на совете видно и людей, и обе дороги
+	if overlook and Council.on(so):   # на совете видно и людей, и обе дороги
 		var xs: Array = (Council.marks(so) + [so.camp]).map(func(p: Vector2) -> float: return p.x)
 		cam.fly_to(Vector3((xs.min() + xs.max()) * 0.5, so.data.height_at(so.camp) + 0.4, so.camp.y - 1.5), cam.yaw, cam._pitch_t, COUNCIL)
 		return
