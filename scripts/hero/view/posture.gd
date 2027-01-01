@@ -125,7 +125,7 @@ static func hauling(g: PackedVector3Array, b: Body, clock: float) -> void:
 
 ## Лезет через край острова: снизу вдоль обрыва, руки перехватывают по очереди, потом шаг на землю.
 static func climbing(b: Body, r: HeroRig) -> Transform3D:
-	var k := clampf(1.0 - b.climb / SortieFoe.CLIMB, 0.0, 1.0)
+	var k := clampf(1.0 - b.climb / float(SortieFoe.K.climb), 0.0, 1.0)
 	var out := -b.dir()
 	var top := b.v3()
 	var low := top + Vector3(out.x, 0, out.y) * 0.85

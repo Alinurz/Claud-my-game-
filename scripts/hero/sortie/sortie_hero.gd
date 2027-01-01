@@ -4,6 +4,10 @@ extends RefCounted
 ## Состояние вылазки лежит в Sortie (so), здесь только правила.
 
 
+static var SHOT: Dictionary = Content.combat.shooter   ## стрелок, волшебник и целитель издалека
+static var AIM: Dictionary = Content.mind.target   ## чем один враг важнее другого
+
+
 ## Кого бить: ближнего, раненого, того, кто насел на товарища. Втроём на одного не лезут.
 static func pick(so: Sortie, b: Body, around: Vector2, r: float) -> Body:
 	var best: Body = null
@@ -17,27 +21,27 @@ static func pick(so: Sortie, b: Body, around: Vector2, r: float) -> Body:
 		var d := f.pos.distance_to(b.pos)
 		var v := -d
 		if d > 1.3 and not so.shunned(b, f.pos).is_empty():
-			v -= 3.5   # туда лезут, только если больше некого бить
+			v -= float(AIM.shun)   # туда лезут, только если больше некого бить
 		v += b.soul.big if Content.foe(f.cls, "big") else 0.0
-		v += 1.2 if f == b.foe else 0.0
+		v += float(AIM.same) if f == b.foe else 0.0
 		v += (1.0 - f.hp / f.max_hp) * b.soul.finish
-		if f.foe == b and f.turn_t > 0.0 and d < 2.4:   # мастер поворачивается к тому, кто выходит на него сейчас
+		if f.foe == b and f.turn_t > 0.0 and d < float(AIM.coming):   # мастер поворачивается к тому, кто выходит на него сейчас
 			v += float(SortieFoe.TURNS["switch"]) * b.craft
 		if f.foe and f.foe != b:
-			v += 0.8 if f.foe.hp < f.foe.max_hp * 0.5 else 0.2
-			v += 2.4 if f.foe.down else 0.0
-			v += 2.0 if Content.job(f.foe.trade, "prey") else 0.0   # стрелка и целителя прикрывают
+			v += float(AIM.saves if f.foe.hp < f.foe.max_hp * float(AIM.weak) else AIM.helps)
+			v += float(AIM.down) if f.foe.down else 0.0
+			v += float(AIM.prey) if Content.job(f.foe.trade, "prey") else 0.0   # стрелка и целителя прикрывают
 		if Bind.on(f) and f.tied != b:   # свой связал его: самое время ударить
 			v += float(Bind.T.help)
 		if f.lying > 0.0:
-			v += 0.7
+			v += float(AIM.lying)
 		if Content.foe(f.cls, "archer") and Content.job(b.trade, "hunts_archers"):
-			v += 3.0
+			v += float(AIM.archer)
 		var busy := 0
 		for q in so.heroes:
 			if q != b and q.up() and q.foe == f:
 				busy += 1
-		v -= busy * b.soul.crowd * (0.4 if Content.foe(f.cls, "big") or busy < 3 and Crew.astray(so, f) else 1.0)
+		v -= busy * b.soul.crowd * (float(AIM.gang) if Content.foe(f.cls, "big") or busy < 3 and Crew.astray(so, f) else 1.0)
 		if v > best_v:
 			best_v = v
 			best = f
@@ -78,7 +82,7 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 		if danger > 0 and not Content.job(b.trade, "heals") or danger > 1:
 			lift(so, b, o)
 		else:
-			SortieStrike.begin(b, "mend", 2.6 if Content.job(b.trade, "heals") else 5.0)
+			SortieStrike.begin(b, "mend", SortieHurt.W.mend.healer if Content.job(b.trade, "heals") else SortieHurt.W.mend.other)
 		return
 	if b.carried:
 		var to := b.goal if b.goal != Vector2.INF else haven(so, b)
@@ -241,15 +245,15 @@ static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
 	if Content.job(b.trade, "heals"):
 		var o: Body = null
 		for q in so.heroes:
-			if q.up() and q.hp < q.max_hp * 0.72 and q.pos.distance_to(b.pos) < 5.5 and (o == null or q.hp / q.max_hp < o.hp / o.max_hp):
+			if q.up() and q.hp < q.max_hp * float(SHOT.heal.hp) and q.pos.distance_to(b.pos) < float(SHOT.heal.far) and (o == null or q.hp / q.max_hp < o.hp / o.max_hp):
 				o = q
 		if o and b.skill_cd <= 0.0:
-			b.skill_cd = 6.5
+			b.skill_cd = SHOT.heal.pause
 			b.mend = o
 			_move(b, "heal")
 			return
-	if Content.job(b.trade, "casts") and b.skill_cd <= 0.0 and l < 6.5 and l > 1.6:
-		b.skill_cd = 5.5
+	if Content.job(b.trade, "casts") and b.skill_cd <= 0.0 and l < float(SHOT.fire.far) and l > float(SHOT.fire.near):
+		b.skill_cd = SHOT.fire.pause
 		_move(b, "fire")
 		return
 	var near := so.nearest(so.foes, b.pos, 2.4)
@@ -258,12 +262,12 @@ static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
 		SortieMove.walk(so, b, b.pos + away * 1.2 + away.orthogonal() * 0.5, dt, 1.05)
 		SortieMove.turn(b, f.pos, dt * 2.0)
 		return
-	var r := 7.2 if b.style == "bow" else 5.2
+	var r := float(SHOT.bow.far if b.style == "bow" else SHOT.cast.far)
 	if l > r or not so.sight(b, f):
 		SortieMove.walk(so, b, f.pos, dt, 1.0)
 		return
 	if b.cool <= 0.0:
-		b.cool = 1.75 if b.style == "bow" else 1.7
+		b.cool = SHOT.bow.pause if b.style == "bow" else SHOT.cast.pause
 		_move(b, "shoot" if b.style == "bow" else "cast")
 		return
 	Stride.stand(so, b, dt)

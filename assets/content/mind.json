@@ -1,0 +1,43 @@
+{
+	"hold": 0.15,
+	"think": [0.22, 0.12],
+	"wish": {
+		"idle": 0.2, "fight": 1.0, "leave": 1.25, "hurry": 84.0,
+		"voice": {"base": 1.75, "trust": 0.6, "awe": 0.4},
+		"save": {"base": 0.7, "bond": 0.12, "healer": 0.8, "blood": 0.5, "way": 0.06, "foes": 0.25, "taken": 1.3, "reach": 16.0, "calm": 0.55, "fight": 0.9},
+		"flee": {"base": 1.45, "from": 1.0, "keep": 0.7},
+		"rest": {"base": 1.3, "low": 1.5, "near": 5.0, "keep": 7.0},
+		"avoid": {"base": 1.25, "fight": 0.85, "near": 1.6},
+		"line": {"rally": 0.2, "solo": 0.45, "rage": 0.4}
+	},
+	"leash": {"shooter": 1.5, "chase": 2.0, "close": 2.6, "cliff": 3.0},
+	"fear": {"most": 1.8, "brave": 0.5, "pale": 0.55, "rate": 2.2, "forget": 0.5, "brute": 3.5, "arrows": 2.0, "blood": 3.0, "alone": 4.5, "crowd": [1.7, 3], "fire": 2.2},
+	"spirit": {"hold": 2.5, "quiet": 8.0, "panic": 1.0, "fear": 0.55, "brave": {"near": 4.5, "fear": 0.3, "hp": 0.4}},
+	"target": {
+		"shun": 3.5, "same": 1.2, "helps": 0.2, "saves": 0.8, "weak": 0.5, "down": 2.4, "prey": 2.0, "lying": 0.7, "archer": 3.0,
+		"coming": 2.4, "gang": 0.4
+	},
+	"wary": {
+		"shun": {"base": 0.55, "danger": 2.4, "fear": 0.8, "awe": 0.4, "again": 0.4},
+		"watch": {"base": 0.6, "craft": 0.45, "guard": 0.35},
+		"bold": {"base": 0.5, "steady": 0.6, "big": 0.25, "craft": 0.3, "fear": 1.0},
+		"deaf": {"base": 0.88, "trust": 1.3, "obey": 1.5},
+		"whim": 0.6, "scared": 0.4, "fooled": 0.45
+	},
+	"heed": {
+		"base": 0.93, "trust": 0.55, "awe": 0.22, "insist": 0.35, "again": 12.0, "range": [0.05, 0.99], "scared": [0.8, 0.25],
+		"go": {"foe": 0.3, "near": 3.0, "most": 4},
+		"kill": {"big": 1.4, "brute": 0.2},
+		"save": {"care": 0.35, "friend": 0.03, "enemy": 0.07},
+		"boat": {"base": 0.08, "rage": 0.3, "left": 0.12, "calm": 0.6, "bond": 0.05},
+		"hide": {"base": 0.06, "wrath": 0.3, "big": 0.05}
+	},
+	"foe": {
+		"climb": 1.5,
+		"scheme": {"least": 4, "base": 0.3, "level": 0.14, "flank": 4.5, "time": {"flank": 16.0, "bait": 26.0, "behind": 22.0, "back": 4.0}},
+		"retreat": {"hp": 0.32, "nerve": 0.45, "alone": 0.35, "level": 0.05, "mates": 4.0, "foes": 3.0},
+		"target": {"same": 1.0, "down": 4.0, "guard": 2.2, "carries": 1.5, "prey": 3.5, "busy": 0.55, "hurt": 1.6, "lone": 1.2, "apart": 2.5, "turned": 0.8, "shot_hurt": 2.0, "shot_support": 1.5},
+		"gather": {"wit": 0.35, "near": 3.4, "far": 5.5, "wait": 4.5, "calm": 1.5, "behind": 2.0, "reach": 16.0},
+		"archer": {"far": 6.0, "near": 1.4, "pause": 2.9, "back": 2.2, "back_wit": 1.4, "hide_wit": 0.4}
+	}
+}

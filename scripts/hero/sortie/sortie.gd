@@ -440,7 +440,7 @@ func _live(b: Body, dt: float) -> void:
 	Sight.track(self, b)
 	if b.think <= 0.0:
 		Sight.look(self, b)
-		b.think = 0.22 + rng.randf() * 0.12
+		b.think = float(Mind.K.think[0]) + rng.randf() * float(Mind.K.think[1])
 		if b.team == 0:
 			Mind.think(self, b)
 		else:
