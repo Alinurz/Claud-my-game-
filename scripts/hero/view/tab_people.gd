@@ -43,7 +43,7 @@ static func show(s: HeroesScreen, all: Control) -> void:
 	var act := Ui.button("Убрать из пятёрки" if inside else "Взять в пятёрку" if s.store.team.size() < HeroStore.TEAM else "Пятёрка полна", func() -> void:
 		s.store.toggle(h.id)
 		s.settle_team()
-		CampScene.gather(s)
+		s.scene.gather()
 		s.refresh(), Ui.TEAL, Look.px("button_side"))
 	act.disabled = not inside and s.store.team.size() >= HeroStore.TEAM
 	if not inside and not s.camp.ready(h.id).go:

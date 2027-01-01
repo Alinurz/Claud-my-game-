@@ -4,6 +4,7 @@ render_mode world_vertex_coords, specular_disabled, ambient_light_disabled, cull
 #include "tide_common.gdshaderinc"
 
 uniform vec3 shade_color : source_color = vec3(0.60, 0.62, 0.78);
+uniform int dots = 4;   // сколько точек из 16 закрашено, меньше одной
 varying vec3 wpos;
 varying float cloud;
 
@@ -19,7 +20,7 @@ void fragment() {
 	// решётка из точек вместо настоящей прозрачности: не нужна сортировка
 	ivec2 q = ivec2(FRAGCOORD.xy) % ivec2(4);
 	const int B[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-	if (B[q.y * 4 + q.x] > 4) {
+	if (B[q.y * 4 + q.x] > dots) {
 		discard;
 	}
 	vec3 c = COLOR.rgb * mix(1.0, 0.72, tide_wet);

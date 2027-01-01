@@ -1,5 +1,6 @@
 {
 	"colors": {
+		"fairy_glow": [1.0, 0.9, 0.55, 0.55], "fairy_spark": [1.0, 0.93, 0.6, 0.9], "site_dust": [0.86, 0.78, 0.64, 0.85],
 		"leaf": "7f9150",
 		"beam_1": "dfe8ea",
 		"beam_3": "8fd0f0",
@@ -92,6 +93,7 @@
 		"trail_spark": "bfe89a"
 	},
 	"px": {
+		"bubble_width": 250, "bubble_top": 90, "side_build": 500,
 		"radius_track": 7,
 		"border_chosen": 3,
 		"button_build": 200,

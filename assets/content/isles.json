@@ -1,5 +1,5 @@
 {
-	"shore_01": {"name": "Пустой берег", "task": "продержитесь", "where": "на Пустом берегу", "yard": [1.0, 2.3],
+	"shore_01": {"name": "Пустой берег", "task": "продержитесь", "where": "на Пустом берегу",
 		"camp": [-1.0, 3.6], "pier": [-2.0, 8.9], "pier_end": [-2.0, 13.0], "boat_at": 210, "boat_wait": 95, "sides": {"w": [-22.5, 4.6], "e": [22, 5], "n": [-1.6, -7.2], "s": [5.5, 9.6]}, "waves": [[14, "w", ["e_grunt", "e_grunt", "e_grunt", "e_grunt"]], [52, "e", ["e_runner", "e_grunt", "e_grunt", "e_runner", "e_grunt"]], [95, "n", ["e_shield", "e_grunt", "e_grunt", "e_bow", "e_bow", "e_grunt"]], [138, "w", ["e_runner", "e_runner", "e_runner", "e_grunt", "e_grunt"]], [150, "e", ["e_shield", "e_grunt", "e_grunt", "e_bow"]], [192, "s", ["e_grunt", "e_grunt", "e_shield", "e_shield", "e_bow", "e_runner"]], [232, "w", ["e_brute", "e_grunt", "e_grunt", "e_grunt"]], [262, "e", ["e_runner", "e_runner", "e_grunt", "e_grunt", "e_bow"]], [290, "n", ["e_grunt", "e_grunt", "e_runner", "e_runner", "e_shield"]]]},
 	"falls_s": {"name": "Родник", "task": "верните воду", "where": "на Роднике",
 		"camp": [1.0, 7.4], "pier": [1.0, 10.7], "pier_end": [1.0, 14.8], "boat_wait": 95,
@@ -32,6 +32,6 @@
 				{"do": "hold", "sky": "night", "at": [11.0, -5.0], "room": 1.9, "secs": 130, "tough": 70, "goal": "Продержитесь до рассвета", "safe": "Мельница цела", "fire": true, "hint": "Огни лодок видите только вы. Отметьте «Опасное место»", "cheer": "светает, выстояли", "lost": "мельница горит, зерно пропало",
 					"waves": [[16, "e", ["e_grunt", "e_grunt", "e_runner"]], [44, "n", ["e_grunt", "e_shield", "e_grunt", "e_bow"]], [76, "s", ["e_runner", "e_grunt", "e_grunt", "e_runner"], 2], [106, "e", ["e_grunt", "e_shield", "e_grunt", "e_bow", "e_grunt"], 2]]},
 				{"do": "leave", "sky": "clear", "goal": "Рассвело. К лодке!"}]}},
-	"trial": {"name": "Проба оружия", "where": "на пробе оружия", "trial": true, "yard": [0, 0],
+	"trial": {"name": "Проба оружия", "where": "на пробе оружия", "trial": true,
 		"camp": [-2.5, 0.0], "pier": [-6.5, 0.0], "pier_end": [-6.5, 0.0], "sides": {"e": [6.6, 0.0]}, "waves": [[0.0, "e", []]]}
 }

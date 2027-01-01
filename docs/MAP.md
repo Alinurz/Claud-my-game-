@@ -15,7 +15,7 @@
 |---|---|---|
 | `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская, `Trial` проба оружия | нет |
 | `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `Bind` сцепка и захват, `SortieStrike`, `Scramble` оружие на земле, `Despair` крайние меры, `Flesh` раны, `Spirit` дух, `Sight` зрение и скрытность, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
-| `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence` | нет |
+| `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence`, стройка: `Build`, `Site` (двор и фея), `Opinion` | нет |
 | `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `Posture` осанка, `StrikeFx`, `MoodIcon`, `BodyIcon`, `HeroLook`, `TrialScreen` | это она и есть |
 
 Порядок людей: `HeroMaker` → `HeroStore` (`user://heroes.json`) → `HeroesScreen` → `Sortie` → `SortieView`. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
@@ -35,7 +35,7 @@
 | потеря и подбор оружия, камни | `sortie/scramble.gd`, `view/litter_view.gd`; `tools`, `finds`, `loss` в `combat.json` |
 | таран, заложник, прыжок, земля в глаза | `sortie/despair.gd`; `despair` в `combat.json` |
 | шесть земель и 18 островов: вид, предметы, места под задания | docs/LANDS.md: `lands.json`, `tools/art/plans/*.json`, `lands.py`, `landprops.py` |
-| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; лагерь стоит на `Content.place`, остров вылазки: `HeroStore.isle` |
+| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; лагерь стоит на `camp.json` → `home.isle`, остров вылазки: `HeroStore.isle` |
 | задание острова: шаги, шум, завал, вода | docs/LANDS.md «Задание острова»: `isles.json`, `quest.json`, `sortie/quest.gd`, `view/quest_view.gd` |
 | цвета, размеры кнопок и надписей, брызги | `look.json`, в коде `Look.color`, `Look.px`, `Look.puff` |
 | звук и случай, когда он играет, громкость | `sounds.json`, в коде `Sfx.play("случай")` |
@@ -45,7 +45,8 @@
 | регуляторы, пределы мастерской | `rules.json` |
 | сколько людей на вылазке | `economy.json`, `team` |
 | чувства, дружба, горе, отставка | `camp/life.gd`, `person.gd`, `life.json` |
-| дела людей, стройка, походы без игрока | `camp/routine.gd`, `camp.json` |
+| дела людей, походы без игрока | `camp/routine.gd`, `camp.json` |
+| постройки, цены, места, слова людей и феи | `camp/build.gd`, `site.gd`, `opinion.gd`, `camp.json`; вид: `view/camp_scene.gd`, `tab_build.gd`, `speech_bubble.gd` |
 | решения героя, слушает ли знак | `sortie/mind.gd` (`think`, `heed`, `words`) |
 | кого бить, приёмы ремёсел, спасение | `sortie/sortie_hero.gd` |
 | поведение врага, замыслы высадки | `sortie/sortie_foe.gd` |

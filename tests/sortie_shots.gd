@@ -36,7 +36,7 @@ func _init() -> void:
 		for i in 11: store.summon(s.rng)
 		s.tab = "people"
 		s.picked = store.list[2].id
-		CampScene.gather(s)
+		s.scene.gather()
 		s.refresh()
 		for i in 60: await process_frame
 		await _snap("people")
