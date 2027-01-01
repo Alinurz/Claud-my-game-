@@ -14,6 +14,11 @@ static func turn(b: Body, p: Vector2, dt: float) -> void:
 		b.face = lerp_angle(b.face, atan2(d.x, d.y), 1.0 - exp(-dt * 11.0))
 
 
+## Рядом только на карте: один на обрыве, другой под ним.
+static func apart_by_cliff(a: Body, b: Body) -> bool:
+	return absf(a.y - b.y) > 0.8 and not a.air and not b.air
+
+
 static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 	if b.wedge <= 2.2 and (b.pos.distance_to(b.wedge_at) > 0.35 or b.pos.distance_to(to) < 0.6):
 		b.wedge_at = b.pos
@@ -43,12 +48,12 @@ static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 	var d := next - b.pos
 	var fast := b.speed * Flesh.pace(b) * k * (0.72 if b.falls > 0 else 1.0) * (0.6 if b.slow > 0.0 else 1.0)
 	var v := d.normalized() * minf(fast, d.length() * 6.0)
-	v = b.run.move_toward(v, GAIN * dt)
 	if d.length() > 0.05 and (b.foe == null or b.foe.pos.distance_to(b.pos) > 1.8 or b.plan in ["flee", "carry", "save", "go"]):
 		SortieMove.turn(b, next, dt)
 	if b.skirt > 0.0:
 		b.skirt -= dt
 		v = v.rotated(1.25 * b.skirt_s)
+	v = b.run.move_toward(v, GAIN * dt)
 	var was := b.pos
 	SortieMove.body(so, b, v, dt)
 	# упёрся: обходит то с одной, то с другой стороны

@@ -32,6 +32,8 @@ func _ready() -> void:
 		await _away()
 	elif args[0] == "heroes":
 		await _heroes()
+	elif args[0] == "quest":
+		await _quest()
 	elif args[0] == "lab":
 		await _lab()
 	elif args[0] == "trial":
@@ -622,3 +624,74 @@ func _heroes() -> void:
 	await _check_fit("память")
 	await _snap("/tmp/shots/h_memory.png")
 	HeroStore.wipe()
+
+
+## Задание касаниями: выбрать остров, дойти, разобрать завал, закрыть игру посреди дела, увидеть воду, уплыть, прочитать итог.
+func _quest() -> void:
+	HeroStore.path = "user://test_heroes.json"
+	SortieSave.path = "user://test_sortie.dat"
+	SortieSave.clear()
+	HeroStore.wipe()
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	seed(7)
+	var st := HeroStore.load_saved()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 5:
+		st.summon(rng)
+	for h: Dictionary in st.list:   # крепкие, чтобы дошли до конца
+		h.level = 5
+	st.save()
+	main.heroes()
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "лагерь")
+	await _press("Люди")
+	await _frames(3)
+	await _press(Content.isles.falls_s.name)
+	await _frames(3)
+	await _check_fit("выбор острова")
+	await _snap("/tmp/shots/q_pick.png")
+	await _press("На «%s»" % Content.isles.falls_s.name)
+	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка с заданием")
+	await _check_fit("задание")
+	await _snap("/tmp/shots/q_start.png")
+	await _press("Уйти с острова")
+	await _frames(3)
+	await _check_fit("уйти с острова")
+	await _snap("/tmp/shots/q_leave.png")
+	await _press("Остаться")
+	await _run_quest(func(so: Sortie) -> bool: return so.time > 12.0)
+	await _snap("/tmp/shots/q_walk.png")
+	await _run_quest(func(so: Sortie) -> bool: return Quest.part(so) > 0.3)
+	await _snap("/tmp/shots/q_work.png")
+	var b: SortieScreen = main.screen
+	b.keep()
+	main.menu()
+	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню посреди задания")
+	main.heroes()
+	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "задание продолжилось")
+	b = main.screen
+	print("ok работа не пропала: %.2f" % Quest.part(b.so) if Quest.part(b.so) > 0.3 and b.world.data.id == "falls_s" else "FAIL работа пропала")
+	b.toggle_pause()
+	await _run_quest(func(so: Sortie) -> bool: return so.quest.won)
+	await get_tree().create_timer(3.0).timeout
+	await _snap("/tmp/shots/q_water.png")
+	await _run_quest(func(so: Sortie) -> bool: return so.heroes.any(func(o: Body) -> bool: return o.aboard))
+	await _snap("/tmp/shots/q_boat.png")
+	await _run_quest(func(so: Sortie) -> bool: return so.result != 0)
+	print("ok задание сделано" if b.so.won() else "FAIL задание не сделано")
+	await _until(func() -> bool: return main.get_children().any(func(n: Node) -> bool: return n is SortieResult), "итог задания")
+	await _check_fit("итог задания")
+	await _snap("/tmp/shots/q_result.png")
+	print("ok остров спасён" if HeroStore.load_saved().done == ["falls_s"] else "FAIL остров не записан")
+	await _press("К людям")
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "снова лагерь")
+
+
+## Прокручивает вылазку без картинки до нужного мига и даёт камере догнать людей.
+func _run_quest(ok: Callable) -> void:
+	var b: SortieScreen = main.screen
+	b.set_process(false)
+	while b.so.result == 0 and not ok.call(b.so):
+		b.so.step(1.0 / 60.0)
+	b.set_process(true)
+	await get_tree().create_timer(1.5).timeout

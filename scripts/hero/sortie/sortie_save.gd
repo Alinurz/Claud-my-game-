@@ -4,7 +4,7 @@ extends RefCounted
 ## Хранится всё состояние целиком, поэтому продолжение совпадает с вылазкой без перерыва до мелочей.
 
 const PATH := "user://sortie.dat"
-const VERSION := 6
+const VERSION := 7
 const SKIP := ["data", "isle", "rng", "heroes", "foes", "shots", "waves"]
 static var path := PATH
 
@@ -24,7 +24,7 @@ static func _plain(o: Object) -> Dictionary:
 	return out
 
 
-static func pack(so: Sortie, place: String) -> Dictionary:
+static func pack(so: Sortie) -> Dictionary:
 	# погибшие враги уже убраны из списка, но на них ещё может ссылаться стрела или прицел
 	var all: Array[Body] = so.heroes + so.foes
 	var more: Array[Body] = []
@@ -40,7 +40,7 @@ static func pack(so: Sortie, place: String) -> Dictionary:
 		var c := s.duplicate()
 		c.by = s.by.id if s.by else -1
 		shots.append(c)
-	return {"version": VERSION, "place": place, "own": _plain(so), "rng": so.rng.state, "shots": shots,
+	return {"version": VERSION, "place": so.start.place, "own": _plain(so), "rng": so.rng.state, "shots": shots,
 		"heroes": so.heroes.map(_plain), "foes": so.foes.map(_plain), "ghosts": more.map(_plain)}
 
 
@@ -82,11 +82,11 @@ static func unpack(so: Sortie, d: Dictionary) -> void:
 	so.rng.state = d.rng
 
 
-static func write(so: Sortie, place: String) -> void:
+static func write(so: Sortie) -> void:
 	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
 	if f == null:
 		return
-	f.store_var(pack(so, place))
+	f.store_var(pack(so))
 	f.close()
 	DirAccess.rename_absolute(path + ".new", path)
 

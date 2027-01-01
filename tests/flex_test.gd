@@ -20,9 +20,9 @@ func _init() -> void:
 			var so := _team(data, s, 2)
 			for b in so.heroes:
 				b.craft = 0.1 if raw else 0.9
-			so.event.connect(func(k: String, _p: Vector3, w: Variant) -> void:
+			so.event.connect(func(k: String, at: Vector3, w: Variant) -> void:
 				if k == "miss" and w is Body and w.team == 0: got.miss += 1
-				if k == "hit" and w[0] and w[0].team == 0: got.blow += 1
+				if k == "hit" and w[0] and w[0].team == 0 and w[0].v3().distance_to(at) < 1.8: got.blow += 1   # только ближний бой: промах стрелы и камня нигде не считается
 				if k == "stumble" and w.team == 0: got.slip += 1
 				if k == "scheme": plans[w] = int(plans.get(w, 0)) + 1)
 			var was := {}

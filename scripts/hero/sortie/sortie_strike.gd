@@ -38,6 +38,8 @@ static func act(so: Sortie, b: Body, dt: float) -> void:
 			SortieMove.body(so, b, Vector2.ZERO, dt)
 			if k >= 1.0:
 				SortieHurt.revive(so, b, b.mend)
+		"work":
+			Quest.stroke(so, b, dt)
 		"block", "parry", "absorb", "recoil", "tug":
 			SortieMove.body(so, b, Vector2.ZERO, dt)
 		"stoop":
@@ -60,8 +62,7 @@ static func _swing(so: Sortie, b: Body, k: float, dt: float) -> void:
 		if b.foe and not b.foe.dead and k < at * 0.65:   # дальше направление уже не поправить
 			SortieMove.turn(b, b.foe.pos, dt)
 		var gap := 9.0 if b.foe == null else b.foe.pos.distance_to(b.pos) - b.foe.radius - b.radius
-		var u := absf((k / at - 0.25) / 0.375 - 1.0)   # шаг в удар плавно нарастает и гаснет
-		SortieMove.body(so, b, b.dir() * (float(m.step) / (b.act_len * at * 0.75) * 1.5 * (1.0 - u * u)) if u < 1.0 and gap > 0.12 else Vector2.ZERO, dt)
+		SortieMove.body(so, b, b.dir() * (float(m.step) / (b.act_len * at * 0.55)) if k > at * 0.45 and gap > 0.12 else Vector2.ZERO, dt)
 		return
 	if not b.struck:
 		b.struck = true

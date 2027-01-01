@@ -127,21 +127,27 @@ func heroes(store: HeroStore = null, news := []) -> void:
 	_cover(0.0)
 
 
+## Небо у каждой земли своё, у остальных островов usual.
+func sky_of(id: String, usual: String) -> String:
+	return Content.lands.lands[Content.lands.isles[id].land].sky if Content.lands.isles.has(id) else usual
+
+
 ## Вылазка пятёрки. Погибшие погибают навсегда, итог пишется сразу.
 func sortie(store: HeroStore, team: Array, saved := {}) -> void:
-	await open_world(Content.place, "tide")
+	var place: String = saved.get("place", store.isle)
+	await open_world(place, sky_of(place, "tide"))
 	var b := SortieScreen.new()
 	_set_screen(b)
 	b.setup(world, team, randi(), store.threat(), saved, store.level)
 	b.so.event.connect(func(kind: String, _at: Vector3, who: Variant) -> void:
 		if kind == "death" and who.team == 0:
-			store.bury(who)
+			store.bury(who, place)
 			b.keep())
 	b.keep()
 	_cover(0.0)
 	var so: Sortie = await b.finished
-	var got := store.settle(so, Content.place)
-	var news := Camp.new(store).evening(so, Content.place)
+	var got := store.settle(so)
+	var news := Camp.new(store).evening(so)
 	SortieSave.clear()
 	var res := SortieResult.new()
 	add_child(res)
@@ -179,8 +185,7 @@ func _trial_fight() -> void:
 
 
 func walk(told := "", id := "island_01") -> void:
-	var land: String = Content.lands.isles.get(id, {}).get("land", "")
-	await open_world(id, Content.lands.lands[land].sky if land else "clear")
+	await open_world(id, sky_of(id, "clear"))
 	var w := WalkScreen.new()
 	_set_screen(w)
 	w.setup(self)

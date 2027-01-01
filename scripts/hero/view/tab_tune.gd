@@ -78,7 +78,7 @@ static func lab(s: HeroesScreen, all: Control) -> void:
 			s.store.set_rules(s.store.rules)
 			s.store.save()
 			s.refresh()))
-	q.add_child(Ui.wrap("Опасность выбирается на вкладке «Люди», открыты все ступени. Остров пока один, «%s»." % Content.isles[Content.place].name, Ui.SOFT))
+	q.add_child(Ui.wrap("Остров и опасность выбираются на вкладке «Люди», открыты все ступени.", Ui.SOFT))
 	body.add_child(Ui.framed(q))
 	body.add_child(Ui.button("Начать мастерскую заново", func() -> void:
 		var old := s.store.rules

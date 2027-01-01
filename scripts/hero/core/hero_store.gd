@@ -10,7 +10,7 @@ static var FREE_EVERY := int(Content.economy.free_hours) * 3600
 static var PITY := int(Content.economy.pity)                    ## после стольких 1★ подряд следующий не ниже 2★
 static var MAX_LEVEL := int(Content.economy.max_level)
 
-const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done", "camp", "depth", "level", "rules"]
+const FIELDS := ["list", "fallen", "team", "crystals", "dry", "free_at", "runs", "lost", "done", "camp", "depth", "level", "rules", "isle"]
 
 static var path := PATH
 static var _place := ""
@@ -26,6 +26,7 @@ var runs := 0
 var lost := 0                 ## провалов подряд
 var depth := 0                ## самая высокая пройденная опасность
 var level := 1                ## выбранная опасность следующей вылазки
+var isle: String = Content.place  ## выбранный остров следующей вылазки
 var rules: Dictionary = {}    ## регуляторы, см. HeroRules
 var done: Array = []          ## пройденные острова
 var camp: Dictionary = {}     ## жизнь лагеря между вылазками, см. Camp
@@ -170,17 +171,18 @@ func toggle(id: int) -> void:
 
 
 ## Записывает итог вылазки. Погибшие уходят навсегда.
-func settle(so: Sortie, isle: String) -> Dictionary:
+func settle(so: Sortie) -> Dictionary:
+	var place: String = so.start.place
 	runs += 1
 	var got := {"crystals": 0, "ups": [], "dead": [], "safe": []}
-	var won := so.result > 0
+	var won := so.won()
 	var eco := Content.economy
 	got.crystals = so.kills / int(eco.kills_per_crystal)
 	if won:
-		got.crystals += int(eco.win) + int(eco.per_level) * (so.level - 1) + int(eco.per_alive) * so.heroes.filter(func(b: Body) -> bool: return b.aboard).size() + (0 if done.has(isle) else int(eco.first_time))
+		got.crystals += int(eco.win) + int(eco.per_level) * (so.level - 1) + int(eco.per_alive) * so.heroes.filter(func(b: Body) -> bool: return b.aboard).size() + (0 if done.has(place) else int(eco.first_time))
 		lost = 0
-		if not done.has(isle):
-			done.append(isle)
+		if not done.has(place):
+			done.append(place)
 		if so.level > depth:   # следующая вылазка сама предлагает новую ступень
 			depth = so.level
 			level = mini(depth + 1, int(eco.levels))
@@ -190,7 +192,7 @@ func settle(so: Sortie, isle: String) -> Dictionary:
 	for b in so.heroes:
 		if not b.aboard:
 			got.dead.append(b)
-			bury(b)
+			bury(b, place)
 			continue
 		var h := by_id(b.hero.id)
 		_learned(h, b)
@@ -231,14 +233,14 @@ static func _learned(h: Dictionary, b: Body) -> void:
 
 
 ## Смерть записывается сразу: закрыв игру посреди вылазки, погибшего не вернуть.
-func bury(b: Body) -> void:
+func bury(b: Body, place: String) -> void:
 	var h := by_id(b.hero.id)
 	if h.is_empty():
 		return
 	_learned(h, b)
 	h.kills += b.kills
 	h.saved += b.saves
-	h["end"] = last_minutes(b)
+	h["end"] = last_minutes(b, place)
 	b.hero = h
 	fallen.append(h)
 	list.erase(h)
@@ -259,12 +261,12 @@ static func need(level: int) -> int:
 
 
 ## Последние минуты для памяти.
-static func last_minutes(b: Body) -> String:
+static func last_minutes(b: Body, place: String) -> String:
 	var f: bool = b.hero.fem
 	if b.last_foe.begins_with("остал"):
-		return "%s %s, когда лодка ушла." % ["Осталась" if f else "Остался", Content.isles[Content.place].where]
+		return "%s %s, когда лодка ушла." % ["Осталась" if f else "Остался", Content.isles[place].where]
 	var by: String = Content.foes.get(b.last_foe, {}).get("one", {"огонь": "огонь", "обрыв": "обрыв"}.get(b.last_foe, "Прилив"))
-	var t := "%s %s. Последний враг: %s." % ["Погибла" if f else "Погиб", Content.isles[Content.place].where, by]
+	var t := "%s %s. Последний враг: %s." % ["Погибла" if f else "Погиб", Content.isles[place].where, by]
 	if b.kills > 0:
 		t += " До этого %s врагов: %d." % ["повергла" if f else "поверг", b.kills]
 	if b.saves > 0:

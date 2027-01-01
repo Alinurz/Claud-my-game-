@@ -50,7 +50,7 @@ func keep() -> void:
 
 
 ## Вылазка кончилась. so: что было на самом деле. Возвращает записи вечера, самые важные первыми.
-func evening(so: Sortie, place: String) -> Array:
+func evening(so: Sortie) -> Array:
 	# игру сворачивали посреди вылазки: остальные в лагере тем временем жили
 	store.camp.report = {}
 	catch_up(so.heroes.map(func(b: Body) -> int: return b.hero.id))
@@ -64,8 +64,8 @@ func evening(so: Sortie, place: String) -> Array:
 		if b.aboard:
 			p.runs += 1
 			p.m.trust = clampf(p.m.trust + b.trust_d, 0.0, 1.0)
-	var won := so.result > 0
-	var where: String = Content.isles[place].name
+	var won := so.won()
+	var where: String = Content.isles[so.start.place].name
 	for i in team.size():
 		var p := team[i]
 		var b := so.heroes[i]

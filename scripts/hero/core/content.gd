@@ -8,7 +8,8 @@ static var usual: Dictionary = _read("traits").usual       ## человек б�
 static var traits: Dictionary = _read("traits").list
 static var people: Dictionary = _read("people")
 static var isles: Dictionary = _read("isles")
-static var place: String = isles.keys()[0]       ## пока остров вылазки один
+static var quest: Dictionary = _read("quest")   ## как пятёрка идёт к цели, работает и ждёт своих
+static var place: String = isles.keys()[0]       ## здесь стоит лагерь
 static var economy: Dictionary = _read("economy")
 static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
@@ -163,12 +164,23 @@ static func problems() -> Array[String]:
 	if people.memory.size() != economy.stars.size():
 		bad.append("описаний памяти не столько же, сколько звёзд")
 	for i: String in isles:
-		var t := -1.0
-		for w: Array in isles[i].waves:
-			if w[0] < t or not isles[i].sides.has(w[1]):
-				bad.append("остров %s: волна на %s с" % [i, w[0]])
-			t = w[0]
-			for c: String in w[2]:
-				if not foes.has(c):
-					bad.append("остров %s: нет врага %s" % [i, c])
+		var job: Dictionary = isles[i].get("quest", {})
+		var flows: Array = [isles[i].waves] + job.get("steps", []).map(func(s: Dictionary) -> Array: return s.get("waves", []))
+		if not job.is_empty():
+			flows.append(job.guards.map(func(g: Array) -> Array: return [0, g[0], g[1]]))
+			if job.steps.size() < 2 or job.steps[-1].do != "leave":
+				bad.append("остров %s: задание не кончается уходом к лодке" % i)
+		for list: Array in flows:
+			_waves(i, list, bad)
 	return bad
+
+
+static func _waves(i: String, list: Array, bad: Array[String]) -> void:
+	var t := -1.0
+	for w: Array in list:
+		if w[0] < t or not isles[i].sides.has(w[1]):
+			bad.append("остров %s: волна на %s с" % [i, w[0]])
+		t = w[0]
+		for c: String in w[2]:
+			if not foes.has(c):
+				bad.append("остров %s: нет врага %s" % [i, c])

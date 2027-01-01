@@ -35,7 +35,8 @@
 | потеря и подбор оружия, камни | `sortie/scramble.gd`, `view/litter_view.gd`; `tools`, `finds`, `loss` в `combat.json` |
 | таран, заложник, прыжок, земля в глаза | `sortie/despair.gd`; `despair` в `combat.json` |
 | шесть земель и 18 островов: вид, предметы, места под задания | docs/LANDS.md: `lands.json`, `tools/art/plans/*.json`, `lands.py`, `landprops.py` |
-| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Content.place` |
+| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; лагерь стоит на `Content.place`, остров вылазки: `HeroStore.isle` |
+| задание острова: шаги, шум, завал, вода | docs/LANDS.md «Задание острова»: `isles.json`, `quest.json`, `sortie/quest.gd`, `view/quest_view.gd` |
 | цвета, размеры кнопок и надписей, брызги | `look.json`, в коде `Look.color`, `Look.px`, `Look.puff` |
 | звук и случай, когда он играет, громкость | `sounds.json`, в коде `Sfx.play("случай")` |
 | погода и свет | `weather.json` |

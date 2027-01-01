@@ -129,7 +129,7 @@ func _save() -> void:
 	so.foes[0].pos = so.heroes[0].pos + Vector2(0.6, 0)
 	Despair._do(so, so.heroes[0], "grab", so.foes)
 	var back := _start("trial", ["mercenary", "farmer"], {}, 1)
-	SortieSave.unpack(back, str_to_var(var_to_str(SortieSave.pack(so, Trial.ISLE))))
+	SortieSave.unpack(back, str_to_var(var_to_str(SortieSave.pack(so))))
 	_ok(back.heroes[1].tool == "" and back.litter.size() == so.litter.size(), "запись помнит потерянное оружие")
 	_ok(back.heroes[0].held == back.foes[0] and back.foes[0].held_by == back.heroes[0], "запись помнит, кто кого держит")
 

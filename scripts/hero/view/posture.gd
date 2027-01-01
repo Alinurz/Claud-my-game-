@@ -10,6 +10,8 @@ static func clip_of(b: Body) -> String:
 			if b.aim in ["head", "neck"]:
 				return "parry_high"
 			return "parry_low" if b.aim in Flesh.LEGS else "parry"
+		"work":
+			return "chop"
 		"absorb":
 			return "absorb" if Flesh.shielded(b) else "yield"
 	return String(Duel.MOVES.get(b.act, {}).get("clip", b.act))
@@ -85,9 +87,9 @@ static func hauling(g: PackedVector3Array, b: Body, clock: float) -> void:
 
 
 ## Лезет через край острова: снизу вдоль обрыва, руки перехватывают по очереди, потом шаг на землю.
-static func climbing(b: Body, r: HeroRig, camp: Vector2) -> Transform3D:
+static func climbing(b: Body, r: HeroRig) -> Transform3D:
 	var k := clampf(1.0 - b.climb / SortieFoe.CLIMB, 0.0, 1.0)
-	var out := (b.pos - camp).normalized()
+	var out := -b.dir()
 	var top := b.v3()
 	var low := top + Vector3(out.x, 0, out.y) * 0.85
 	var up := minf(k / 0.7, 1.0)

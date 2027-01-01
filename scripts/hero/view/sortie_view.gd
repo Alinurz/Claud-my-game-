@@ -20,6 +20,7 @@ var _stuck: Array = []
 var _fires: Array[CPUParticles3D] = []
 var _arrow: MultiMesh
 var _boat: Node3D
+var _quest: QuestView              ## завал, вода и цель, если на острове есть задание
 var fx := StrikeFx.new()           ## следы ударов, кровь, пыль
 var litter := LitterView.new()     ## брошенное оружие и летящие камни
 var ground := GroundFx.new()       ## следы, борозды, пыль и комья
@@ -67,7 +68,11 @@ func setup(s: Sortie, w: World) -> void:
 	_arrow = Draw.multi(self, FxShapes.arrow_mesh(), am, 6, true, false, false)
 	for i in 3:
 		_fires.append(FxShapes.fire_node(self, 0.8))
-	if not so.trial:
+	if Quest.on(so):
+		_quest = QuestView.new()
+		add_child(_quest)
+		_quest.setup(so, w)
+	elif not so.trial:
 		var camp := FxShapes.fire_node(self, 0.55)
 		camp.position = Vector3(so.camp.x, so.data.height_at(so.camp) + 0.12, so.camp.y)
 		camp.emitting = true
@@ -100,6 +105,8 @@ func present(dt: float) -> void:
 	fx.present(dt * slow)
 	ground.present(dt * slow)
 	litter.present(dt * slow)
+	if _quest:
+		_quest.present(dt * slow)
 	_uncover_t -= dt
 	if _uncover_t <= 0.0:
 		_uncover_t = 0.15
@@ -232,7 +239,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		r.pose[HeroRig.TURN].y -= TAU
 	r.goal = g
 	if b.climb > 0.0:
-		xf = Posture.climbing(b, r, so.camp)
+		xf = Posture.climbing(b, r)
 	if r.get_meta("lifted", false) != (b.carrier != null):   # подняли или положили: переносят, а не перескакивает
 		r.set_meta("lifted", b.carrier != null)
 		_shift[b] = r.position - xf.origin
@@ -512,6 +519,13 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			Sfx.play("tide_horn")
 		"boat":
 			Sfx.play("boat")
+		"work":
+			ground.fling(at, -(who as Body).dir())
+			Sfx.at("work", at)
+		"spring":
+			fx.puff(at + Vector3(0, 0.3, 0), "tide")
+			shaken.emit(0.5)
+			Sfx.play("tide_splash")
 
 
 ## Тело отвечает тем местом, куда попали.

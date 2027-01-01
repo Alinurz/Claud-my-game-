@@ -96,6 +96,8 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 	if b.goal != Vector2.INF and b.pos.distance_to(b.goal) > 0.35:
 		SortieMove.walk(so, b, b.goal, dt, {"idle": 0.45 if so.foes.is_empty() else 0.9, "rest": 1.1, "flee": 1.3, "go": 1.2}.get(b.plan, 1.0))
 		return
+	if Quest.toil(so, b):
+		return
 	if b.plan == "rest" and b.hp < b.max_hp * 0.5:
 		b.hp += dt * 1.6
 	var f := so.nearest(so.foes, b.pos, Sortie.SEE)
@@ -182,7 +184,7 @@ static func duel(so: Sortie, b: Body, dt: float) -> void:
 	var crush := Crew.squeeze(so.heroes, b, f)
 	if absf(crush) > 0.15:   # двое на одного: расходятся по сторонам
 		side = -signf(crush) * 1.6
-	if l > stand + 0.35 or b.cool <= 0.0 and l > span:
+	if l > stand + 0.35 or SortieMove.apart_by_cliff(b, f) or b.cool <= 0.0 and l > span:
 		# к врагу подходят не строем, а каждый со своей стороны
 		SortieMove.walk(so, b, f.pos + d.orthogonal().normalized() * (0.55 * side if l > 1.4 else 0.0) - d.normalized() * span * 0.85, dt, 1.15)
 	else:

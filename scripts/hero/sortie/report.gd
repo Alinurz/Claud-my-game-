@@ -10,7 +10,7 @@ static var snaps: Array = []      ## последние снимки вылаз�
 
 ## Снимок раз в 8 секунд; хранятся два последних.
 static func snap(so: Sortie) -> void:
-	snaps.append(SortieSave.pack(so, Content.place))
+	snaps.append(SortieSave.pack(so))
 	if snaps.size() > 2:
 		snaps.pop_front()
 

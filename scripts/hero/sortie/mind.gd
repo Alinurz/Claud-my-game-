@@ -38,6 +38,8 @@ static func think(s: Sortie, b: Body) -> void:
 		return
 	var near := s.nearest(s.foes, b.pos, s.SEE)
 	var gap := near.pos.distance_to(b.pos) if near else 99.0
+	if near and SortieMove.apart_by_cliff(b, near):   # под обрывом он пока не страшен
+		gap += 3.0
 	_weakness(s, b, near)
 	var part := b.hp / b.max_hp
 	var soul := b.soul
@@ -53,7 +55,7 @@ static func think(s: Sortie, b: Body) -> void:
 		list.save = [0.7 + hurt[0], "там друг, %s" % o.hero.name if friend else "не бросает раненых" if t != "" else "рядом раненый, %s" % o.hero.name, "" if friend else t, o]
 	if soul.steady < 0.5 and (b.fear > 1.0 or b.plan == "flee" and b.fear > 0.7):
 		list.flee = [1.45 + b.fear, b.dread if b.dread != "" else "страх сильнее", cause(b, "alarm"), null]
-	if part < soul.rest and gap < 5.0 and s.count(s.heroes, b.pos, 99.0) > 1 and b.rage <= 0.0:
+	if part < soul.rest and gap < (7.0 if b.wish == "rest" else 5.0) and s.count(s.heroes, b.pos, 99.0) > 1 and b.rage <= 0.0 and not _last(s, near):
 		var t := cause(b, "rest")
 		list.rest = [1.3 + (soul.rest - part) * 1.5, "бережёт себя" if t != "" else "еле стоит на ногах", t, null]
 	var z := s.shunned(b, b.pos, 0.5 if b.wish == "avoid" else 0.0)
@@ -63,13 +65,18 @@ static func think(s: Sortie, b: Body) -> void:
 		list.leave = [1.25, "лодка не будет ждать", "", null]
 	var foe := _enemy(s, b, near, gap)
 	var post := Crew.post(s, b)
-	if post != Vector2.INF and Crew.rank(b) < 2:
+	if Quest.busy(s, b, gap):   # пока прикрывают, руки заняты делом
+		foe = null
+	elif post != Vector2.INF and Crew.rank(b) < 2:
 		foe = SortieHero.pick(s, b, s.crew.at, Crew.K.contact)
 	if foe:
 		list.fight = [1.0, "", "", foe]
-	if post != Vector2.INF and foe == null:   # стрелок бьёт из-за строя, как только достаёт
+	if post != Vector2.INF and foe == null and not Quest.hand(s, b):   # стрелок бьёт из-за строя, как только достаёт
 		var solo: float = b.soul.solo
 		list.line = [Crew.K.want + 0.2 * b.soul.rally - 0.45 * solo - (0.4 if b.rage > 0.0 else 0.0), "держит проход", "", post]
+	var duty := Quest.post(s, b)
+	if duty != Vector2.INF:
+		list.duty = [Quest.K.want, Quest.why(s, b), "", duty]
 	# сильнейшее желание
 	var best := "idle"
 	var top := -INF
@@ -118,6 +125,12 @@ static func think(s: Sortie, b: Body) -> void:
 			b.plan = "line"
 			b.foe = null
 			b.goal = c[3]
+		"duty":
+			b.plan = "work" if Quest.hand(s, b) else "line"
+			b.foe = null
+			b.goal = c[3]
+			if s.foes.is_empty() and s.time - s.spoke > 9.0 and s.rng.randf() < 0.1:
+				s.chat(b)
 		"leave":
 			b.ordered = "boat"
 			b.own_will = true
@@ -194,11 +207,18 @@ static func _patient(s: Sortie, b: Body, near: Body) -> Array:
 	return [top, best if top > (0.55 if near == null else 0.9) else null]
 
 
+## Остался один обычный враг, а своих хотя бы двое: раненые не прячутся от него, а добивают вместе.
+static func _last(s: Sortie, near: Body) -> bool:
+	return near != null and not Content.foe(near.cls, "big") and Quest.awake(s).size() == 1 and s.count(s.heroes, near.pos, 99.0) > 1
+
+
 static func _enemy(s: Sortie, b: Body, near: Body, gap: float) -> Body:
 	# держатся друг друга: гонятся недалеко, смелые дальше остальных
 	var leash: float = b.soul.leash
 	if b.style == "bow" or Content.job(b.trade, "support"):
 		leash += 1.5
+	if b.wish == "fight":   # уже погнался: не бросает на полдороге и не мечется
+		leash += 2.0
 	var f := SortieHero.pick(s, b, (b.pos + s.middle(b)) * 0.5, leash)
 	return f if f else near if gap < 2.6 else null
 

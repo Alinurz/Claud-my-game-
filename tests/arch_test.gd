@@ -74,6 +74,11 @@ func _looks(bad: Array) -> void:
 		var name := m.get_string(4) if m.get_string(3) else m.get_string(2)
 		if not tables[kind].has(name):
 			bad.append("%s «%s» нет в таблице" % [kind, name])
+	var cloud := RegEx.create_from_string("fx\\.puff\\([^\n]*?\"(\\w+)\"(?: if .* else \"(\\w+)\")?")
+	for m: RegExMatch in cloud.search_all(all):
+		for name in [m.get_string(1), m.get_string(2)]:
+			if name != "" and not tables.puff.has(name):
+				bad.append("облако «%s» нет в таблице" % name)
 	for cue: String in Content.sounds.cues:
 		if not Content.sounds.files.has(Content.sounds.cues[cue][0]):
 			bad.append("случай «%s» зовёт звук, которого нет" % cue)

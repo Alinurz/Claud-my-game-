@@ -58,7 +58,7 @@ func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, lev
 	w.camera.view(0.0, deg_to_rad(41), 7.5, Vector3(so.camp.x, 0, so.camp.y + 2.0))
 	_build()
 	view.present(0.016)
-	_tell("" if so.trial else "Лодка в пути. Показывайте им путь, решать будут сами" if saved.is_empty() else "Вылазка продолжается", 5.0)
+	_tell("" if so.trial else so.isle.quest.about if Quest.on(so) and saved.is_empty() else "Лодка в пути. Показывайте им путь, решать будут сами" if saved.is_empty() else "Вылазка продолжается", 5.0)
 	if not saved.is_empty():
 		toggle_pause()
 
@@ -160,7 +160,7 @@ func _process(dt: float) -> void:
 func keep() -> void:
 	_kept = 0.0
 	if so.result == 0 and not demo:
-		SortieSave.write(so, Content.place)
+		SortieSave.write(so)
 		Report.snap(so)
 
 
@@ -220,11 +220,13 @@ func _words() -> void:
 		_goal.text = "Врагов осталось: %d" % so.foes.filter(func(f: Body) -> bool: return not f.dead).size()
 	elif so.boat_in:
 		_goal.text = "Лодка ждёт ещё %d с" % maxi(0, int(so.boat_left))
+	elif Quest.on(so):
+		_goal.text = ("Уходим к лодке" if so.quest.home else Quest.step(so).goal) + (": %d%%" % int(Quest.part(so) * 100.0) if Quest.step(so).do == "work" else "")
 	else:
 		_goal.text = "Лодка будет через %d:%02d" % [int(so.boat_t) / 60, int(so.boat_t) % 60]
 	var some := so.heroes.any(func(b: Body) -> bool: return b.aboard)
 	_off.visible = so.boat_in and some and so.result == 0
-	_boat.text = "К лодке" if not chosen.is_empty() else "Все к лодке"
+	_boat.text = "Уйти с острова" if _early() else "К лодке" if not chosen.is_empty() else "Все к лодке"
 	_free.visible = so.heroes.any(func(b: Body) -> bool: return b.ordered != "" and b.up() and (chosen.is_empty() or chosen.has(b)))
 	_warn.text = "Отменить" if danger else "Опасное место"
 	_all.text = "Снять выбор" if not chosen.is_empty() else "Выбрать всех"
@@ -276,10 +278,14 @@ func _on_said(b: Body, mood: String, gist: String) -> void:
 	t.tween_callback(l.queue_free)
 
 
-func _on_event(kind: String, _at: Vector3, who: Variant) -> void:
+func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 	match kind:
 		"tide" when not so.trial:
-			_tell("Прилив выносит врагов: %s" % {"w": "слева, с запада", "e": "справа, с востока", "n": "со скал, с севера", "s": "с юга, у корабля"}[who], 4.0)
+			_tell(("На шум лезут враги: %s" if Quest.on(so) and not so.quest.won else "Прилив выносит врагов: %s") % {"w": "слева, с запада", "e": "справа, с востока", "n": "со скал, с севера", "s": "с юга"}[who], 4.0)
+		"spring":
+			_tell("Завал разобран, вода возвращается!", 6.0)
+			_hand = view._clock
+			world.camera.fly_to(at + Vector3(-3.5, 0.0, 1.0), world.camera.yaw, world.camera._pitch_t, 9.0)
 		"boat":
 			_tell("Лодка у пристани! Все, кого успеете", 6.0)
 		"trait":
@@ -360,7 +366,16 @@ func _pick_all() -> void:
 	chosen = [] if not chosen.is_empty() else so.heroes.filter(func(b: Body) -> bool: return b.up() and b.board <= 0.0)
 
 
+## Задание ещё не сделано: уйти можно, но остров останется неспасённым.
+func _early() -> bool:
+	return Quest.on(so) and not so.quest.won and not so.quest.home and chosen.is_empty()
+
+
 func _to_boat() -> void:
+	if _early():
+		_dialog("Уйти с острова?", so.isle.quest.ask, [["Остаться", Ui.TEAL, func() -> void: pass], ["Уходим", Ui.CORAL, so.home]])
+		paused = true
+		return
 	_sign("boat", "К лодке!" if so.boat_in else "К пристани")
 
 

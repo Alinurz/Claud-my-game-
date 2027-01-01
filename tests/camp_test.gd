@@ -42,14 +42,14 @@ func _init() -> void:
 		so.setup(map, st.crew(), s * 100 + r, st.threat(), "shore_01", st.level)
 		while so.result == 0 and so.time < 400.0:
 			so.step(1.0 / 60.0)
-		var got := st.settle(so, "shore_01")
+		var got := st.settle(so)
 		if so.result < 0 or got.dead.size() >= 3:   # тяжело: бот спускается на ступень ниже
 			st.level = maxi(1, so.level - 1)
 		else:   # выше идёт, когда пятёрка окрепла
 			var mean: float = so.heroes.reduce(func(x: float, b: Body) -> float: return x + int(b.hero.level), 0.0) / so.heroes.size()
 			st.level = clampi(int(mean + 0.7), 1, st.depth + 1)
 		camp = Camp.new(st)
-		var eve := camp.evening(so, "shore_01")
+		var eve := camp.evening(so)
 		sum.won += 1 if so.result > 0 else 0
 		sum.dead += got.dead.size()
 		sum.empty += 1 if eve.is_empty() else 0
