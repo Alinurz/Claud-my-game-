@@ -178,11 +178,24 @@ static func problems() -> Array[String]:
 		var flows: Array = [isles[i].waves] + job.get("steps", []).map(func(s: Dictionary) -> Array: return s.get("waves", []))
 		if not job.is_empty():
 			flows.append(job.guards.map(func(g: Array) -> Array: return [0, g[0], g[1]]))
+			for s: Dictionary in job.steps:
+				if s.do not in ["council", "reach", "work", "hold", "leave"]:
+					bad.append("остров %s: нет такого шага %s" % [i, s.do])
+				if s.do == "council":
+					for w: Dictionary in s.ways:
+						flows.append(w.get("waves", []))
+					if s.ways.size() != 2 or s.ways.filter(func(w: Dictionary) -> bool: return w.get("bold", false)).size() != 1:
+						bad.append("остров %s: на совете нужны две дороги, одна из них смелая" % i)
 			if job.steps.size() < 2 or job.steps[-1].do != "leave":
 				bad.append("остров %s: задание не кончается уходом к лодке" % i)
 		for list: Array in flows:
 			_waves(i, list, bad)
 	return bad
+
+
+## Карта места: на одном острове бывает несколько заданий.
+static func map_of(id: String) -> String:
+	return isles[id].get("map", id) if isles.has(id) else id
 
 
 static func _waves(i: String, list: Array, bad: Array[String]) -> void:

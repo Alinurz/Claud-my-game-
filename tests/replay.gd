@@ -13,7 +13,7 @@ func _initialize() -> void:
 	print(FileAccess.get_file_as_string(a[0]).get_slice(Report.CUT, 0))
 	var from := float(a[1]) if a.size() > 1 else 0.0
 	var run: Dictionary = got.run
-	var d := IslandData.open(run.start.place)
+	var d := IslandData.open(Content.map_of(run.start.place))
 	print("Знаки: ", run.tape)
 	var so := Report.replay(run, d, 0)
 	_listen(so, from)

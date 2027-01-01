@@ -223,6 +223,12 @@ func home() -> void:
 	Quest.home(self)
 
 
+## Голос показывает дорогу, пока люди советуются.
+func hint(way: int) -> void:
+	_tape("way", [], Vector2(way, 0.0))
+	Council.hint(self, way)
+
+
 ## Удалась ли вылазка: кто-то вернулся, а задание, если оно было, сделано.
 func won() -> bool:
 	return result > 0 and (quest.is_empty() or quest.won)
@@ -250,6 +256,7 @@ func again(t: Array) -> void:
 		"free": order_free(list)
 		"off": cast_off()
 		"home": home()
+		"way": hint(int(t[3].x))
 		"abandon": abandon()
 		_:
 			var who: Body = null

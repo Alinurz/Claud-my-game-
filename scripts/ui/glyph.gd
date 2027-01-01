@@ -80,6 +80,9 @@ static func draw(ci: CanvasItem, kind: String, c: Vector2, u: float, k: Color = 
 			for i in 10:
 				p.append(Vector2.from_angle(-PI / 2 + i * PI / 5) * (12.0 if i % 2 == 0 else 5.2))
 			pl.call(p)
+		"flame":
+			pl.call([Vector2(0, -13), Vector2(5, -5), Vector2(8, 3), Vector2(6, 9), Vector2(0, 12), Vector2(-6, 9), Vector2(-8, 3), Vector2(-5, -2), Vector2(-3, -5)])
+			ci.draw_circle(c + Vector2(0, 6) * u, 3.4 * u, PAPER, true, -1, true)
 		"night":
 			ci.draw_circle(c, 10 * u, k, true, -1, true)
 			ci.draw_circle(c + Vector2(5, -4) * u, 8.5 * u, PAPER, true, -1, true)

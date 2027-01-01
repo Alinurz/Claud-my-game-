@@ -9,7 +9,7 @@ w() { XDG_DATA_HOME=$OUT/xdg_$1 timeout 400 xvfb-run -a -s "-screen 0 1560x720x2
 (t parse tests/parse_all.gd; t arch tests/arch_test.gd; t print0 tests/print_test.gd -- 0 4) &
 (t hero tests/hero_test.gd; t lab tests/lab_test.gd; t walk tests/walk_test.gd; t away tests/away_test.gd; t life tests/life_sim.gd -- check; t print1 tests/print_test.gd -- 1 4) &
 (t print2 tests/print_test.gd -- 2 4; t heed tests/mind_test.gd -- heed save) &
-(t print3 tests/print_test.gd -- 3 4; t traits tests/mind_test.gd -- fear care; t flex tests/flex_test.gd; t duel tests/duel_test.gd; t crew tests/crew_test.gd; t scramble tests/scramble_test.gd; t gait tests/gait_test.gd; t stuck tests/stuck_test.gd -- 1 12; t task tests/quest_test.gd -- 8) &
+(t print3 tests/print_test.gd -- 3 4; t traits tests/mind_test.gd -- fear care; t flex tests/flex_test.gd; t duel tests/duel_test.gd; t crew tests/crew_test.gd; t scramble tests/scramble_test.gd; t gait tests/gait_test.gd; t stuck tests/stuck_test.gd -- 1 12; t task tests/quest_test.gd -- 6; t night tests/quest_test.gd -- 6 isle=falls_s_night) &
 wait
 if [ "$1" = full ]; then
 	(t camp1 tests/camp_test.gd -- 1 12; t run tests/run_tests.gd; t lands tests/lands_test.gd) &
