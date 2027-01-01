@@ -291,10 +291,8 @@ func _process(dt: float) -> void:
 	for i in _rigs.size():
 		var r := _rigs[i]
 		var g := HeroRig.rest(r.style)
-		r.gait(g, 0.0, false)
-		if fmod(_clock + i * 2.3, 11.0) < 1.6:
-			g[HeroRig.HEAD] += Vector3(0, 0.6 if i % 2 else -0.6, 0)
-			g[HeroRig.HAND_L] = Vector3(0.15, 0.33 + 0.05 * sin(_clock * 6.0), 0.13)
+		r.gait.move(r, g, Vector2.ZERO, 0.0, 0.0, false, dt)
+		r.gait.fidget(r, g)
 		r.goal = g
 		r.settle(dt)
 	for f in _folk:
@@ -302,7 +300,7 @@ func _process(dt: float) -> void:
 			CampScene.stroll(self, f, dt)
 	if _newcomer:
 		var g := HeroRig.rest(_newcomer.style)
-		_newcomer.gait(g, 0.0, false)
+		_newcomer.gait.move(_newcomer, g, Vector2.ZERO, 0.0, 0.0, false, dt)
 		_newcomer.stiff = 120.0
 		_newcomer.damp = 13.0
 		_newcomer.goal = g

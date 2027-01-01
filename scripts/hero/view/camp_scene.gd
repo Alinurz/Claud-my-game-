@@ -18,6 +18,7 @@ static func gather(s: HeroesScreen) -> void:
 	for i in crew.size():
 		var h: Dictionary = crew[i]
 		var r := HeroRig.create(h.look, HeroMaker.style(h))
+		r.gait = Gait.of(Stride.manners(Content.trades[h.trade], h.traits), h.id)
 		s.world.add_child(r)
 		s.world.weather.add_surface(r.mat)
 		var a := -1.2 + i * 0.62
@@ -32,13 +33,14 @@ static func gather(s: HeroesScreen) -> void:
 	for i in mini(rest.size(), 7):
 		var h: Dictionary = rest[i]
 		var r := HeroRig.create(h.look, HeroMaker.style(h))
+		r.gait = Gait.of(Stride.manners(Content.trades[h.trade], h.traits), h.id)
 		s.world.add_child(r)
 		s.world.weather.add_surface(r.mat)
 		var p := HeroesScreen.YARD + Vector2.from_angle(i * 1.3) * 0.55 if h.get("doing", {}).get("what", "") == "train" else CampScene.spot(s, i)
 		r.position = Vector3(p.x, s.world.data.height_at(p), p.y)
 		r.rotation.y = i * 1.9
 		r.snap()
-		s._folk.append({"h": h, "rig": r, "pos": p, "to": p, "wait": 1.5 + i, "walk": 0.0, "amp": 0.0, "still": false, "do": h.get("doing", {}).get("what", "")})
+		s._folk.append({"h": h, "rig": r, "pos": p, "to": p, "wait": 1.5 + i, "walk": 0.0, "pace": s.rng.randf_range(0.42, 0.68), "still": false, "do": h.get("doing", {}).get("what", "")})
 	s.aim()
 
 
@@ -77,27 +79,27 @@ static func stroll(s: HeroesScreen, f: Dictionary, dt: float) -> void:
 	var r: HeroRig = f.rig
 	var d: Vector2 = f.to - f.pos
 	var g := HeroRig.rest(r.style)
+	var v := Vector2.ZERO
 	if d.length() > 0.08:
-		f.pos += d.normalized() * minf(d.length(), dt * 0.7)
-		f.amp = lerpf(f.amp, 0.32, dt * 5.0)
-		f.walk += dt * 5.4
+		v = d.normalized() * minf(d.length() / maxf(dt, 0.001), f.pace)
+		f.pos += v * dt
+		f.walk += v.length() * dt * PI / Stride.length(v.length(), Vector2(0, 1), 1.0, r.gait.long)
 		r.rotation.y = lerp_angle(r.rotation.y, atan2(d.x, d.y), dt * 5.0)
 		r.position = Vector3(f.pos.x, lerpf(r.position.y, s.world.data.floor_at(f.pos, r.position.y + 0.3), minf(1.0, dt * 10.0)), f.pos.y)
 	else:
-		f.amp = lerpf(f.amp, 0.0, dt * 5.0)
 		f.wait -= dt
 		if f.wait <= 0.0:
 			f.wait = s.rng.randf_range(4.0, 11.0)
 			var to := CampScene.spot(s, s.rng.randi() % 7)
 			if s.world.data.clear_line(f.pos, r.position.y, to):
 				f.to = to
-	r.phase = f.walk
 	if f.do == "train":   # отрабатывает удар раз в пару секунд и никуда не ходит
 		f.wait = 9.0
 		f.walk += dt
 		var k := fmod(f.walk, 2.2)
 		g = r.clip({"bow": "shoot", "staff": "cast", "spear": "thrust"}.get(r.style, "chop" if int(f.walk / 2.2) % 3 == 0 else "slash"), k / 0.45) if k < 0.9 else HeroRig.guard(r.style)
-		r.phase = 0.0
-	r.gait(g, f.amp, false)
+	r.gait.move(r, g, v, r.rotation.y, f.walk, false, dt)
+	if v == Vector2.ZERO and f.do != "train":
+		r.gait.fidget(r, g)
 	r.goal = g
 	r.settle(dt)

@@ -1,0 +1,46 @@
+{
+	"stride": {"base": 0.085, "per": 0.17, "most": 0.44, "aside": 0.62, "back": 0.72},
+	"force": {"gain": 11.0, "brake": 8.0, "heavy": 0.6, "lean": 0.035, "skid": 6.0},
+	"modes": [
+		[0.0, {"stance": 0.66, "low": 0.012, "lean": 0.0, "bounce": 0.004, "twist": 0.06, "sway": 0.008, "roll": 0.03, "lift": 0.018, "arms": 0.02, "raise": 0.0, "wide": 0.05, "cape": 0.1}],
+		[0.6, {"stance": 0.6, "low": 0.016, "lean": 0.05, "bounce": 0.009, "twist": 0.14, "sway": 0.01, "roll": 0.05, "lift": 0.03, "arms": 0.075, "raise": 0.0, "wide": 0.046, "cape": 0.3}],
+		[1.15, {"stance": 0.43, "low": 0.022, "lean": 0.16, "bounce": -0.016, "twist": 0.2, "sway": 0.008, "roll": 0.05, "lift": 0.07, "arms": 0.085, "raise": 0.06, "wide": 0.042, "cape": 0.6}],
+		[1.9, {"stance": 0.33, "low": 0.022, "lean": 0.32, "bounce": -0.026, "twist": 0.3, "sway": 0.004, "roll": 0.04, "lift": 0.115, "arms": 0.12, "raise": 0.09, "wide": 0.034, "cape": 0.95}],
+		[2.8, {"stance": 0.27, "low": 0.018, "lean": 0.46, "bounce": -0.034, "twist": 0.36, "sway": 0.0, "roll": 0.03, "lift": 0.14, "arms": 0.15, "raise": 0.12, "wide": 0.028, "cape": 1.2}]
+	],
+	"manners": {
+		"quiet": {"low": 0.022, "lean": 0.1, "arms": -0.45, "bounce": -0.6, "look": 0.5, "soft": 1},
+		"heavy": {"low": 0.004, "sway": 0.7, "twist": 0.2, "arms": -0.25, "long": -0.06},
+		"brute": {"lean": 0.14, "sway": 1.4, "twist": 0.6, "arms": 0.5, "low": 0.008},
+		"hunter": {"low": 0.01, "arms": -0.3, "bounce": -0.3, "look": 0.6},
+		"field": {"lean": 0.05, "sway": 0.5, "arms": 0.25},
+		"sailor": {"sway": 1.5, "wide": 0.012, "arms": 0.15},
+		"robe": {"long": -0.18, "arms": -0.6, "bounce": -0.4, "sway": -0.3},
+		"swagger": {"lean": -0.08, "sway": 0.8, "twist": 0.5, "arms": 0.2},
+		"march": {"lean": -0.05, "sway": -0.5, "twist": -0.2, "arms": 0.35},
+		"prowl": {"lean": 0.12, "low": 0.01, "arms": 0.2, "look": 0.3},
+		"cringe": {"low": 0.018, "lean": 0.1, "arms": -0.4, "look": 1.0, "long": -0.1},
+		"wary": {"look": 0.8, "bounce": -0.2},
+		"merry": {"bounce": 0.7, "arms": 0.4, "lean": -0.03},
+		"gloomy": {"lean": 0.09, "arms": -0.35, "look": -0.5},
+		"proud": {"lean": -0.07, "twist": 0.15}
+	},
+	"stunts": {
+		"vault": {"len": 0.46, "span": 0.4, "from": 1.1, "high": 0.15, "clumsy": 0.3, "chance": 0.3, "breath": 0.06},
+		"trip": {"len": 0.55, "from": 1.5, "base": 0.012, "raw": 0.02, "fear": 0.05, "tired": 0.06, "leg": 0.12, "fall": 0.35},
+		"teeter": {"len": 0.75, "least": 1.0, "most": 2.5},
+		"pant": {"breath": 0.96, "till": 0.99, "least": 1.8, "calm": 5.0}
+	},
+	"habits": {
+		"stretch": {"time": 2.6, "pose": {"hand_l": [0.13, 0.58, -0.02], "chest": [-0.22, 0.0, 0.0], "head": [-0.25, 0.0, 0.0]}, "wave": ["chest", 2, 0.16, 2.4]},
+		"wipe": {"time": 3.2, "armed": true, "pose": {"hand_r": [-0.07, 0.29, 0.14], "weapon": [-0.35, 1.3, 0.0], "hand_l": [0.1, 0.33, 0.17], "head": [0.34, 0.15, 0.0], "shield": [0.0, -0.6, 0.0]}, "wave": ["hand_l", 0, 0.06, 7.0]},
+		"boot": {"time": 2.2, "pose": {"foot_l": [0.06, 0.13, 0.07], "hand_l": [0.08, 0.17, 0.11], "chest": [0.55, -0.15, 0.0], "head": [0.1, 0.0, 0.0], "root": [-0.03, -0.01, 0.0]}, "wave": ["foot_l", 1, 0.012, 14.0]},
+		"soil": {"free": true, "time": 2.8, "pose": {"root": [0.0, -0.12, 0.0], "foot_l": [0.07, 0.045, 0.1], "foot_r": [-0.06, 0.05, -0.12], "chest": [0.65, 0.0, 0.0], "head": [-0.2, 0.0, 0.0], "hand_l": [0.1, 0.1, 0.19]}, "wave": ["hand_l", 0, 0.03, 5.0]},
+		"brow": {"free": true, "time": 2.8, "pose": {"hand_l": [0.06, 0.5, 0.12], "chest": [0.06, 0.0, 0.0], "head": [-0.08, 0.0, 0.0]}, "wave": ["head", 1, 0.6, 1.6]},
+		"nape": {"free": true, "time": 1.9, "pose": {"hand_l": [0.07, 0.48, -0.06], "head": [0.16, 0.2, 0.1]}, "wave": ["hand_l", 1, 0.018, 13.0]},
+		"weight": {"time": 4.2, "pose": {"root": [0.03, -0.01, 0.0], "pelvis": [0.0, 0.0, 0.09], "chest": [0.0, 0.1, -0.1], "foot_r": [-0.085, 0.045, 0.05]}, "wave": ["head", 1, 0.25, 0.9]},
+		"stamp": {"time": 1.6, "pose": {"foot_r": [-0.055, 0.1, 0.02], "root": [0.02, 0.0, 0.0]}, "wave": ["foot_r", 1, 0.04, 9.0]},
+		"shrug": {"time": 1.5, "pose": {"hand_l": [0.18, 0.28, 0.04], "chest": [-0.08, 0.0, 0.0], "root": [0.0, 0.006, 0.0]}, "wave": ["chest", 1, 0.2, 5.0]}
+	},
+	"rest": {"every": 7.5, "often": 0.45}
+}

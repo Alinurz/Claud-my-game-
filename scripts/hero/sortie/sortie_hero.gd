@@ -21,6 +21,8 @@ static func pick(so: Sortie, b: Body, around: Vector2, r: float) -> Body:
 		v += b.soul.big if Content.foe(f.cls, "big") else 0.0
 		v += 1.2 if f == b.foe else 0.0
 		v += (1.0 - f.hp / f.max_hp) * b.soul.finish
+		if f.foe == b and f.turn_t > 0.0 and d < 2.4:   # мастер поворачивается к тому, кто выходит на него сейчас
+			v += float(SortieFoe.TURNS["switch"]) * b.craft
 		if f.foe and f.foe != b:
 			v += 0.8 if f.foe.hp < f.foe.max_hp * 0.5 else 0.2
 			v += 2.4 if f.foe.down else 0.0
@@ -93,6 +95,8 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 	if b.foe and not b.foe.dead and b.plan in ["fight", "boat", "flee", "rest"]:
 		duel(so, b, dt)
 		return
+	if b.plan in ["idle", "rest"] and Stride.tired(so, b):
+		return
 	if b.goal != Vector2.INF and b.pos.distance_to(b.goal) > 0.35:
 		SortieMove.walk(so, b, b.goal, dt, {"idle": 0.45 if so.foes.is_empty() else 0.9, "rest": 1.1, "flee": 1.3, "go": 1.2}.get(b.plan, 1.0))
 		return
@@ -105,7 +109,7 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 		SortieMove.turn(b, f.pos, dt)
 	elif b.plan == "idle" and b.talk_t <= 0.0 and so.rng.randf() < dt * 0.3:
 		b.face += so.rng.randf_range(-0.8, 0.8)
-	SortieMove.body(so, b, Vector2.ZERO, dt)
+	Stride.stand(so, b, dt)
 
 
 static func lift(so: Sortie, b: Body, o: Body) -> void:
@@ -131,8 +135,9 @@ static func board(so: Sortie, b: Body, dt: float) -> void:
 	b.face = lerp_angle(b.face, 0.0, dt * 8.0)
 	b.pos = so.pier.lerp(so.pier_end, minf(b.board, 1.0))
 	b.y = lerpf(b.y, 0.56, dt * 8.0)
+	b.run = Vector2(0, (so.pier_end - so.pier).length() * 0.42)
 	b.amp = 0.7
-	b.walk += dt * 9.0
+	Stride.tread(b, b.run, dt)
 	if b.board >= 1.0:
 		b.aboard = true
 		b.foe = null
@@ -234,7 +239,7 @@ static func shooter(so: Sortie, b: Body, f: Body, l: float, dt: float) -> void:
 		b.cool = 1.75 if b.style == "bow" else 1.7
 		_move(b, "shoot" if b.style == "bow" else "cast")
 		return
-	SortieMove.body(so, b, Vector2.ZERO, dt)
+	Stride.stand(so, b, dt)
 
 
 ## Приёмы ремёсел: то, чем каждый отличается.

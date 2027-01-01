@@ -24,7 +24,7 @@ var vel := PackedVector3Array()
 var goal := PackedVector3Array()
 var stiff := 260.0
 var damp := 22.0
-var phase := 0.0
+var gait := Gait.new()        ## как ходит этот человек
 var clock := 0.0
 var mat := ShaderMaterial.new()
 var length := 0.0             ## длина клинка от кисти
@@ -193,33 +193,6 @@ func clip(n: String, beat: float) -> PackedVector3Array:
 	for q in N:
 		out[q] = pa[q].lerp(pb[q], t)
 	return out
-
-
-## Шаг и бег поверх позы. amp 0 стоит, 1 бежит. side: шаг вбок относительно взгляда.
-func gait(p: PackedVector3Array, amp: float, ready: bool, side := 0.0) -> void:
-	if amp < 0.02:
-		var br := sin(clock * 2.1)
-		p[CHEST] += Vector3(0.012 * br, 0, 0)
-		p[ROOT] += Vector3(0.003 * sin(clock * 0.7), 0.0025 * br, 0)
-		p[HEAD] += Vector3(0.015 * sin(clock * 1.3), 0.05 * sin(clock * 0.43), 0)
-		p[HAND_R] += Vector3(0, 0.003 * br, 0)
-		p[HAND_L] += Vector3(0, 0.003 * br, 0)
-		return
-	var s := sin(phase)
-	var c := cos(phase)
-	var len := 0.05 + 0.105 * amp
-	var up := 0.03 + 0.06 * amp
-	var fwd := 1.0 - absf(side)
-	p[FOOT_L] = Vector3(0.05 + side * s * len, 0.045 + maxf(0.0, c) * up, s * len * fwd - 0.01)
-	p[FOOT_R] = Vector3(-0.05 - side * s * len, 0.045 + maxf(0.0, -c) * up, -s * len * fwd - 0.01)
-	p[ROOT] += Vector3(0.006 * c, absf(c) * 0.03 * amp - 0.012, 0)
-	p[PELV] += Vector3(0, -0.16 * s * amp, 0.05 * c)
-	p[CHEST] += Vector3(0.24 * amp, 0.24 * s * amp, 0)
-	p[HEAD] += Vector3(-0.16 * amp, -0.1 * s * amp, 0)
-	p[CAPE] += Vector3(0.75 * amp + 0.1 * sin(phase * 2.0), 0, 0)
-	if not ready:
-		p[HAND_R] += Vector3(0.01, 0.03 * amp, -s * 0.09 * amp + 0.02)
-		p[HAND_L] += Vector3(-0.02, 0.05 * amp, s * 0.09 * amp + 0.02)
 
 
 ## Мягко тянет тело к goal и пересчитывает кости.

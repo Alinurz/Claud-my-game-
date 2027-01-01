@@ -1,4 +1,5 @@
 {
+	"low": {"log": 0.2, "rock_b": 0.19, "barrels": 0.28},
 	"solid": {"pine_violet": 0.12, "tree_violet": 0.12, "pine_a": 0.12, "pine_b": 0.12, "pine_c": 0.14, "tree_a": 0.12, "tree_b": 0.12, "tree_gold": 0.12, "tree_pink": 0.12, "birch": 0.1, "pine_snow": 0.12, "tree_bare": 0.1, "tree_red": 0.12, "rock_a": 0.5, "rock_b": 0.28, "rock_c": 0.95, "tower": 1.0, "windmill": 0.95, "well": 0.34, "hay": 0.38, "barrels": 0.36, "broken_tower": 1.12, "campfire": 0.42, "crates": 0.5,
 		"crystal_a": 0.5, "crystal_b": 0.5, "crystal_c": 0.5, "ice_spike": 0.55, "basalt": 0.8, "vent": 0.95, "elder_young": 0.6, "fountain": 1.05, "lamp": 0.12, "shrine": 0.75, "obelisk": 0.45, "statue": 0.45, "signpost": 0.1},
 	"long": {

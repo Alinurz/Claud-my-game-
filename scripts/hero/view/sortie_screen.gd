@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal finished(so: Sortie)
 signal again                     ## «Проба оружия»: тот же бой ещё раз
+signal setting_changed(key: String, on: bool)
 signal left                      ## и выход к выбору бойцов
 
 const SLOWLY := 0.3           ## замедление по кнопке в «Пробе оружия»
@@ -18,6 +19,7 @@ var follow := true
 var chosen: Array = []
 var danger := false              ## следующее касание отметит опасное место
 static var haptics := true     ## вибрация в бою, настройка из прогулки
+var closeup: Closeup           ## приближение на приёмах мастера
 var demo := false              ## замер скорости: ничего не сохранять
 var _root: MarginContainer
 var _cards: Dictionary = {}
@@ -51,6 +53,7 @@ func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, lev
 		add_child(AutoQuality.new())
 	view.setup(so, w)
 	view.shaken.connect(w.camera.shake)
+	closeup = Closeup.new(view, w.camera)
 	so.said.connect(_on_said)
 	so.event.connect(_on_event)
 	w.camera.instant_taps = true
@@ -146,6 +149,9 @@ func _process(dt: float) -> void:
 	_kept += dt
 	if _kept > 8.0:
 		keep()
+	if not chosen.is_empty() or danger or _over:
+		closeup.stop()
+	closeup.present(dt)
 	_camera(dt)
 	_words()
 	if so.result != 0 and not _over:
@@ -464,12 +470,19 @@ func toggle_menu() -> void:
 		return
 	paused = true
 	if so.trial:
-		_dialog("Проба оружия", "", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Настроить", Ui.DEEP, func() -> void: left.emit()]])
+		_dialog("Проба оружия", "", [["Продолжить", Ui.TEAL, func() -> void: pass], _closer(), ["Настроить", Ui.DEEP, func() -> void: left.emit()]])
 		return
-	_dialog("Вылазка", "Игру можно просто закрыть: вылазка продолжится с этого места. Если что-то идёт странно, нажмите «Сообщить». Если бросить людей, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], ["Сообщить", Ui.DEEP, func() -> void:
+	_dialog("Вылазка", "Игру можно просто закрыть: вылазка продолжится с этого места. Если что-то идёт странно, нажмите «Сообщить». Если бросить людей, все, кто на берегу, погибнут.", [["Продолжить", Ui.TEAL, func() -> void: pass], _closer(), ["Сообщить", Ui.DEEP, func() -> void:
 		paused = true
 		_pause.icon = "play"
 		add_child(ReportCard.new(so))], ["Бросить их", Ui.CORAL, so.abandon]])
+
+
+## Кнопка меню: приближать ли камеру на приёмах мастера.
+func _closer() -> Array:
+	return ["Приближение: %s" % ("да" if Closeup.on else "нет"), Ui.DEEP, func() -> void:
+		setting_changed.emit("closeup", not Closeup.on)
+		_tell("Камера приближается на приёмах мастера" if Closeup.on else "Камера больше не приближается сама", 2.5)]
 
 
 func _dialog(title: String, text: String, list: Array) -> void:

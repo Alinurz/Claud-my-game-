@@ -15,6 +15,7 @@ static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
 static var foes: Dictionary = _read("foes")     ## враги вылазки: ум, умение, оружие, вид
 static var combat: Dictionary = _read("combat") ## удары, серии и общие числа боя
+static var gait: Dictionary = _read("gait")     ## походка: шаг и бег, манера ходить, заминки в пути, привычки стоя
 static var clips: Dictionary = _read("clips")   ## движения тела, см. HeroRig
 static var look: Dictionary = _read("look")     ## цвета, размеры и эффекты, см. Look
 static var sounds: Dictionary = _read("sounds") ## звуки и случаи, когда они играют
@@ -94,6 +95,14 @@ static func _scramble() -> Array[String]:   ## оружие, находки и �
 	return bad
 
 
+static func _gait() -> Array[String]:   ## манеры ходить
+	var bad: Array[String] = []
+	for o: Dictionary in trades.values() + traits.values() + foes.values():
+		if o.has("gait") and not gait.manners.has(o.gait):
+			bad.append("походка %s не описана в gait.json" % o.gait)
+	return bad
+
+
 static func problems() -> Array[String]:
 	var bad: Array[String] = []
 	for t: String in trades:
@@ -139,6 +148,7 @@ static func problems() -> Array[String]:
 		if combat.moves[m].has("next") and not combat.moves.has(combat.moves[m].next):
 			bad.append("удар %s: нет продолжения %s" % [m, combat.moves[m].next])
 	bad.append_array(_scramble())
+	bad.append_array(_gait())
 	for c: String in combat.reinforce:
 		if not foes.has(c):
 			bad.append("подкрепление: нет врага %s" % c)
