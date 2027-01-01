@@ -23,6 +23,7 @@ var reach := 1.0               ## во сколько раз остров бол
 var abyss := false             ## остров парит в туманной бездне, моря нет
 var map_origin := Vector2.ZERO
 var map_size := Vector2.ONE
+var cover: Array[Vector3] = [] ## кусты: в них прячутся
 var woods: Dictionary = {}     ## лесные клетки: пройти можно, но медленнее
 var bulky: Dictionary = {}     ## клетки, где посередине стоит телега, прилавок или колодец
 var blocked: Dictionary = {}   ## клетки, занятые постройками
@@ -30,6 +31,7 @@ var biome := "meadow"
 var bridges: Array = []        ## [{a, b, y, half}] - концы настила и его высота
 var solids: Array[Vector3] = []  ## круглые препятствия: x, z, радиус
 var _solid_grid: Dictionary = {}
+var _cover: Dictionary = {}    ## клетка метр на метр -> номера кустов
 var _low: Dictionary = {}       ## препятствие -> высота, если через него можно перемахнуть
 var ground_image: Image        ## есть только у островов, созданных на телефоне
 var shore_image: Image
@@ -140,6 +142,9 @@ static func from_dict(j: Dictionary) -> IslandData:
 			d._add_solid(Vector3(p[0], p[2], SOLID[kind] * p[4]), float(LOW.get(kind, 0.0)) * float(p[4]))
 			if kind in BUILDINGS or kind == "rock_c":
 				d._add_wall(Vector4(p[0], p[2], SOLID[kind] * p[4] * 0.85, (2.6 if kind != "rock_c" else 1.0) * p[4]))
+	for kind: String in Content.props.bushes:
+		for p: Array in d.props.get(kind, []):
+			d._add_cover(Vector3(p[0], p[1], p[2]))
 	for kind: String in LONG:
 		for p: Array in d.props.get(kind, []):
 			for i in range(1, LONG[kind].size()):
@@ -644,6 +649,25 @@ func walled(p: Vector2, up: float) -> bool:
 		if up < w.w and p.distance_squared_to(Vector2(w.x, w.y)) < w.z * w.z:
 			return true
 	return false
+
+
+func _add_cover(p: Vector3) -> void:
+	var k := Vector2i(floori(p.x), floori(p.z))
+	if not _cover.has(k):
+		_cover[k] = []
+	_cover[k].append(cover.size())
+	cover.append(p)
+
+
+## Номера кустов не дальше r от места p.
+func cover_around(p: Vector2, y: float, r: float) -> Array[int]:
+	var out: Array[int] = []
+	for x in range(floori(p.x - r), floori(p.x + r) + 1):
+		for z in range(floori(p.y - r), floori(p.y + r) + 1):
+			for i: int in _cover.get(Vector2i(x, z), []):
+				if absf(cover[i].y - y) < 0.6 and Vector2(cover[i].x, cover[i].z).distance_to(p) < r:
+					out.append(i)
+	return out
 
 
 func _add_solid(s: Vector3, low := 0.0) -> void:

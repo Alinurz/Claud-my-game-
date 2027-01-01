@@ -50,7 +50,7 @@
 		"work": ["thump", -15, 0.2],
 		"tide_splash": ["splash", -8, 0.5],
 		"tide_horn": ["horn", -14, 3.0],
-		"boat": ["order", -6, 1.0],
+		"birds": ["arrow", -15, 0.4], "boat": ["order", -6, 1.0],
 		"hit": ["stab", -5, 0.12],
 		"hit_heavy": ["thump", -5, 0.12]
 	}

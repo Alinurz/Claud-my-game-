@@ -63,6 +63,10 @@
 		"ring_chosen": "fff2cf",
 		"ring_danger": [0.9, 0.3, 0.22],
 		"ring_down": "e0483c",
+		"ring_hidden": [0.35, 0.72, 0.6, 0.8],
+		"sight_calm": [1.0, 0.86, 0.45, 0.34],
+		"sight_wary": [0.95, 0.36, 0.22, 0.5],
+		"bird": [0.34, 0.3, 0.36],
 		"ring_order": "ffd98a",
 		"rune": "4a4048",
 		"scroll_track": [0.29, 0.33, 0.38, 0.14],
@@ -195,7 +199,8 @@
 		"talk": "teal", "laugh": "mood_laugh", "joy": "mood_laugh", "sad": "mood_sad", "angry": "life_low", "alarm": "mood_alarm",
 		"help": "good", "pain": "life_bleeding", "refuse": "soft",
 		"fear": "feeling", "panic": "life_bleeding", "rage": "life_low", "brave": "gold",
-		"shun": "mood_alarm", "watch": "teal", "bold": "good", "deaf": "soft"
+		"shun": "mood_alarm", "watch": "teal", "bold": "good", "deaf": "soft",
+		"wonder": "mood_laugh", "spotted": "life_low", "hide": "good"
 	},
 	"closeup": {"craft": 0.6, "gap": 11.0, "hold": 1.15, "slow": 0.9, "size": 2.9, "turn": 0.45, "low": 0.62, "acts": ["toss", "leap", "spin", "slam", "shear", "reap", "cleave", "murder", "upper"], "disarm": ["twisted", "yanked", "snapped"]},
 	"ground": {

@@ -11,6 +11,7 @@ static func begin(b: Body, what: String, len: float) -> void:
 	b.act_len = len
 	b.struck = false
 	b.guard_t = 0.0
+	b.edge = 1.0
 
 
 static func roll(so: Sortie, b: Body, to: Vector2, k := 1.0) -> void:
@@ -120,7 +121,7 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 		if o.down and o != b.foe:
 			continue
 		hits += 1
-		var bare := Duel.open(o, b.pos)
+		var bare := Duel.open(o, b.pos) or Sight.unaware(so, o, b)
 		var pow := b.dmg * float(m.hurt) * (1.0 - 0.3 * Flesh.bad(b, "arm_r")) * so.rng.randf_range(0.92, 1.08) * (1.3 if b.rage > 0.0 else 1.0) * (float(Content.combat.open_hurt) if bare else 1.0)
 		var behind := absf(angle_difference(b.face, o.face)) < 1.0
 		if behind and Content.job(b.trade, "backstab"):
@@ -140,6 +141,8 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 		so.event.emit("many", b.v3(), b)
 	if hits == 0:
 		_missed(so, b, m)
+	else:   # тихо только одно: снять одним ударом того, кто не ждал
+		Sight.noise(so, b.pos, "body" if b.foe and b.foe.dead and b.sneak else "blow")
 
 
 ## Удар ушёл в пустоту: тяжёлое оружие и неумелые руки возвращаются в стойку дольше.
@@ -189,6 +192,8 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 	o.flash = 1.0
 	o.jolt = push * 0.12
 	o.jolt_t = 0.0
+	if a:
+		pow *= _caught(so, a, o)
 	var loss := Flesh.hurt(so, a, o, pow, m, zone)
 	if m.get("push", 0.0) < 0.0 and not o.dead:   # зацепил щит или древко и рванул на себя
 		o.guard_t = 0.0
@@ -212,6 +217,21 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 	if a and a.team == 1 and o.team == 0 and not o.down and not o.dead and o.foe == null and o.ordered != "go":
 		o.foe = a
 	return true
+
+
+## Застали врасплох: больнее, страшнее, и теперь он знает, кто его бьёт. Возвращает, во сколько раз больнее.
+static func _caught(so: Sortie, a: Body, o: Body) -> float:
+	var k := maxf(Sight.surprise(so, o, a), a.edge if o == a.foe else 1.0)
+	if k > float(Sight.K.surprise.busy):
+		so.event.emit("caught", o.v3(0.4), [a, o])
+		if a.team == 0:
+			so.say(a, "hide", "%s застаёт врага врасплох" % a.hero.name)
+		else:
+			o.fear += float(Sight.K.surprise.fear) * so.comfort(o)
+			so.say(o, "alarm", Content.say("%s не [заметил|заметила] врага", o.hero.fem) % o.hero.name)
+	if not o.down:
+		Sight.meet(so, o, a)
+	return k
 
 
 # ---------- снаряды ----------

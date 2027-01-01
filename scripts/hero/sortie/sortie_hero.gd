@@ -8,8 +8,8 @@ extends RefCounted
 static func pick(so: Sortie, b: Body, around: Vector2, r: float) -> Body:
 	var best: Body = null
 	var best_v := -INF
-	for f in so.foes:
-		if f.dead or f.y < -0.2:
+	for f in Sight.seen(so, b):
+		if f.y < -0.2:
 			continue
 		var far := f.pos.distance_to(around)
 		if far > r:
@@ -63,6 +63,9 @@ static func haven(so: Sortie, b: Body) -> Vector2:
 
 # ---------- исполнение ----------
 static func do_turn(so: Sortie, b: Body, dt: float) -> void:
+	if b.sneak and b.plan != "hide" and Sight.freezes(so, b, dt):
+		Stride.stand(so, b, dt)
+		return
 	# помощь лежачему
 	if b.plan == "save" and b.mend and b.mend.down and not b.mend.dead and (b.mend.carrier == null or b.mend.carrier == b):
 		var o := b.mend
@@ -98,13 +101,13 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 	if b.plan in ["idle", "rest"] and Stride.tired(so, b):
 		return
 	if b.goal != Vector2.INF and b.pos.distance_to(b.goal) > 0.35:
-		SortieMove.walk(so, b, b.goal, dt, {"idle": 0.45 if so.foes.is_empty() else 0.9, "rest": 1.1, "flee": 1.3, "go": 1.2}.get(b.plan, 1.0))
+		SortieMove.walk(so, b, b.goal, dt, {"idle": 0.45 if so.foes.is_empty() else 0.9, "rest": 1.1, "flee": 1.3, "go": 1.2, "hide": 0.9}.get(b.plan, 1.0))
 		return
 	if Quest.toil(so, b):
 		return
 	if b.plan == "rest" and b.hp < b.max_hp * 0.5:
 		b.hp += dt * 1.6
-	var f := so.nearest(so.foes, b.pos, Sortie.SEE)
+	var f := Sight.nearest(so, b, b.pos, Sight.K.far)
 	if f:
 		SortieMove.turn(b, f.pos, dt)
 	elif b.plan == "idle" and b.talk_t <= 0.0 and so.rng.randf() < dt * 0.3:
@@ -162,6 +165,8 @@ static func duel(so: Sortie, b: Body, dt: float) -> void:
 	var f := b.foe
 	var d := f.pos - b.pos
 	var l := d.length()
+	if b.sneak and _stalk(so, b, f, l, dt):
+		return
 	if (b.style == "bow" or Content.job(b.trade, "support")) and Flesh.armed(b):
 		if not pressed(so, b, f, l):
 			shooter(so, b, f, l, dt)
@@ -195,6 +200,26 @@ static func duel(so: Sortie, b: Body, dt: float) -> void:
 	else:
 		# между ударами переступает и держит дистанцию оружия
 		SortieMove.body(so, b, d.orthogonal().normalized() * 0.5 * side + d.normalized() * clampf((l - stand) * 2.0, -0.8, 0.5), dt)
+
+
+## Подкрадывается со спины. Стрелок ждёт с натянутой тетивой, пока свои не подойдут. false: пора бить.
+static func _stalk(so: Sortie, b: Body, f: Body, l: float, dt: float) -> bool:
+	if b.style == "bow" or Content.job(b.trade, "support"):
+		if l < 6.5 and so.sight(b, f):
+			SortieMove.turn(b, f.pos, dt)
+			Stride.stand(so, b, dt)
+			return l > 1.8 and so.heroes.any(func(h: Body) -> bool: return h != b and h.up() and h.foe == f and h.sneak and h.pos.distance_to(f.pos) > 1.6)
+		SortieMove.walk(so, b, f.pos, dt, 1.0)
+		return true
+	if l < Duel.span(b, f) + (0.6 if b.veil > 0.0 else 0.0):   # из куста выскакивает сразу
+		b.cool = 0.0
+		return false
+	var back := f.pos - f.dir() * (0.6 if Duel.facing(f, b.pos, 1.9) == false or l < 1.4 else 1.6)
+	if Duel.facing(f, b.pos, 1.3) and l > 1.4:   # сперва заходит сбоку, а не лезет на глаза
+		back += f.dir().orthogonal() * (1.4 if f.dir().orthogonal().dot(b.pos - f.pos) > 0.0 else -1.4)
+	back = so.data.nearest_stand(back, f.y + 0.1)
+	SortieMove.walk(so, b, back if absf(so.data.height_at(back) - f.y) < 0.4 and back.distance_to(b.pos) > 0.3 else f.pos, dt, 1.0)
+	return true
 
 
 ## Как часто решается на прыжок или таран.

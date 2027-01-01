@@ -55,7 +55,7 @@ func _draw() -> void:
 	# значки справа от карточки: дух и то, как понято «Опасное место»
 	if b.up():
 		var x := Look.px("fighter_width") + 20.0
-		for kind: String in [b.spirit, Spirit.heeds(so, b)]:
+		for kind: String in ["hide" if Sight.lying_low(b) else "", b.spirit, Spirit.heeds(so, b)]:
 			if kind != "":
 				MoodIcon.draw(self, Vector2(x, 38), kind)
 				x += 34.0
@@ -77,7 +77,9 @@ func _state() -> String:
 		return "перевязывает"
 	if b.no_t > 0.0:
 		return "не послушал%s" % ("а" if f else "")
-	if b.wish == "voice" and not b.own_will and b.plan != "fight":
+	if b.sneak and b.plan != "hide":
+		return "крадётся"
+	if b.wish == "voice" and not b.own_will and b.plan not in ["fight", "hide"]:
 		return "слушает Голос"
 	if b.dread != "" and b.fear > 0.6:
 		return b.dread
@@ -85,4 +87,4 @@ func _state() -> String:
 		return b.why
 	if b.wish in ["avoid", "idle"] and Spirit.heeds(so, b) != "":
 		return {"shun": "обходит опасное место", "watch": "следит за опасным местом", "bold": "идёт проверить", "deaf": "не верит Голосу"}[Spirit.heeds(so, b)]
-	return {"fight": "сражается", "save": "спешит помочь", "rest": "переводит дух", "flee": "отступает в страхе", "boat": "идёт к лодке"}.get(b.plan, "осматривается") as String
+	return {"fight": "сражается", "save": "спешит помочь", "rest": "переводит дух", "flee": "отступает в страхе", "boat": "идёт к лодке", "hide": "сидит в засаде"}.get(b.plan, "осматривается") as String

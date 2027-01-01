@@ -518,7 +518,11 @@ func _heroes() -> void:
 	print("ok снова сами" if h.ordered == "" else "FAIL сами")
 	await _press("Опасное место")
 	await _tap(Vector2(900, 330))
-	print("ok опасное место отмечено" if b.so.zones.size() == 1 and not b.danger else "FAIL опасное место")
+	print("ok опасное место отмечено" if b.so.zones.size() == 1 and b.mark == "" else "FAIL опасное место")
+	await _press("Засада")
+	await _tap(Vector2(700, 430))
+	print("ok засада принята" if b.so.heroes.any(func(o: Body) -> bool: return o.ordered == "hide") and b.mark == "" else "FAIL засада")
+	await _press("Пусть решают сами")
 	await _frames(20)
 	await _snap("/tmp/shots/h_sign.png")
 	var stub := b.so.heroes[3]

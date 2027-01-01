@@ -53,7 +53,7 @@ static func facts(so: Sortie, b: Body, f: Body, l: float) -> Array[String]:
 	var out: Array[String] = ["base"]
 	if f.lying > 0.0:
 		out.append("down")
-	elif open(f, b.pos):
+	elif open(f, b.pos) or Sight.unaware(so, f, b):
 		out.append("open")
 	elif covered(f, b.pos):
 		out.append("covered")
@@ -117,6 +117,7 @@ static func strike(so: Sortie, b: Body, f: Body, n: String, pause: float) -> voi
 	var m: Dictionary = MOVES[n]
 	SortieStrike.begin(b, n, float(m.len) * tempo(b))
 	b.last_move = n
+	b.edge = Sight.surprise(so, f, b)
 	b.aim = Flesh.aim(so, b, f, m)
 	b.breath -= float(m.get("breath", 0.0))
 	b.cool = b.act_len + pause
@@ -152,6 +153,8 @@ static func able(h: Body) -> bool:
 
 ## Противник замахнулся. Кто успел заметить, закрывается или уходит, остальные получают удар.
 static func answer(so: Sortie, a: Body, h: Body) -> void:
+	if Sight.unaware(so, h, a):
+		return
 	if h.guard_t > 0.0 and h.act in ["block", "parry"] and facing(h, a.pos):   # уже закрыт: держит стойку и против второго
 		h.act_len = maxf(h.act_len, h.act_t + float(MOVES[a.act].at) * a.act_len + 0.12)
 		h.guard_t = h.act_len - h.act_t
@@ -177,7 +180,7 @@ static func feint(so: Sortie, h: Body, a: Body) -> void:
 
 ## Летит стрела: щит навстречу или корпус в сторону.
 static func answer_shot(so: Sortie, by: Body, h: Body, due: float) -> void:
-	if able(h) and react(so, h, by.pos) < due:
+	if not Sight.unaware(so, h, by) and able(h) and react(so, h, by.pos) < due:
 		respond(so, h, by.pos, pick(so, h, "shot"), due)
 
 

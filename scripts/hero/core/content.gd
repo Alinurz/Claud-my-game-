@@ -15,6 +15,7 @@ static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
 static var foes: Dictionary = _read("foes")     ## враги вылазки: ум, умение, оружие, вид
 static var combat: Dictionary = _read("combat") ## удары, серии и общие числа боя
+static var sight: Dictionary = _read("sight")   ## кто кого видит и слышит, см. Sight
 static var gait: Dictionary = _read("gait")     ## походка: шаг и бег, манера ходить, заминки в пути, привычки стоя
 static var clips: Dictionary = _read("clips")   ## движения тела, см. HeroRig
 static var look: Dictionary = _read("look")     ## цвета, размеры и эффекты, см. Look

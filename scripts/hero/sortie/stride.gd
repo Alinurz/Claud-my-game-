@@ -20,6 +20,7 @@ static func manners(of: Dictionary, traits: Array) -> Array[String]:
 static func measure(b: Body) -> void:
 	for m in manners(Content.foes[b.cls] if b.team == 1 else Content.trades[b.trade], b.hero.get("traits", [])):
 		b.long += float(Content.gait.manners[m].get("long", 0.0))
+		b.soft = b.soft or Content.gait.manners[m].has("soft")
 
 
 ## Длина одного шага. way: куда идёт относительно взгляда, x вбок, y вперёд.
@@ -82,7 +83,7 @@ static func live(so: Sortie, b: Body, dt: float) -> bool:
 		"teeter":
 			SortieMove.body(so, b, b.run * exp(-dt * 9.0), dt)
 		"pant":
-			if b.breath > float(S.pant.till) and b.stunt_t > float(S.pant.least) or b.foe or so.nearest(so.foes, b.pos, S.pant.calm):
+			if b.breath > float(S.pant.till) and b.stunt_t > float(S.pant.least) or b.foe or Sight.nearest(so, b, b.pos, S.pant.calm):
 				b.stunt = ""
 				return false
 			SortieMove.body(so, b, push(b, Vector2.ZERO, dt), dt)
@@ -134,7 +135,7 @@ static func edge(so: Sortie, b: Body) -> void:
 
 ## После рывка или драки, когда рядом никого, переводит дух, уперев руки в колени.
 static func tired(so: Sortie, b: Body) -> bool:
-	if b.breath > float(S.pant.breath) or b.foe or so.nearest(so.foes, b.pos, S.pant.calm):
+	if b.breath > float(S.pant.breath) or b.foe or Sight.nearest(so, b, b.pos, S.pant.calm):
 		return false
 	begin(b, "pant", 6.0)
 	return true

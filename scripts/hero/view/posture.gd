@@ -165,7 +165,7 @@ static func fallen(b: Body, g: PackedVector3Array, r: HeroRig, xf: Transform3D) 
 
 ## Куда смотрит: беглец оглядывается через плечо, остальные следят за врагом, осторожный озирается и без повода.
 static func gaze(so: Sortie, b: Body, look: float, clock: float) -> float:
-	var f := b.foe if b.team == 1 else so.nearest(so.foes, b.pos, Sortie.SEE)
+	var f := b.foe if b.team == 1 else Sight.nearest(so, b, b.pos, Sight.K.far)
 	if b.plan == "flee":
 		var t := fposmod(clock + b.id * 0.7, 1.9)
 		return 0.0 if t > 0.65 else 1.9 if b.id % 2 == 0 else -1.9
@@ -173,6 +173,19 @@ static func gaze(so: Sortie, b: Body, look: float, clock: float) -> float:
 		return angle_difference(b.face, atan2(f.pos.x - b.pos.x, f.pos.y - b.pos.y))
 	var scan := sin(clock * 0.9 + b.id * 2.1)
 	return scan * absf(scan) * maxf(0.0, 0.35 + look)
+
+
+## Крадётся: колени согнуты, корпус вперёд, руки прижаты. В засаде сидит на корточках.
+static func creeping(b: Body, g: PackedVector3Array) -> void:
+	var deep := 1.0 if Sight.lying_low(b) else 0.55
+	g[HeroRig.ROOT] += Vector3(0, -0.13 * deep, -0.02)
+	g[HeroRig.CHEST] += Vector3(0.62 * deep, 0, 0)
+	g[HeroRig.HEAD] += Vector3(-0.5 * deep, 0, 0)
+	g[HeroRig.HAND_L] += Vector3(-0.03, -0.05, 0.05) * deep
+	g[HeroRig.HAND_R] += Vector3(0.03, -0.07, 0.03) * deep
+	if deep > 0.9:
+		g[HeroRig.FOOT_L] = Vector3(0.075, 0.045, 0.07)
+		g[HeroRig.FOOT_R] = Vector3(-0.07, 0.05, -0.1)
 
 
 ## Заминки в пути: прыжок через бревно, спотыкание, равновесие на краю, передышка.

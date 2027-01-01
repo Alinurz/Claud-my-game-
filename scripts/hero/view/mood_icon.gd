@@ -13,6 +13,19 @@ static func draw(on: CanvasItem, c: Vector2, kind: String) -> void:
 		"help":
 			on.draw_line(c + Vector2(0, -7), c + Vector2(0, 7), w, 4.0, true)
 			on.draw_line(c + Vector2(-7, 0), c + Vector2(7, 0), w, 4.0, true)
+		"spotted":    # увидел врага
+			on.draw_line(c + Vector2(-5, -8), c + Vector2(-4, 2), w, 3.2, true)
+			on.draw_line(c + Vector2(5, -8), c + Vector2(4, 2), w, 3.2, true)
+			on.draw_circle(c + Vector2(-4, 7), 2.0, w)
+			on.draw_circle(c + Vector2(4, 7), 2.0, w)
+		"wonder":     # что это было?
+			on.draw_arc(c + Vector2(0, -4), 4.6, PI, TAU + 1.1, 12, w, 3.0, true)
+			on.draw_line(c + Vector2(1.2, 0), c + Vector2(0, 4), w, 3.0, true)
+			on.draw_circle(c + Vector2(0, 8.5), 2.0, w)
+		"hide":       # закрытый глаз
+			on.draw_arc(c + Vector2(0, -7), 11.0, 0.5, PI - 0.5, 12, w, 2.6, true)
+			for x: float in [-6.0, 0.0, 6.0]:
+				on.draw_line(c + Vector2(x, 4.0 - absf(x) * 0.25), c + Vector2(x * 1.35, 9.0 - absf(x) * 0.3), w, 2.2, true)
 		"shun":       # огибает точку
 			on.draw_circle(c + Vector2(0, 3), 3.0, w)
 			on.draw_arc(c + Vector2(0, 3), 8.5, PI, TAU - 0.35, 12, w, 2.6, true)

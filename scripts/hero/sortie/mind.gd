@@ -36,7 +36,7 @@ static func think(s: Sortie, b: Body) -> void:
 		b.foe = null
 		b.why = "несёт раненого"
 		return
-	var near := s.nearest(s.foes, b.pos, s.SEE)
+	var near := Sight.nearest(s, b, b.pos, Sight.K.far)
 	var gap := near.pos.distance_to(b.pos) if near else 99.0
 	if near and SortieMove.apart_by_cliff(b, near):   # под обрывом он пока не страшен
 		gap += 3.0
@@ -72,6 +72,9 @@ static func think(s: Sortie, b: Body) -> void:
 	var pest := Quest.threat(s, b, gap)
 	if pest:
 		foe = pest
+	var bush := Sight.lair(s, b, near, gap)
+	if bush != Vector2.INF and b.ordered == "":
+		list.hide = [Sight.K.hide.want, "ждёт в засаде", "", bush]
 	if foe:
 		list.fight = [1.0, "", "", foe]
 	if post != Vector2.INF and foe == null and not Quest.hand(s, b):   # стрелок бьёт из-за строя, как только достаёт
@@ -91,6 +94,7 @@ static func think(s: Sortie, b: Body) -> void:
 	var c: Array = list[best]
 	var fresh := best != b.wish
 	b.wish = best
+	b.sneak = best in ["fight", "duty", "line", "voice", "hide"] and Sight.creeps(s, b, Sight.seen(s, b))
 	_into(s, b, best, c[3])
 	if best != "fight":
 		b.why = Content.say(c[1], b.hero.fem)
@@ -134,6 +138,12 @@ static func think(s: Sortie, b: Body) -> void:
 			b.goal = c[3]
 			if s.foes.is_empty() and s.time - s.spoke > 9.0 and s.rng.randf() < 0.1:
 				s.chat(b)
+		"hide":
+			if fresh:
+				s.say(b, "hide", "%s прячется в кустах" % b.hero.name)
+			b.plan = "hide"
+			b.foe = null
+			b.goal = c[3]
 		"leave":
 			b.ordered = "boat"
 			b.own_will = true
@@ -158,6 +168,19 @@ static func _tidy(s: Sortie, b: Body) -> void:
 		b.hold_t -= 0.28
 		if b.hold_t <= 0.0:
 			b.ordered = ""
+	if b.ordered == "hide":
+		b.hold_t -= 0.28
+		var near := Sight.nearest(s, b, b.pos, Sight.K.hide.spring)
+		if b.hold_t <= 0.0 or near or Sight.exposed(s, b):
+			if near:
+				s.say(b, "angry", "%s: вперёд!" % b.hero.name)
+			for h in s.heroes:   # выскакивают все разом
+				if h.ordered == "hide" and (h == b or near):
+					h.ordered = ""
+					h.lair = Vector2.INF
+					h.think = minf(h.think, 0.12)
+					if near:
+						h.known[near.id] = [s.time, near.pos]
 
 
 static func _heeding(s: Sortie, b: Body, near: Body, gap: float) -> void:
@@ -171,6 +194,10 @@ static func _heeding(s: Sortie, b: Body, near: Body, gap: float) -> void:
 			b.hold_t = minf(b.hold_t, 20.9)
 			b.foe = SortieHero.pick(s, b, b.order_at, 2.6 if b.style != "bow" and not Content.job(b.trade, "casts") else 7.0)
 			b.plan = "fight" if b.foe else "go"
+		"hide":
+			b.goal = b.order_at
+			b.plan = "hide"
+			b.foe = null
 		"boat":
 			b.goal = s.pier
 			if s.boat_in or near == null:
@@ -364,6 +391,8 @@ static func heed(s: Sortie, b: Body, kind: String, at := Vector2.INF, who: Body 
 			for o in s.heroes:
 				if o.down and not o.dead and o.carrier == null and o != b:
 					parts.append([-0.12 * maxf(0.0, b.soul.save - 0.6) - 0.05 * maxf(0.0, float(b.hero.bonds.get(str(o.hero.id), 0))), "не уйдёт без раненого, %s" % o.hero.name, cause(b, "save")])
+		"hide":   # сидеть в кустах согласны почти все, кроме тех, кому невтерпёж
+			parts.append([0.06 - 0.3 * float(b.soul.wrath) - 0.05 * float(b.soul.big), "не [привык|привыкла] прятаться", cause(b, "wrath")])
 	if b.fear > 0.8 and kind in ["go", "kill", "save"] and b.soul.steady < 0.5:
 		parts.append([-0.25, b.dread if b.dread != "" else "страх сильнее", cause(b, "alarm")])
 	var p := 0.93

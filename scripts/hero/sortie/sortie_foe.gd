@@ -69,6 +69,8 @@ static func land(so: Sortie, side: String, list: Array, guard := false) -> void:
 			f.role = "guard"
 			f.role_at = f.pos
 			f.role_t = INF
+		else:
+			f.ear = so.camp
 		SortieFoe.assign(so, f, plan, i, list, from, mid)
 		f.think = i * 0.05
 		f.show_t = so.rng.randf() * 5.0
@@ -81,9 +83,8 @@ static func land(so: Sortie, side: String, list: Array, guard := false) -> void:
 	for h in so.heroes:
 		if h.up() and h.hero.weak == "water":
 			Mind.scare(so, h, Content.people.weak.water.jolt)
-	var eye := so.nearest(so.heroes, from, 60.0)
-	if eye:
-		so.say(eye, "alarm", "%s видит врага" % eye.hero.name)
+	for h in so.heroes:   # рог слышно всем, но самих врагов ещё надо разглядеть
+		h.ear = from
 
 
 # ---------- враги ----------
@@ -110,6 +111,10 @@ static func assign(so: Sortie, f: Body, plan: String, i: int, list: Array, from:
 		"bait":    # двое дразнят и отбегают, остальные ждут
 			f.role = "bait" if i < 2 else "lurk"
 			f.role_at = so.data.nearest_stand(mid + Vector2.from_angle(i * 1.7) * 0.9, so.data.height_at(mid) + 0.1)
+			var bush := Sight.cover_near(so, f, mid, Sight.K.hide.near) if i >= 2 else Vector2.INF
+			if bush != Vector2.INF:   # засада садится в кусты
+				f.role_at = bush
+				f.lair = bush
 			f.role_t = 26.0
 		"wall":    # щиты впереди, остальные за ними
 			if not Content.foe(f.cls, "wall"):
@@ -119,10 +124,10 @@ static func assign(so: Sortie, f: Body, plan: String, i: int, list: Array, from:
 
 ## Замыслы врага: true, если он занят своим делом и в драку пока не лезет.
 static func act_role(so: Sortie, b: Body, h: Body, dt: float) -> bool:
-	if b.role == "":
-		return false
 	b.role_t -= dt
-	var l := h.pos.distance_to(b.pos)
+	if b.role == "" or h == null and b.role not in ["raze", "flank"]:   # остальным замыслам нужен тот, кого видно
+		return false
+	var l := h.pos.distance_to(b.pos) if h else INF
 	if b.role_t <= 0.0 or b.jolt_t < 0.5 and b.role != "back":
 		b.role = ""
 		return false
@@ -148,17 +153,13 @@ static func act_role(so: Sortie, b: Body, h: Body, dt: float) -> bool:
 				so.event.emit("jeer", b.v3(), b)
 				return true
 			SortieMove.walk(so, b, h.pos, dt, 1.1)
-		"lurk", "guard":
-			if l < (3.6 if b.role == "lurk" else Quest.wake(so)) or so.foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
+		"lurk":
+			if l < float(Sight.K.hide.spring) * 1.7 or so.foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
 				for f in so.foes:   # все разом
 					if f.party == b.party:
 						f.role = ""
 				return false
-			if b.pos.distance_to(b.role_at) > 0.5:
-				SortieMove.walk(so, b, b.role_at, dt, 1.0)
-			else:
-				SortieMove.turn(b, h.pos, dt)
-				Stride.stand(so, b, dt)
+			Sight.seek(so, b, dt)
 		"behind":
 			var s: Body = null
 			for f in so.foes:
@@ -201,7 +202,7 @@ static func think(so: Sortie, b: Body) -> void:
 	var best: Body = null
 	var best_v := -INF
 	for h in so.heroes:
-		if h.dead or h.aboard or h.carrier or h.board > 0.0:
+		if h.dead or h.aboard or h.carrier or h.board > 0.0 or not Sight.sees(so, b, h):
 			continue
 		var d := h.pos.distance_to(b.pos)
 		var v := -d + (1.0 if h == b.foe else 0.0)
@@ -225,7 +226,12 @@ static func think(so: Sortie, b: Body) -> void:
 			if v > best_v:
 				best_v = v
 				best = h
+	if best == null and b.foe:   # потерял из виду: пойдёт туда, где видел
+		b.ear = b.known[b.foe.id][1] if b.known.has(b.foe.id) else b.pos
+		b.seek_t = 0.0
+		b.hunt_t = 0.0
 	b.foe = best
+	b.sneak = best != null and Content.foe(b.cls, "stalker") and Sight.unaware(so, best, b) and best.up()   # головорез подбирается со спины
 
 
 ## Ждёт отставших своих, чтобы навалиться вместе. Под стрелами не ждёт.
@@ -272,10 +278,12 @@ static func my_turn(so: Sortie, b: Body, h: Body, l: float, sly := false) -> boo
 
 static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 	var h := b.foe
-	if h == null or h.dead or h.aboard:
-		Stride.stand(so, b, dt)
-		return
+	if h and (h.dead or h.aboard):
+		h = null
 	if SortieFoe.act_role(so, b, h, dt):
+		return
+	if h == null:
+		Sight.seek(so, b, dt)
 		return
 	var d := h.pos - b.pos
 	var l := d.length()

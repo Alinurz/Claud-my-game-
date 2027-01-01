@@ -1,7 +1,7 @@
 {
 	"bleed": 34.0,
 	"turns": {"at_once": 1, "clever": 0.7, "sly": 1.5, "bout": 3.4, "rest": 1.3, "ring": 1.75, "feint": 0.22, "flinch": 0.7, "circle": 0.55, "switch": 1.8},
-	"see": 9.0,
+	
 	"grow": {"force": 0.09, "craft": 0.055},
 	"extra": 0.12,
 	"reinforce": ["e_grunt", "e_runner", "e_shield", "e_bow"],

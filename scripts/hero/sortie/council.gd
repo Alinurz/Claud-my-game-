@@ -19,7 +19,7 @@ static func run(so: Sortie, s: Dictionary, dt: float) -> bool:
 			var b := _by(so, c.who[i])
 			if b:
 				so.say(b, "talk", "%s: %s" % [b.hero.name, s.ways[c.want[i]].words])
-	if so.quest.t < float(c.end) and so.nearest(Quest.awake(so), so.camp, float(Quest.K.see)) == null:
+	if so.quest.t < float(c.end) and so.nearest(Sight.spotted(so), so.camp, float(Quest.K.see)) == null:
 		return false
 	_settle(so, s, c)
 	return true

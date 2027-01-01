@@ -18,7 +18,7 @@ static func plan(so: Sortie, dt: float) -> void:
 	c.t = 0.5
 	var ours := so.heroes.filter(func(h: Body) -> bool: return h.up() and h.board <= 0.0 and h.carried == null)
 	var mid := so.middle(null)
-	var lead := so.nearest(Quest.awake(so), mid, 99.0)
+	var lead := so.nearest(Quest.awake(so), mid, 99.0)   # рог слышали все: с какой стороны ждать, знают и не видя врага
 	if lead == null or ours.size() < 2 or c.rush > 0.0:
 		c.at = Vector2.INF
 		return

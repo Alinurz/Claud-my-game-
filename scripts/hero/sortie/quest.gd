@@ -48,11 +48,6 @@ static func place(so: Sortie) -> Vector2:
 	return so.pier if s.do == "leave" else Content.v2(way(so).get("stand", s.at)) if s.do in ["reach", "hold"] else Content.v2(s.at) if s.has("at") else so.camp
 
 
-## С какого расстояния стража замечает пятёрку: зашли с тыла, заметит поздно.
-static func wake(so: Sortie) -> float:
-	return float(way(so).get("wake", K.wake)) if on(so) else float(K.wake)
-
-
 ## Враги, которые уже идут в бой: стража, пока не заметила пятёрку, не в счёт.
 static func awake(so: Sortie) -> Array[Body]:
 	return so.foes.filter(func(f: Body) -> bool: return not f.dead and f.role != "guard")
@@ -114,6 +109,7 @@ static func _next(so: Sortie) -> void:
 		for f in so.foes:
 			if f.role == "guard":
 				f.role = ""
+				f.ear = so.camp
 
 
 ## Осталось только уйти: задание сделано, пора звать лодку.
@@ -155,7 +151,7 @@ static func _march(so: Sortie, to: Vector2, dt: float) -> bool:
 			q.road = Array(Sortie.trails.path(so.camp, so.data.height_at(so.camp), to, so.data.height_at(to)))
 			q.road.append(to)
 	var folk := so.heroes.filter(func(b: Body) -> bool: return b.up() and b.board <= 0.0)
-	if folk.is_empty() or so.nearest(awake(so), so.middle(null), float(K.see)):
+	if folk.is_empty() or so.nearest(Sight.spotted(so), so.middle(null), float(K.see)):
 		return false
 	var late: bool = folk.any(func(b: Body) -> bool: return b.pos.distance_to(so.camp) > float(K.far)) or so.heroes.any(func(b: Body) -> bool: return b.down and not b.dead and b.carrier == null)
 	q.wait = q.wait + dt if late else 0.0
@@ -197,7 +193,7 @@ static func hand(so: Sortie, b: Body) -> bool:
 static func busy(so: Sortie, b: Body, gap: float) -> bool:
 	if not hand(so, b) or gap < float(K.grab):
 		return false
-	var near := so.count(awake(so), so.camp, float(K.see))
+	var near := so.count(Sight.spotted(so), so.camp, float(K.see))
 	return near <= so.heroes.filter(func(h: Body) -> bool: return h.up() and not hand(so, h)).size()
 
 
@@ -291,4 +287,5 @@ static func stroke(so: Sortie, b: Body, dt: float) -> void:
 			so.quest.harm = minf(1.0, so.quest.harm + float(K.stroke) * b.mass / float(s.tough))
 		else:
 			so.quest.work += float(K.stroke) * b.mass
+		Sight.noise(so, b.pos, "work", b.team)
 		so.event.emit("work", b.v3(0.2) + Vector3(sin(b.face), 0.0, cos(b.face)) * 0.6, b)

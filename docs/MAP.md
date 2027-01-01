@@ -14,7 +14,7 @@
 | Папка | Что внутри | Знает о картинке |
 |---|---|---|
 | `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская, `Trial` проба оружия | нет |
-| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `SortieStrike`, `Scramble` оружие на земле, `Despair` крайние меры, `Flesh` раны, `Spirit` дух, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
+| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `SortieStrike`, `Scramble` оружие на земле, `Despair` крайние меры, `Flesh` раны, `Spirit` дух, `Sight` зрение и скрытность, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
 | `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence` | нет |
 | `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `Posture` осанка, `StrikeFx`, `MoodIcon`, `BodyIcon`, `HeroLook`, `TrialScreen` | это она и есть |
 
@@ -58,6 +58,7 @@
 | падение, перевязка, смерть | `sortie/sortie_hurt.gd` |
 | походка, разгон, прыжок через бревно, заминки, манеры и привычки людей | `sortie/stride.gd`, `view/gait.gd`, `Posture.stunt`; `gait.json` |
 | очередь врагов вокруг одного героя | `SortieFoe.my_turn`; `turns` в `combat.json` |
+| кто кого видит и слышит, тревога стражи, поиск по следам, кусты, засада, удар врасплох | `sortie/sight.gd`, `view/sight_view.gd`, `Posture.creeping`; `sight.json` |
 | приближение камеры на приёмах | `view/closeup.gd`, `OrbitCamera.peek`; `closeup` в `look.json` |
 | ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |
 | перевод движений в кости и след удара | `view/hero_rig.gd`, `view/strike_fx.gd`, модели `tools/art/heroes.py` |

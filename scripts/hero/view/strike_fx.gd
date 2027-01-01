@@ -171,3 +171,33 @@ func puff(at: Vector3, kind: String, dir := Vector3.UP) -> void:
 	p.initial_velocity_max = 1.5 * speed
 	p.gravity = Vector3(0, -2.5 * speed * speed, 0)
 	p.restart()
+
+
+## Тело отвечает тем местом, куда попали.
+func flinch(rigs: Dictionary, o: Body) -> void:
+	if not rigs.has(o):
+		return
+	var v := (rigs[o] as HeroRig).vel
+	match o.hit_at:
+		"head", "neck":
+			v[HeroRig.HEAD] += Vector3(-16.0, randf_range(-12, 12), randf_range(-6, 6))
+		"arm_r":
+			v[HeroRig.HAND_R] += Vector3(-1.2, -0.8, -2.0)
+			v[HeroRig.ARMS] += Vector3(6.0, -8.0, 0)
+		"arm_l":
+			v[HeroRig.HAND_L] += Vector3(1.2, -0.8, -2.0)
+		"leg_l", "leg_r":
+			v[HeroRig.ROOT] += Vector3(0, -1.6, 0)
+			v[HeroRig.CHEST] += Vector3(6.0, 0, 5.0 if o.hit_at == "leg_l" else -5.0)
+		_:
+			v[HeroRig.CHEST] += Vector3(-9.0, randf_range(-8, 8), randf_range(-5, 5))
+	rigs[o].vel = v
+
+
+## Клинки столкнулись: отдача идёт в руки и корпус обоим, тем сильнее, чем тяжелее удар.
+func ring(rigs: Dictionary, a: Body, o: Body, heavy: bool) -> void:
+	for q: Array in [[a, 0.7], [o, 1.0]]:
+		if rigs.has(q[0]):
+			var k := float(q[1]) * (1.7 if heavy else 1.0)
+			rigs[q[0]].vel[HeroRig.HAND_R] += Vector3(randf_range(-0.8, 0.8), 0.6, -2.2) * k
+			rigs[q[0]].vel[HeroRig.CHEST] += Vector3(-5.0, randf_range(-4, 4), 0) * k

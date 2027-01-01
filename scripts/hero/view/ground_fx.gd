@@ -22,7 +22,6 @@ var _bits: Array = []              ## комья и ветки: [место, с�
 var _steps: Dictionary = {}        ## Body -> номер шага
 var _skids: Dictionary = {}        ## Body -> где подошвы пахали землю в прошлый раз
 var _cuts: Dictionary = {}         ## Body -> где клинок коснулся земли в прошлый раз
-var _bushes: Dictionary = {}       ## клетка метр на метр -> [место куста ...]
 var _pale := Color()
 var _soil := Color()
 
@@ -41,12 +40,6 @@ func setup(view: IslandView) -> void:
 	_scars = Draw.multi(self, flat, _ink, SCARS, false, true, false)
 	_dust = Draw.multi(self, FxShapes.ball(0.2, 7, 3), FxShapes.paint(), DUST, true, false, false)
 	_clods = Draw.multi(self, FxShapes.ball(0.03, 4, 1), FxShapes.paint(), CLODS, true, false, false)
-	for model: String in IslandView.BUSHES:
-		for p: Array in data.props.get(model, []):
-			var k := Vector2i(floori(p[0]), floori(p[2]))
-			if not _bushes.has(k):
-				_bushes[k] = []
-			_bushes[k].append(Vector3(p[0], p[1], p[2]))
 
 
 ## Тело идёт или бежит: каждый шаг давит землю, а с разбега поднимает пыль. soft: ступает тихо.
@@ -113,13 +106,8 @@ func leave(kind: String, at: Vector3, way := Vector2.ZERO, long := 0.0) -> void:
 
 ## Давит землю и смотрит, не сломался ли при этом куст.
 func _trample(p: Vector2, y: float, r: float, k: float) -> void:
-	var near: Array = []
-	for x in range(floori(p.x - r), floori(p.x + r) + 1):
-		for z in range(floori(p.y - r), floori(p.y + r) + 1):
-			for q: Vector3 in _bushes.get(Vector2i(x, z), []):
-				if absf(q.y - y) < 0.6 and Vector2(q.x, q.z).distance_to(p) < r + 0.25:
-					near.append(q)
-	for q: Vector3 in near:   # в куст врезались: он страдает сильнее травы
+	for i in data.cover_around(p, y, r + 0.25):   # в куст врезались: он страдает сильнее травы
+		var q := data.cover[i]
 		var c := Vector2(q.x, q.z)
 		var was := island.wear.at(c)
 		island.wear.press(c, 0.22, k * 2.0)

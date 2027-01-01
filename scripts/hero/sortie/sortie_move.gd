@@ -46,7 +46,7 @@ static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 	if b.path.size() <= 1 and (b.path.is_empty() or b.path[0].distance_to(to) < 1.0):
 		next = to
 	var d := next - b.pos
-	var fast := b.speed * Flesh.pace(b) * k * (0.72 if b.falls > 0 else 1.0) * (0.6 if b.slow > 0.0 else 1.0)
+	var fast := b.speed * Flesh.pace(b) * k * (float(Sight.K.creep) if b.sneak else 1.0) * (0.72 if b.falls > 0 else 1.0) * (0.6 if b.slow > 0.0 else 1.0)
 	var v := d.normalized() * minf(fast, d.length() * 6.0)
 	if Stride.run(so, b, to, dt):
 		return

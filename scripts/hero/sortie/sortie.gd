@@ -8,7 +8,6 @@ signal event(kind: String, at: Vector3, who: Variant)   ## удары, паде�
 signal said(who: Body, mood: String, gist: String)       ## разговоры: слова непонятны, виден только смысл
 
 static var BLEED: float = Content.combat.bleed     ## столько секунд живёт тяжелораненый без перевязки
-static var SEE: float = Content.combat.see
 static var FORCE: float = Content.combat.grow.force     ## прибавка силы и крови за уровень, у своих и врагов одна
 static var CRAFT: float = Content.combat.grow.craft     ## прибавка умения за уровень
 
@@ -46,6 +45,8 @@ var steps := 0                ## прожитых шагов: по ним пов
 var start: Dictionary = {}    ## с чего началась вылазка, для повтора
 var litter: Array[Dictionary] = []   ## что можно схватить с земли, см. Scramble
 var laid := 0
+var tracks: Array = []        ## следы пятёрки: [когда, где], по ним ищут враги, см. Sight
+var flown: Dictionary = {}    ## из каких кустов птицы уже улетели
 var tape: Array = []          ## знаки игрока: [шаг, вид, номера людей, место, о ком]
 var _id := 0
 var _calm := 0.0
@@ -154,6 +155,13 @@ func sign_to(list: Array, kind: String, at := Vector2.INF, who: Body = null) -> 
 				b.foe = null
 			"kill", "save":
 				b.order_foe = who
+				if who.team == 1:   # Голос показал врага
+					b.known[who.id] = [time, who.pos]
+			"hide":
+				b.lair = Sight.cover_near(self, b, at, Sight.K.hide.far)
+				b.order_at = b.lair if b.lair != Vector2.INF else data.nearest_stand(at, data.height_at(at) + 0.1)
+				b.hold_t = float(Sight.K.hide.wait)
+				b.foe = null
 			"boat":
 				b.hold_t = INF
 		b.ordered = kind
@@ -429,7 +437,9 @@ func _live(b: Body, dt: float) -> void:
 		SortieMove.body(self, b, Vector2.ZERO, dt)
 		return
 	b.think -= dt
+	Sight.track(self, b)
 	if b.think <= 0.0:
+		Sight.look(self, b)
 		b.think = 0.22 + rng.randf() * 0.12
 		if b.team == 0:
 			Mind.think(self, b)
@@ -476,6 +486,11 @@ func middle(b: Body) -> Vector2:
 			s += o.pos
 			n += 1
 	return s / n if n > 0 else b.pos if b else camp
+
+
+## Темно ли на острове сейчас: ночью видно недалеко.
+func dark() -> bool:
+	return Quest.on(self) and Quest.step(self).get("sky", "") == "night"
 
 
 func sight(a: Body, b: Body) -> bool:

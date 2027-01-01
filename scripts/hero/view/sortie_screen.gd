@@ -18,7 +18,7 @@ var paused := false
 var _slowly := false          ## «Проба оружия»: замедлено, чтобы разглядеть приёмы
 var follow := true
 var chosen: Array = []
-var danger := false              ## следующее касание отметит опасное место
+var mark := ""                  ## что отметит следующее касание: danger опасное место, hide засаду
 static var overlook := false   ## на совете камера отъезжает, чтобы видеть обе дороги; камеру без согласия Alinur не меняем
 static var haptics := true     ## вибрация в бою, настройка из прогулки
 var closeup: Closeup           ## приближение на приёмах мастера
@@ -38,6 +38,7 @@ var _all: Button
 var _boat: Button
 var _free: Button
 var _warn: Button
+var _lurk: Button
 var _off: Button
 var _menu: Control
 var _acc := 0.0
@@ -133,14 +134,16 @@ func _build() -> void:
 	acts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	all.add_child(acts)
 	_off = Ui.button("Отчаливать", _cast_off, Ui.CORAL, Look.px("button_sign"))
-	_warn = Ui.button("Опасное место", _to_warn, Ui.TEAL, Look.px("button_sign"))
+	_warn = Ui.button("Опасное место", _to_mark.bind("danger", "Коснитесь места, где ждать беды. Каждый поймёт по-своему"), Ui.TEAL, Look.px("button_sign"))
+	_lurk = Ui.button("Засада", _to_mark.bind("hide", "Коснитесь места, где спрятаться. Сядут в ближние кусты и ударят, когда враг подойдёт"), Ui.TEAL, Look.px("button_sign"))
 	_free = Ui.button("Пусть решают сами", _let_go, Ui.TEAL, Look.px("button_sign"))
 	_boat = Ui.button("Все к лодке", _to_boat, Ui.TEAL, Look.px("button_sign"))
 	_all = Ui.button("Выбрать всех", _pick_all, Ui.TEAL, Look.px("button_sign"))
-	for x: Button in [_off, _free, _warn, _boat, _all]:
+	for x: Button in [_off, _free, _warn, _lurk, _boat, _all]:
 		acts.add_child(x)
 	if so.trial:
 		_boat.visible = false
+		_lurk.visible = false
 		_all.visible = false
 		_pace = Ui.button("Медленно", _change_pace, Ui.TEAL, Look.px("button_sign"))
 		acts.add_child(_pace)
@@ -157,7 +160,7 @@ func _build() -> void:
 func _process(dt: float) -> void:
 	if paused:
 		return
-	var k := (CALM if not chosen.is_empty() or danger else 1.0) * view.slow * (SLOWLY if _slowly else 1.0)
+	var k := (CALM if not chosen.is_empty() or mark != "" else 1.0) * view.slow * (SLOWLY if _slowly else 1.0)
 	_acc = minf(_acc + dt * k, 0.1)
 	while _acc >= 1.0 / 60.0 and so.result == 0:
 		so.step(1.0 / 60.0)
@@ -167,7 +170,7 @@ func _process(dt: float) -> void:
 	_kept += dt
 	if _kept > 8.0:
 		keep()
-	if not chosen.is_empty() or danger or _over:
+	if not chosen.is_empty() or mark != "" or _over:
 		closeup.stop()
 	closeup.present(dt)
 	_camera(dt)
@@ -263,7 +266,8 @@ func _words() -> void:
 	_off.visible = so.boat_in and some and so.result == 0
 	_boat.text = "Уйти с острова" if _early() else "К лодке" if not chosen.is_empty() else "Все к лодке"
 	_free.visible = so.heroes.any(func(b: Body) -> bool: return b.ordered != "" and b.up() and (chosen.is_empty() or chosen.has(b)))
-	_warn.text = "Отменить" if danger else "Опасное место"
+	_warn.text = "Отменить" if mark == "danger" else "Опасное место"
+	_lurk.text = "Отменить" if mark == "hide" else "Засада"
 	_all.text = "Снять выбор" if not chosen.is_empty() else "Выбрать всех"
 	for b: Body in _cards:
 		_cards[b].lit = chosen.has(b)
@@ -361,7 +365,7 @@ func _sign(kind: String, what: String, at := Vector2.INF, who: Body = null) -> v
 	var yes := so.sign_to(list, kind, at, who)
 	Sfx.play("sign")
 	chosen = []
-	danger = false
+	mark = ""
 	if list.is_empty():
 		return
 	if yes.size() == list.size():
@@ -378,7 +382,7 @@ func _beware(at: Vector2) -> void:
 	so.sign_to(list, "danger", at)
 	Sfx.play("sign")
 	chosen = []
-	danger = false
+	mark = ""
 	if so.zones.is_empty():
 		return
 	var parts: Array[String] = []
@@ -434,9 +438,9 @@ func _to_boat() -> void:
 	_sign("boat", "К лодке!" if so.boat_in else "К пристани")
 
 
-func _to_warn() -> void:
-	danger = not danger
-	_tell("Коснитесь места, где ждать беды. Каждый поймёт по-своему" if danger else "", 4.0 if danger else 0.1)
+func _to_mark(kind: String, words: String) -> void:
+	mark = "" if mark == kind else kind
+	_tell(words if mark != "" else "", 4.0 if mark != "" else 0.1)
 
 
 ## Подсказка на совете: решают всё равно они.
@@ -477,9 +481,12 @@ func _on_tap(p: Vector2) -> void:
 		if d < far:
 			far = d
 			best = b
-	if danger:
+	if mark != "":
 		var spot := world.camera.touched(p)
-		_beware(Vector2(spot.x, spot.z))
+		if mark == "danger":
+			_beware(Vector2(spot.x, spot.z))
+		else:
+			_sign("hide", "В засаду", Vector2(spot.x, spot.z))
 		return
 	if chosen.is_empty():
 		if best and best.team == 0:

@@ -23,6 +23,7 @@ var _boat: Node3D
 var _quest: QuestView              ## завал, вода и цель, если на острове есть задание
 var fx := StrikeFx.new()           ## следы ударов, кровь, пыль
 var litter := LitterView.new()     ## брошенное оружие и летящие камни
+var sight := SightView.new()       ## пятна взгляда стражи и птицы
 var ground := GroundFx.new()       ## следы, борозды, пыль и комья
 var _boat_k := 0.0
 var _sail := 0.0
@@ -54,6 +55,8 @@ func setup(s: Sortie, w: World) -> void:
 	litter.setup(so, world.island.surface)
 	add_child(ground)
 	ground.setup(world.island)
+	add_child(sight)
+	sight.setup(so)
 	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), world.island.surface, 80)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.022, 0.022, 0.6)
@@ -111,6 +114,7 @@ func present(dt: float) -> void:
 	fx.present(dt * slow)
 	ground.present(dt * slow)
 	litter.present(dt * slow)
+	sight.present(dt * slow)
 	if _quest:
 		_quest.present(dt * slow)
 	_uncover_t -= dt
@@ -225,6 +229,8 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 			Posture.stunt(b, g, r, _clock)
 		if b.plan == "flee" or b.falls > 0:
 			g[HeroRig.CHEST] += Vector3(0.18, 0.0, 0.1)
+		if b.sneak or Sight.lying_low(b):
+			Posture.creeping(b, g)
 		Posture.bearing(b, g, _clock)
 		Posture.ailing(b, g, near, _clock)
 		if b.carried:
@@ -276,7 +282,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		else:
 			ground.lift(b)
 	if b.up() and b.board <= 0.0:
-		ground.tread(b, r.gait.trait_("soft") > 0.0)
+		ground.tread(b, b.soft or b.sneak)
 	if b.team == 0 and b.dead and b.dead_t > 5.0:
 		_bury(b, r)
 
@@ -336,6 +342,9 @@ func _draw_marks() -> void:
 			if b.ordered == "go" and n < 9:
 				Draw.mark(_rings, n, Vector3(b.order_at.x, so.data.height_at(b.order_at) + 0.05, b.order_at.y), 0.5, Look.color("ring_order"))
 				n += 1
+		elif Sight.lying_low(b):
+			Draw.mark(_rings, n, b.v3(0.04), 0.8, Look.color("ring_hidden"))
+			n += 1
 		elif b.down:
 			Draw.mark(_rings, n, b.v3(0.04), 0.95 + 0.1 * sin(_clock * 6.0), Look.color("ring_down"))
 			n += 1
@@ -356,7 +365,7 @@ func _draw_signs() -> void:
 		var y := so.data.height_at(z.pos) + 0.75 + 3.0 * pow(maxf(0.0, 1.0 - age * 3.0), 2.0) + 0.09 * sin(_clock * 5.0)
 		var k := minf(1.0, z.t * 1.5)
 		_arrow.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _clock * 2.0).scaled(Vector3.ONE * k), Vector3(z.pos.x, y, z.pos.y)))
-		_arrow.set_instance_color(i, (Look.color("sign_danger") if z.kind in ["kill", "danger"] else Look.color("sign_save") if z.kind == "save" else Look.color("sign_go")).srgb_to_linear())
+		_arrow.set_instance_color(i, (Look.color("sign_danger") if z.kind in ["kill", "danger"] else Look.color("sign_save") if z.kind in ["save", "hide"] else Look.color("sign_go")).srgb_to_linear())
 	_arrow.visible_instance_count = n
 
 
@@ -427,13 +436,13 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			fx.puff(at, "blood_heavy" if heavy else "blood", Vector3(to.x, 0.55, to.z))
 			fx.bleed(o, to, heavy)
 			Sfx.at("hit_heavy" if heavy else "hit", at)
-			_flinch(o)
+			fx.flinch(rigs, o)
 			if heavy:
 				shaken.emit(0.25)
 		"clank":   # удержали латы: звон и искры вместо крови
 			fx.puff(at, "sparks", Vector3(0, 0.7, 0))
 			Sfx.at("clank", at)
-			_flinch(who[1])
+			fx.flinch(rigs, who[1])
 		"sever":
 			if rigs.has(who[1]):
 				fx.part(rigs[who[1]], HeroRig.bits(who[2]), at, (who[1] as Body).push, who[1].y)
@@ -446,7 +455,7 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			fx.bleed(who, Vector3.UP, false)
 			Sfx.at("groan", at)
 		"block", "clash":
-			_ring(who[0], who[1], who[2])
+			fx.ring(rigs, who[0], who[1], who[2])
 			fx.puff(at, "sparks", Vector3(0, 0.6, 0) + (who[1] as Body).v3().direction_to((who[0] as Body).v3()))
 			Sfx.at(kind, at)
 			if who[2]:
@@ -492,13 +501,15 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			shaken.emit(0.45)
 			Sfx.at("blast", at)
 		"spirit":
-			if not _bubbles.has(who):
-				var u := RuneBubble.new()
-				u.mood = who.spirit
-				u.plain = true
-				u.life = 2.0
-				add_child(u)
-				_bubbles[who] = u
+			_badge(who, who.spirit)
+		"wonder":
+			_badge(who, "wonder")
+		"spotted":
+			_badge(who, "spotted")
+			Sfx.at("jeer", at)
+		"caught":
+			_moment(0.35)
+			shaken.emit(0.3)
 		"stumble", "bowl":
 			ground.leave("fall", at)
 			Sfx.at("stumble", at)
@@ -539,34 +550,18 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			Sfx.play("tide_splash")
 
 
-## Тело отвечает тем местом, куда попали.
-func _flinch(o: Body) -> void:
-	if not rigs.has(o):
+## Маленький кружок над головой: дух, догадка или тревога.
+func _badge(b: Body, kind: String) -> void:
+	if _bubbles.has(b) and not _bubbles[b].plain:   # разговор важнее
 		return
-	var v := (rigs[o] as HeroRig).vel
-	match o.hit_at:
-		"head", "neck":
-			v[HeroRig.HEAD] += Vector3(-16.0, randf_range(-12, 12), randf_range(-6, 6))
-		"arm_r":
-			v[HeroRig.HAND_R] += Vector3(-1.2, -0.8, -2.0)
-			v[HeroRig.ARMS] += Vector3(6.0, -8.0, 0)
-		"arm_l":
-			v[HeroRig.HAND_L] += Vector3(1.2, -0.8, -2.0)
-		"leg_l", "leg_r":
-			v[HeroRig.ROOT] += Vector3(0, -1.6, 0)
-			v[HeroRig.CHEST] += Vector3(6.0, 0, 5.0 if o.hit_at == "leg_l" else -5.0)
-		_:
-			v[HeroRig.CHEST] += Vector3(-9.0, randf_range(-8, 8), randf_range(-5, 5))
-	rigs[o].vel = v
-
-
-## Клинки столкнулись: отдача идёт в руки и корпус обоим, тем сильнее, чем тяжелее удар.
-func _ring(a: Body, o: Body, heavy: bool) -> void:
-	for q: Array in [[a, 0.7], [o, 1.0]]:
-		if rigs.has(q[0]):
-			var k := float(q[1]) * (1.7 if heavy else 1.0)
-			rigs[q[0]].vel[HeroRig.HAND_R] += Vector3(randf_range(-0.8, 0.8), 0.6, -2.2) * k
-			rigs[q[0]].vel[HeroRig.CHEST] += Vector3(-5.0, randf_range(-4, 4), 0) * k
+	if _bubbles.has(b):
+		_bubbles[b].queue_free()
+	var u := RuneBubble.new()
+	u.mood = kind
+	u.plain = true
+	u.life = 2.0
+	add_child(u)
+	_bubbles[b] = u
 
 
 ## Замедляет время ради приближения камеры.
