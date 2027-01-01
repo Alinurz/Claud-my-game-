@@ -19,7 +19,7 @@
 ```
 tools/check.sh                                                  # герои, 30 с, после каждой правки; tools/check.sh full: всё, перед сборкой
 godot --headless --path . --script tests/life_sim.gd -- 10 4 plain 60   # жизнь лагеря с причинами; -- check, -- scale
-tools/sim.sh 48 level=4 grow=3 wits=100 foe=100                 # вылазки пятёрки без знаков на 4 ядрах, всё после числа необязательно; walk_test.gd: с любого места можно дойти до лагеря; stuck_test.gd -- ЗЕРНО ЧИСЛО: кто застрял на вылазке; mind_test.gd -- heed save fear care: ум; flex_test.gd: гибкий бой; duel_test.gd -- show: поединки равных; crew_test.gd: край острова, лучник вблизи, проход; scramble_test.gd: потеря оружия, крайние меры, никто не перескакивает; quest_test.gd -- СКОЛЬКО [level= grow= isle= trace]: задание острова ботом; horde_test.gd -- ОСТРОВА: осада на полную, кто стоит без дела; camp_test.gd -- ЗЕРНО ВЫЛАЗОК: бот живёт в лагере; away_test.gd: жизнь без игрока (-- show ЗЕРНО ДНЕЙ ПРОЙДЕНО: рассказ); print_test.gd -- save: новые отпечатки
+tools/sim.sh 48 level=4 grow=3 wits=100 foe=100                 # вылазки пятёрки без знаков на 4 ядрах, всё после числа необязательно; walk_test.gd: с любого места можно дойти до лагеря; stuck_test.gd -- ЗЕРНО ЧИСЛО: кто застрял на вылазке; mind_test.gd -- heed save fear care: ум; flex_test.gd: гибкий бой; duel_test.gd -- show: поединки равных; crew_test.gd: край острова, лучник вблизи, проход; gait_test.gd: стопы не скользят, прыжки, очередь врагов; scramble_test.gd: потеря оружия, крайние меры, никто не перескакивает; quest_test.gd -- СКОЛЬКО [level= grow= isle= trace]: задание острова ботом; horde_test.gd -- ОСТРОВА: осада на полную, кто стоит без дела; camp_test.gd -- ЗЕРНО ВЫЛАЗОК: бот живёт в лагере; away_test.gd: жизнь без игрока (-- show ЗЕРНО ДНЕЙ ПРОЙДЕНО: рассказ); print_test.gd -- save: новые отпечатки
 godot --headless --path . --import                              # после клонирования и правки ассетов
 godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова; tiers_test.gd: наверх только по подъёмам; lands_test.gd: 18 островов шести земель проходимы; props_test.gd: постройки не в скалах; arch_test.gd: порядок в коде; parse_all.gd: все скрипты разбираются
 xvfb-run -a godot --path . --resolution 1560x720 -- flow        # меню и прогулка
@@ -29,6 +29,7 @@ xvfb-run -a godot --path . --resolution 1560x720 -- away        # свернул
 xvfb-run -a godot --path . --resolution 1560x720 -- lab         # мастерская, регуляторы, «Сообщить»
 xvfb-run -a godot --path . --resolution 1560x720 -- trial       # «Проба оружия»
 xvfb-run -a godot --path . --resolution 1560x900 --script tests/clip_shots.gd -- ФАЙЛ.png РЕМЕСЛО движение ...   # движения лентой кадров
+xvfb-run -a godot --path . --resolution 1560x900 --script tests/gait_shots.gd -- ФАЙЛ.png РЕМЕСЛО 0.6 1.9 vault pant ...   # походка лентой кадров: скорости, заминки, привычки
 godot --headless --path . --script tests/replay.gd -- ФАЙЛ      # повтор вылазки из рассказа игрока; lab_test.gd: запись и мастерская
 xvfb-run -a godot --path . --resolution 1560x720 -- fits        # все кнопки на всех экранах видны
 xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village low sunset fog rain menu isle_07 new_5 ...)

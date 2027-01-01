@@ -56,6 +56,9 @@
 | пятёрка вместе: проход, кольцо | `sortie/crew.gd`; числа `crew` в `combat.json` |
 | места тела, латы, что отрубает, кровь | `sortie/flesh.gd`; пределы `zones`, `aim`, `pierce` в `combat.json`; латы `mail` в `trades.json` и `foes.json` |
 | падение, перевязка, смерть | `sortie/sortie_hurt.gd` |
+| походка, разгон, прыжок через бревно, заминки, манеры и привычки людей | `sortie/stride.gd`, `view/gait.gd`, `Posture.stunt`; `gait.json` |
+| очередь врагов вокруг одного героя | `SortieFoe.my_turn`; `turns` в `combat.json` |
+| приближение камеры на приёмах | `view/closeup.gd`, `OrbitCamera.peek`; `closeup` в `look.json` |
 | ходьба, застревание | `sortie/sortie_move.gd`, `trails.gd` |
 | перевод движений в кости и след удара | `view/hero_rig.gd`, `view/strike_fx.gd`, модели `tools/art/heroes.py` |
 | парящий осколок: рваный край, каменный клин, обломки, туманная бездна | `tools/art/torn.py`, ключ `torn` в `shores.py` (только вид, клетки и высоты не меняет; лодки на высоте `sea`); бездна: `shaders/abyss.gdshader`, `IslandView._abyss` |

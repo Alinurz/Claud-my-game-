@@ -8,7 +8,6 @@ signal event(kind: String, at: Vector3, who: Variant)   ## удары, паде�
 signal said(who: Body, mood: String, gist: String)       ## разговоры: слова непонятны, виден только смысл
 
 static var BLEED: float = Content.combat.bleed     ## столько секунд живёт тяжелораненый без перевязки
-static var CROWD := int(Content.combat.crowd)      ## сколько врагов бьют одного героя одновременно, остальные кружат
 static var SEE: float = Content.combat.see
 static var FORCE: float = Content.combat.grow.force     ## прибавка силы и крови за уровень, у своих и врагов одна
 static var CRAFT: float = Content.combat.grow.craft     ## прибавка умения за уровень
@@ -101,6 +100,7 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 		b.fear = 0.0 if b.soul.steady > 0.5 else 0.3 * (1.0 - b.craft) * HeroRules.k("fear")   # новичку страшно ещё до боя
 		b.speed = t.speed
 		b.mass = t.mass
+		Stride.measure(b)
 		var a := i * TAU / maxi(team.size(), 1) + 0.6
 		b.pos = data.nearest_stand(camp + Vector2.from_angle(a) * 1.35, 0.5)
 		b.y = data.floor_at(b.pos, 1.0)
@@ -410,12 +410,15 @@ func _live(b: Body, dt: float) -> void:
 		SortieHero.board(self, b, dt)
 		return
 	if b.lying > 0.0:
+		b.stunt = ""
 		if not b.air:
 			b.lying -= dt
 		SortieMove.body(self, b, Vector2.ZERO, dt)
 		return
 	if b.climb > 0.0:
 		b.climb -= dt
+		return
+	if Stride.live(self, b, dt):
 		return
 	if b.act != "":
 		SortieStrike.act(self, b, dt)

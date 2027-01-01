@@ -22,7 +22,7 @@ static func ailing(b: Body, g: PackedVector3Array, near: bool, clock: float) -> 
 	for side: Array in [["leg_l", 0.0, 1.0], ["leg_r", PI, -1.0]]:
 		var k := Flesh.bad(b, side[0])
 		if k > 0.25:
-			var on := maxf(0.0, -cos(b.walk + float(side[1]))) * minf(b.amp * 2.0, 1.0)   # миг, когда тело стоит на больной ноге
+			var on := maxf(0.0, sin(b.walk + float(side[1]))) * minf(b.amp * 2.0, 1.0)   # миг, когда тело стоит на больной ноге
 			g[HeroRig.ROOT].y -= k * (0.012 + 0.04 * on)
 			g[HeroRig.CHEST] += Vector3(0.1, 0.0, -0.2 * float(side[2]) * on) * k
 	var belly := Flesh.bad(b, "torso")
@@ -161,3 +161,63 @@ static func fallen(b: Body, g: PackedVector3Array, r: HeroRig, xf: Transform3D) 
 	xf.basis = xf.basis * tilt
 	xf.origin.y += (0.085 if way != 2 else 0.12) * b.size * fall - 0.5 * smoothstep(3.6, 4.5, b.dead_t)
 	return xf
+
+
+## Куда смотрит: беглец оглядывается через плечо, остальные следят за врагом, осторожный озирается и без повода.
+static func gaze(so: Sortie, b: Body, look: float, clock: float) -> float:
+	var f := b.foe if b.team == 1 else so.nearest(so.foes, b.pos, Sortie.SEE)
+	if b.plan == "flee":
+		var t := fposmod(clock + b.id * 0.7, 1.9)
+		return 0.0 if t > 0.65 else 1.9 if b.id % 2 == 0 else -1.9
+	if f:
+		return angle_difference(b.face, atan2(f.pos.x - b.pos.x, f.pos.y - b.pos.y))
+	var scan := sin(clock * 0.9 + b.id * 2.1)
+	return scan * absf(scan) * maxf(0.0, 0.35 + look)
+
+
+## Заминки в пути: прыжок через бревно, спотыкание, равновесие на краю, передышка.
+static func stunt(b: Body, g: PackedVector3Array, r: HeroRig, clock: float) -> void:
+	var k := clampf(b.stunt_t / b.stunt_len, 0.0, 1.0)
+	match b.stunt:
+		"vault":   # рука упирается в бревно, ноги проносит сбоку
+			var up := sin(k * PI)
+			g[HeroRig.ROOT] = Vector3(0.05 * up, float(Stride.S.vault.high) * up - 0.05 * smoothstep(0.75, 1.0, k), 0)
+			g[HeroRig.PELV] = Vector3(-0.35 * up, -0.35 * up, -0.55 * up)
+			g[HeroRig.CHEST] = Vector3(0.35 + 0.25 * up, -0.3 * up, 0.25 * up)
+			g[HeroRig.HEAD] = Vector3(-0.3, 0.2 * up, 0)
+			g[HeroRig.HAND_L] = Vector3(0.17, lerpf(0.34, 0.06, up), 0.17 - 0.3 * k)
+			g[HeroRig.HAND_R] += Vector3(-0.1, 0.14, 0.0) * up
+			g[HeroRig.FOOT_L] = Vector3(-0.02, 0.05 + 0.24 * up, 0.17 - 0.06 * k)
+			g[HeroRig.FOOT_R] = Vector3(-0.15, 0.05 + 0.27 * up, lerpf(-0.14, 0.16, k))
+			r.stiff = 800.0
+			r.damp = 42.0
+		"trip":   # летит вперёд, догоняя себя мелкими шагами, руки ловят воздух
+			var over := sin(k * PI)
+			g[HeroRig.ROOT].y -= 0.05 * over
+			g[HeroRig.CHEST] += Vector3(0.75 * over, 0.3 * sin(k * 9.0) * over, 0.2 * sin(k * 7.0) * over)
+			g[HeroRig.HEAD].x -= 0.5 * over
+			g[HeroRig.HAND_L] = g[HeroRig.HAND_L].lerp(Vector3(0.26, 0.38, 0.14 + 0.05 * sin(clock * 21.0)), over)
+			g[HeroRig.HAND_R] = g[HeroRig.HAND_R].lerp(Vector3(-0.27, 0.36, 0.1 - 0.05 * sin(clock * 21.0)), over)
+		"teeter":   # на самом краю: руки мельницей, корпус назад
+			var a := b.stunt_t * 17.0
+			var over := 1.0 - k * k
+			g[HeroRig.CHEST] = Vector3(0.3 * sin(b.stunt_t * 9.0), 0.2 * sin(a * 0.5), 0.2 * cos(a * 0.5)) * over
+			g[HeroRig.ROOT] = Vector3(0, -0.03, -0.03 * k)
+			g[HeroRig.HAND_L] = Vector3(0.25, 0.38 + 0.16 * sin(a), 0.14 * cos(a))
+			g[HeroRig.HAND_R] = Vector3(-0.25, 0.38 - 0.16 * sin(a), -0.14 * cos(a))
+			g[HeroRig.FOOT_L] = Vector3(0.05, 0.045 + 0.07 * maxf(0.0, sin(a * 0.5)), 0.05)
+			g[HeroRig.FOOT_R] = Vector3(-0.05, 0.045, 0.02)
+			r.stiff = 700.0
+			r.damp = 38.0
+		"pant":   # согнулся, ладони на коленях, плечи ходят от дыхания
+			var puff := sin(clock * 6.5 + b.id)
+			g[HeroRig.ROOT] = Vector3(0, -0.055, -0.03)
+			g[HeroRig.CHEST] = Vector3(0.82 + 0.07 * puff, 0, 0)
+			g[HeroRig.HEAD] = Vector3(-0.25 + 0.05 * puff, 0, 0)
+			g[HeroRig.FOOT_L] = Vector3(0.075, 0.045, 0.03)
+			g[HeroRig.FOOT_R] = Vector3(-0.075, 0.045, 0.0)
+			g[HeroRig.HAND_L] = Vector3(0.085, 0.165, 0.085)
+			if b.style in ["fists", "dual"]:
+				g[HeroRig.HAND_R] = Vector3(-0.085, 0.165, 0.085)
+			else:   # опирается на оружие
+				g[HeroRig.HAND_R] = Vector3(-0.14, 0.26, 0.12)

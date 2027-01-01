@@ -5,7 +5,7 @@ const SETTINGS := "user://settings.cfg"
 
 var world: World
 var screen: Node
-var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "fps": false}
+var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "closeup": true, "overlook": false, "fps": false}
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
 var _hint: Label
@@ -139,6 +139,7 @@ func sortie(store: HeroStore, team: Array, saved := {}) -> void:
 	await open_world(map, sky_of(map, "tide"))
 	var b := SortieScreen.new()
 	_set_screen(b)
+	b.setting_changed.connect(set_setting)
 	b.setup(world, team, randi(), store.threat(), saved, store.level, place)
 	b.so.event.connect(func(kind: String, _at: Vector3, who: Variant) -> void:
 		if kind == "death" and who.team == 0:
@@ -180,6 +181,7 @@ func _trial_fight() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	b.setup(world, Trial.team(rng), randi(), 1.0, {}, Trial.foe_level())
+	b.setting_changed.connect(set_setting)
 	b.again.connect(_trial_fight)
 	b.left.connect(trial)
 	_cover(0.0)
@@ -225,6 +227,8 @@ func apply_settings() -> void:
 	Engine.max_fps = 60 if settings.fps60 else 30
 	Sfx.enabled = settings.sound
 	SortieScreen.haptics = settings.buzz
+	Closeup.on = settings.closeup
+	SortieScreen.overlook = settings.overlook
 	if world:
 		world.weather.sun.shadow_enabled = settings.shadows
 	if settings.sound and not sound.playing:

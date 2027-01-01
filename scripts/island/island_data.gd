@@ -30,6 +30,7 @@ var biome := "meadow"
 var bridges: Array = []        ## [{a, b, y, half}] - концы настила и его высота
 var solids: Array[Vector3] = []  ## круглые препятствия: x, z, радиус
 var _solid_grid: Dictionary = {}
+var _low: Dictionary = {}       ## препятствие -> высота, если через него можно перемахнуть
 var ground_image: Image        ## есть только у островов, созданных на телефоне
 var shore_image: Image
 var terrain: Array = []        ## [вершины, нормали, цвета, UV] там же
@@ -56,6 +57,7 @@ static var TIERS: Array = Content.land.tiers      ## высота моря у б
 static var SOLID: Dictionary = Content.props.solid          ## круглые препятствия: радиус
 ## Длинные предметы: [радиус, смещения кругов вдоль X...]
 static var LONG: Dictionary = Content.props.long
+static var LOW: Dictionary = Content.props.low               ## невысокие предметы: высота
 static var BUILDINGS: Array = Content.props.buildings
 
 
@@ -135,14 +137,14 @@ static func from_dict(j: Dictionary) -> IslandData:
 		for p: Array in d.props.get(kind, []):
 			if SOLID[kind] <= 0.14 and (d.woods.has(d.cell_at(Vector2(p[0], p[2]))) or d._by_cliff(Vector2(p[0], p[2]))):
 				continue  # сквозь лес продираются;  тонкий ствол вплотную к скале: в щели между ними застревали
-			d._add_solid(Vector3(p[0], p[2], SOLID[kind] * p[4]))
+			d._add_solid(Vector3(p[0], p[2], SOLID[kind] * p[4]), float(LOW.get(kind, 0.0)) * float(p[4]))
 			if kind in BUILDINGS or kind == "rock_c":
 				d._add_wall(Vector4(p[0], p[2], SOLID[kind] * p[4] * 0.85, (2.6 if kind != "rock_c" else 1.0) * p[4]))
 	for kind: String in LONG:
 		for p: Array in d.props.get(kind, []):
 			for i in range(1, LONG[kind].size()):
 				var o := Vector2(LONG[kind][i], 0.0) * float(p[4])
-				d._add_solid(Vector3(p[0] + o.x * cos(p[3]), p[2] - o.x * sin(p[3]), LONG[kind][0] * p[4]))
+				d._add_solid(Vector3(p[0] + o.x * cos(p[3]), p[2] - o.x * sin(p[3]), LONG[kind][0] * p[4]), float(LOW.get(kind, 0.0)) * float(p[4]))
 				if kind in BUILDINGS:
 					d._add_wall(Vector4(p[0] + o.x * cos(p[3]), p[2] - o.x * sin(p[3]), LONG[kind][0] * p[4] * 0.8, 1.35 * p[4]))
 	for k: Vector3 in d.solids:
@@ -644,8 +646,10 @@ func walled(p: Vector2, up: float) -> bool:
 	return false
 
 
-func _add_solid(s: Vector3) -> void:
+func _add_solid(s: Vector3, low := 0.0) -> void:
 	solids.append(s)
+	if low > 0.0:
+		_low[s] = low
 	var r := s.z + 0.4
 	for x in range(floori(s.x - r), floori(s.x + r) + 1):
 		for z in range(floori(s.y - r), floori(s.y + r) + 1):
@@ -653,6 +657,16 @@ func _add_solid(s: Vector3) -> void:
 			if not _solid_grid.has(k):
 				_solid_grid[k] = []
 			_solid_grid[k].append(s)
+
+
+## Невысокое препятствие прямо по ходу: [место и радиус, высота] или пусто.
+func low_ahead(p: Vector2, dir: Vector2, far: float) -> Array:
+	var q := p + dir * far
+	for s: Vector3 in _solid_grid.get(Vector2i(floori(q.x), floori(q.y)), []):
+		var d := Vector2(s.x, s.y) - p
+		if _low.has(s) and d.length() < s.z + far and d.dot(dir) > d.length() * 0.8:
+			return [s, _low[s]]
+	return []
 
 
 ## Выталкивает точку из домов, стволов и валунов.

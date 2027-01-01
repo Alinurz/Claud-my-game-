@@ -40,6 +40,7 @@ func setup(s: Sortie, w: World) -> void:
 	world = w
 	for b in so.heroes:
 		var r := HeroRig.create(b.hero.look, b.style)
+		r.gait = Gait.of(Stride.manners(Content.trades[b.trade], b.hero.traits), b.id)
 		add_child(r)
 		world.weather.add_surface(r.mat)
 		rigs[b] = r
@@ -217,9 +218,11 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		r.stiff = 600.0
 		r.damp = 32.0
 	else:
-		if b.amp > 0.02:
-			r.phase = b.walk
-		r.gait(g, b.amp, ready, b.side)
+		r.gait.move(r, g, b.run + b.push, b.face, b.walk, ready, dt)
+		if r.gait.skids(b.run.length()):
+			ground.skid(b)
+		if b.stunt != "":
+			Posture.stunt(b, g, r, _clock)
 		if b.plan == "flee" or b.falls > 0:
 			g[HeroRig.CHEST] += Vector3(0.18, 0.0, 0.1)
 		Posture.bearing(b, g, _clock)
@@ -237,8 +240,10 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		elif b.amp > 0.55 and not ready and Scramble.TOOLS[b.tool].has("haul") and Flesh.armed(b):
 			Posture.hauling(g, b, _clock)
 			hauls = true
-		if not near and (b.soul.get("danger", 0.0) as float) > 0.15 and b.fear > 0.3:
-			g[HeroRig.HEAD] += Vector3(0, 0.6 * sin(_clock * 2.2), 0)
+		if b.stunt == "" and b.carried == null:
+			r.gait.look(g, 0.0 if ready else Posture.gaze(so, b, r.gait.trait_("look"), _clock), dt)
+			if not near and b.run == Vector2.ZERO and b.talk_t <= 0.0 and b.plan == "idle":
+				r.gait.fidget(r, g)
 	# после раскрутки корпус не раскручивается обратно
 	if r.pose[HeroRig.TURN].y - g[HeroRig.TURN].y > PI:
 		r.pose[HeroRig.TURN].y -= TAU
@@ -271,7 +276,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		else:
 			ground.lift(b)
 	if b.up() and b.board <= 0.0:
-		ground.tread(b)
+		ground.tread(b, r.gait.trait_("soft") > 0.0)
 	if b.team == 0 and b.dead and b.dead_t > 5.0:
 		_bury(b, r)
 
@@ -305,6 +310,7 @@ func _foes(dt: float) -> void:
 			var free: Array = _idle[key]
 			var r: HeroRig = free.pop_back() if not free.is_empty() else _raider(b.cls, b.id % LOOKS)
 			r.set_meta("key", key)
+			r.gait = Gait.of(Stride.manners(Content.foes[b.cls], []), b.id, b.size)
 			r.visible = true
 			r.goal = HeroRig.guard(r.style)
 			r.snap()
@@ -561,6 +567,12 @@ func _ring(a: Body, o: Body, heavy: bool) -> void:
 			var k := float(q[1]) * (1.7 if heavy else 1.0)
 			rigs[q[0]].vel[HeroRig.HAND_R] += Vector3(randf_range(-0.8, 0.8), 0.6, -2.2) * k
 			rigs[q[0]].vel[HeroRig.CHEST] += Vector3(-5.0, randf_range(-4, 4), 0) * k
+
+
+## Замедляет время ради приближения камеры.
+func linger(sec: float) -> void:
+	_slow_t = sec
+	_slow_gap = 7.0
 
 
 func _moment(sec: float) -> void:

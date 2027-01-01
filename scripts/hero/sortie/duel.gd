@@ -147,7 +147,7 @@ static func react(so: Sortie, h: Body, from: Vector2) -> float:
 
 ## Может ли сейчас ответить: на ногах и не занят собственным ударом. Умелый успевает бросить начатый замах и раньше возвращается в стойку.
 static func able(h: Body) -> bool:
-	return h.up() and h.mass < 4.0 and h.carried == null and h.carrier == null and h.board <= 0.0 and not h.air and h.lying <= 0.0 and h.stun <= 0.1 and (h.act == "" or h.act == "absorb" or MOVES.has(h.act) and (h.act_t < h.act_len * (0.1 + 0.22 * h.craft) or h.struck and h.act_t > h.act_len * (0.85 - 0.25 * h.craft)))
+	return h.up() and h.stunt in ["", "pant"] and h.mass < 4.0 and h.carried == null and h.carrier == null and h.board <= 0.0 and not h.air and h.lying <= 0.0 and h.stun <= 0.1 and (h.act == "" or h.act == "absorb" or MOVES.has(h.act) and (h.act_t < h.act_len * (0.1 + 0.22 * h.craft) or h.struck and h.act_t > h.act_len * (0.85 - 0.25 * h.craft)))
 
 
 ## Противник замахнулся. Кто успел заметить, закрывается или уходит, остальные получают удар.
@@ -167,6 +167,12 @@ static func answer(so: Sortie, a: Body, h: Body) -> void:
 	if a.mass >= 4.0 and how in ["block", "parry"]:   # громилу клинком и щитом не удержать
 		how = "aside"
 	respond(so, h, a.pos, how, due)
+
+
+## Ложный выпад: неопытный верит и закрывается впустую, мастер не ведётся.
+static func feint(so: Sortie, h: Body, a: Body) -> void:
+	if able(h) and facing(h, a.pos) and so.rng.randf() < (1.0 - h.craft) * float(Content.combat.turns.flinch):
+		respond(so, h, a.pos, pick(so, h, "cut"), 0.3)
 
 
 ## Летит стрела: щит навстречу или корпус в сторону.

@@ -47,6 +47,12 @@ var _last_tap_pos := Vector2.ZERO
 var _pending := Vector2.INF
 var _now := 0.0
 var _shake := 0.0
+var _peek_at := Vector3.ZERO     ## короткое приближение поверх вида игрока: его собственный вид при этом цел
+var _peek_size := HOME_SIZE
+var _peek_yaw := 0.0
+var _peek_low := 1.0             ## во сколько раз ниже встаёт камера
+var _peek_t := 0.0
+var _peek_k := 0.0
 
 
 func _ready() -> void:
@@ -195,6 +201,15 @@ func view(y: float, p: float, s: float, f := Vector3.ZERO) -> void:
 	_apply()
 
 
+## Ненадолго показывает точку at вблизи. Звать каждый кадр, пока нужно: без вызовов вид сам вернётся.
+func peek(at: Vector3, s: float, turn: float, low: float) -> void:
+	_peek_at = at if _peek_k < 0.02 else _peek_at.lerp(at, 0.2)
+	_peek_size = minf(s, size)
+	_peek_yaw = turn
+	_peek_low = low
+	_peek_t = 0.06
+
+
 ## Точка на средней высоте острова под пальцем.
 func ground_point(p: Vector2) -> Vector3:
 	var o := cam.project_ray_origin(p)
@@ -254,6 +269,8 @@ func _process(dt: float) -> void:
 	size = lerpf(size, _size_t, 1.0 - exp(-dt * 10.0))
 	focus = focus.lerp(_focus_t, 1.0 - exp(-dt * 10.0))
 	_shake = maxf(0.0, _shake - dt * 4.0)
+	_peek_t -= dt
+	_peek_k = lerpf(_peek_k, 1.0 if _peek_t > 0.0 and _touch.is_empty() else 0.0, 1.0 - exp(-dt * (9.0 if _peek_t > 0.0 else 5.0)))
 	_apply()
 
 
@@ -263,15 +280,20 @@ func shake(k: float) -> void:
 
 
 func _apply() -> void:
-	var dir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	var near := smoothstep(0.0, 1.0, _peek_k)
+	var turned := yaw + _peek_yaw * near
+	var tilt := lerpf(pitch, maxf(PITCH_MIN, pitch * _peek_low), near)
+	var wide := lerpf(size, _peek_size, near)
+	var mid := (focus + Vector3(0, lift, 0)).lerp(_peek_at, near)
+	var dir := Vector3(sin(turned) * cos(tilt), sin(tilt), cos(turned) * cos(tilt))
 	# чем ниже камера, тем дальше уходит земля под нижним краем экрана: отодвигаемся, чтобы её не срезало
-	var reach := maxf(45.0, size * 0.5 / sin(pitch) + 20.0)
+	var reach := maxf(45.0, wide * 0.5 / sin(tilt) + 20.0)
 	var far := maxf(DISTANCE, reach + 4.0)
-	cam.look_at_from_position(focus + Vector3(0, lift, 0) + dir * far, focus + Vector3(0, lift, 0))
-	cam.size = size
+	cam.look_at_from_position(mid + dir * far, mid)
+	cam.size = wide
 	if _shake > 0.0:  # картинка вздрагивает на пару точек, место под пальцем не уезжает
-		cam.v_offset = sin(_now * 70.0) * _shake * _shake * size * 0.006
-		cam.h_offset = cos(_now * 57.0) * _shake * _shake * size * 0.004
+		cam.v_offset = sin(_now * 70.0) * _shake * _shake * wide * 0.006
+		cam.h_offset = cos(_now * 57.0) * _shake * _shake * wide * 0.004
 	else:
 		cam.v_offset = 0.0
 		cam.h_offset = 0.0

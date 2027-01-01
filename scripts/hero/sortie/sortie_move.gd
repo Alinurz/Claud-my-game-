@@ -4,7 +4,6 @@ extends RefCounted
 ## Состояние вылазки лежит в Sortie (so), здесь только правила.
 
 const EASE := 2.0             ## м/с: так быстро тело выталкивает из препятствия
-const GAIN := 11.0            ## м/с за секунду: с места не срываются, а разгоняются
 
 
 # ---------- движение ----------
@@ -28,8 +27,9 @@ static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 		var out := Sortie.trails.haven(b.pos, so.camp)
 		b.pos = b.pos.move_toward(out, dt * 1.7)
 		b.y = move_toward(b.y, so.data.floor_at(b.pos, maxf(b.y, so.data.height_at(b.pos)) + 0.3), dt * 4.0)
+		b.run = (out - b.pos).normalized() * 1.7
 		b.amp = 0.7
-		b.walk += dt * 7.0
+		Stride.tread(b, b.run, dt)
 		SortieMove.turn(b, out, dt)
 		if b.pos.distance_to(out) < 0.05:
 			b.wedge = 0.0
@@ -48,12 +48,14 @@ static func walk(so: Sortie, b: Body, to: Vector2, dt: float, k: float) -> void:
 	var d := next - b.pos
 	var fast := b.speed * Flesh.pace(b) * k * (0.72 if b.falls > 0 else 1.0) * (0.6 if b.slow > 0.0 else 1.0)
 	var v := d.normalized() * minf(fast, d.length() * 6.0)
-	if d.length() > 0.05 and (b.foe == null or b.foe.pos.distance_to(b.pos) > 1.8 or b.plan in ["flee", "carry", "save", "go"]):
+	if Stride.run(so, b, to, dt):
+		return
+	if d.length() > 0.05 and (b.foe == null or b.foe.pos.distance_to(b.pos) > 1.8 or b.plan in ["flee", "carry", "save", "go"]) and (v.dot(b.run) >= 0.0 or b.run.length() < 0.8):   # с разбега сперва тормозит, потом разворачивается
 		SortieMove.turn(b, next, dt)
 	if b.skirt > 0.0:
 		b.skirt -= dt
 		v = v.rotated(1.25 * b.skirt_s)
-	v = b.run.move_toward(v, GAIN * dt)
+	v = Stride.push(b, v, dt)
 	var was := b.pos
 	SortieMove.body(so, b, v, dt)
 	# упёрся: обходит то с одной, то с другой стороны
@@ -155,11 +157,11 @@ static func body(so: Sortie, b: Body, v: Vector2, dt: float) -> void:
 			b.air = true   # столкнули с обрыва
 			b.lying = maxf(b.lying, 0.8)
 			b.vy = 1.2
+		else:
+			Stride.edge(so, b)
 	var s := v.length()
 	b.amp = lerpf(b.amp, clampf(s / 2.1, 0.0, 1.1), 1.0 - exp(-dt * 12.0))
-	b.walk += dt * (3.2 + s * 3.9) if s > 0.05 else 0.0
-	if s > 0.1:
-		b.side = clampf(v.normalized().dot(Vector2(cos(b.face), -sin(b.face))), -1.0, 1.0)
+	Stride.tread(b, all, dt)   # от толчка тоже переступает
 
 
 static func apart(so: Sortie) -> void:

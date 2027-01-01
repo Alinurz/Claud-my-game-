@@ -10,7 +10,6 @@ static func begin(b: Body, what: String, len: float) -> void:
 	b.act_t = 0.0
 	b.act_len = len
 	b.struck = false
-	b.side = 0.0
 	b.guard_t = 0.0
 
 
@@ -42,6 +41,8 @@ static func act(so: Sortie, b: Body, dt: float) -> void:
 			Quest.stroke(so, b, dt)
 		"block", "parry", "absorb", "recoil", "tug":
 			SortieMove.body(so, b, Vector2.ZERO, dt)
+		"feint":   # полшага вперёд и обратно
+			SortieMove.body(so, b, b.dir() * (1.6 * cos(k * PI)), dt)
 		"stoop":
 			SortieMove.body(so, b, Vector2.ZERO, dt)
 			if k >= 1.0:

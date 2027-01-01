@@ -4,8 +4,8 @@ extends Node3D
 ## Что именно остаётся после каждого дела, записано в look.json, раздел ground:
 ## press [радиус, сила], burn то же для огня, scar [вид, размер], dust [клубов, размер, скорость], clods комьев, rare доля случаев с пылью.
 
-const SCARS := 160                 ## столько глубоких меток помнит земля, старые тают
-const DUST := 96
+const SCARS := 280                 ## столько глубоких меток помнит земля, старые тают
+const DUST := 128
 const CLODS := 72
 const KINDS: Array[String] = ["furrow", "dent", "print"]
 const BROKEN := 0.55               ## куст, вытоптанный сильнее, сломан
@@ -20,6 +20,7 @@ var _clods: MultiMesh
 var _air: Array = []               ## клубы: [место, скорость, размер, возраст, жизнь]
 var _bits: Array = []              ## комья и ветки: [место, скорость, размер, возраст, поворот, пол, цвет]
 var _steps: Dictionary = {}        ## Body -> номер шага
+var _skids: Dictionary = {}        ## Body -> где подошвы пахали землю в прошлый раз
 var _cuts: Dictionary = {}         ## Body -> где клинок коснулся земли в прошлый раз
 var _bushes: Dictionary = {}       ## клетка метр на метр -> [место куста ...]
 var _pale := Color()
@@ -48,18 +49,25 @@ func setup(view: IslandView) -> void:
 			_bushes[k].append(Vector3(p[0], p[1], p[2]))
 
 
-## Тело идёт или бежит: каждый шаг давит землю, а с разбега поднимает пыль.
-func tread(b: Body) -> void:
+## Тело идёт или бежит: каждый шаг давит землю, а с разбега поднимает пыль. soft: ступает тихо.
+func tread(b: Body, soft := false) -> void:
 	if b.air or b.lying > 0.0 or b.act == "roll":
 		return
-	var n := floori(b.walk / PI - 0.5)
+	var n := floori(b.walk / PI)
 	if n == int(_steps.get(b, n)):
 		_steps[b] = n
 		return
 	_steps[b] = n
-	var side := b.dir().orthogonal() * (-0.055 if n % 2 == 0 else 0.055) * b.size
-	var p := b.pos + side + b.run.normalized() * 0.1
-	leave("stomp" if b.mass >= 4.0 else "rush" if b.amp > 0.78 else "step", Vector3(p.x, b.y, p.y), b.run)
+	var side := b.dir().orthogonal() * (0.045 if n % 2 == 0 else -0.045) * b.size
+	var p := b.pos + side + b.run.normalized() * 0.1 * b.size
+	leave("stomp" if b.mass >= 4.0 else "rush" if b.amp > 0.78 and not soft else "step", Vector3(p.x, b.y, p.y), b.run)
+
+
+## Тормозит юзом: подошвы пашут землю, пока тело не встанет.
+func skid(b: Body) -> void:
+	if not b.air and b.pos.distance_to(_skids.get(b, Vector2.INF)) > 0.16:
+		_skids[b] = b.pos
+		leave("brake", b.v3(), b.run)
 
 
 ## Клинок прошёл над самой землёй: борозда от прошлой точки до этой.
@@ -141,7 +149,7 @@ func _puff(at: Vector3, size: float, speed: float) -> void:
 	if _air.size() >= DUST:
 		_air.pop_front()
 	var to := Vector2.from_angle(randf() * TAU) * speed * randf_range(0.3, 1.0)
-	_air.append([at + Vector3(to.x, 0.0, to.y) * 0.22 + Vector3(0, 0.05, 0), Vector3(to.x, speed * randf_range(0.15, 0.5), to.y), size * randf_range(0.7, 1.3), 0.0, randf_range(0.6, 1.2)])
+	_air.append([at + Vector3(to.x, 0.0, to.y) * 0.22 + Vector3(0, 0.05, 0), Vector3(to.x, speed * randf_range(0.15, 0.5), to.y), size * randf_range(0.7, 1.3), 0.0, randf_range(0.9, 1.8)])
 
 
 ## Горсть земли, брошенная в лицо.

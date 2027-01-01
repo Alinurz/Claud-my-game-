@@ -14,6 +14,12 @@ var pos := Vector2.ZERO
 var y := 0.0
 var vy := 0.0
 var air := false
+var stunt := ""               ## заминка или прыжок в пути, см. Stride: vault, trip, teeter, pant
+var stunt_t := 0.0
+var stunt_len := 0.0
+var stunt_to := Vector2.INF
+var hurdle := 0.0             ## через сколько секунд снова посмотрит, нельзя ли перемахнуть
+var long := 1.0               ## длина шага по манере ходить
 var climb := 0.0              ## ещё столько секунд вылезает через край острова
 var push := Vector2.ZERO      ## скорость от чужого удара
 var run := Vector2.ZERO       ## собственная скорость
@@ -131,7 +137,6 @@ var talk_t := 0.0
 # для рисовки
 var walk := 0.0
 var amp := 0.0
-var side := 0.0
 var way := 0
 var jolt := Vector2.ZERO
 var jolt_t := 9.0
@@ -143,7 +148,7 @@ func up() -> bool:
 
 
 func ready() -> bool:
-	return act == "" and held_by == null and stun <= 0.0 and lying <= 0.0 and not air and carrier == null
+	return act == "" and stunt == "" and held_by == null and stun <= 0.0 and lying <= 0.0 and not air and carrier == null
 
 
 func dir() -> Vector2:
