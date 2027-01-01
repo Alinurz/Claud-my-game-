@@ -103,7 +103,7 @@ static func fresh(s: HeroesScreen) -> void:
 	s.camp.keep()
 	s.settle_team()
 	s.mark_doing()
-	CampScene.gather(s)
+	s.scene.gather()
 	s.refresh()
 
 

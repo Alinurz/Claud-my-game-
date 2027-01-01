@@ -6,8 +6,6 @@ signal left
 signal go(team: Array)
 signal trial
 
-static var CAMP := Content.v2(Content.isles[Content.place].camp)
-static var YARD := Content.v2(Content.isles[Content.place].yard)     ## здесь тренируются
 var store: HeroStore
 var world: World
 var camp: Camp
@@ -16,7 +14,6 @@ var tab := "people"           ## evening, camp, people, summon, memory, rules, l
 var picked := 0
 var rng := RandomNumberGenerator.new()
 var _root: MarginContainer
-var _rigs: Array[HeroRig] = []
 var _clock := 0.0
 var _newcomer: HeroRig
 var _light: MeshInstance3D
@@ -27,8 +24,11 @@ var _free_l: Label
 var _keep := 0
 var _keep_lab := 0
 var roam := false              ## панели убраны, камерой можно летать по лагерю
-var _builds: Array[Node3D] = []
-var _folk: Array[Dictionary] = []   ## кто сейчас в лагере: {h, rig, pos, to, wait, walk, amp}
+var scene: CampScene
+var want := ""                 ## что выбрали построить
+var plot := -1                 ## и куда
+var keep_build := 0
+var _stage := "free"           ## шаг стройки, который сейчас на экране
 
 
 func setup(s: HeroStore, w: World, evening := []) -> void:
@@ -55,19 +55,21 @@ func setup(s: HeroStore, w: World, evening := []) -> void:
 	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_light.visible = false
 	world.add_child(_light)
+	scene = CampScene.new(self)
+	world.add_child(scene)
 	if HeroStore.lab and news.is_empty():
 		tab = "lab"
 	elif store.list.is_empty():
 		tab = "summon"
 	elif not evening.is_empty() or s.camp.get("unread", false):
 		tab = "evening"
-	CampScene.gather(self)
+	scene.gather()
 	refresh()
 
 
 ## Игра снова на экране: лагерь рассказывает, что было без игрока.
 func returned() -> void:
-	if _busy or camp.catch_up() < 1:
+	if _busy or building() or camp.catch_up() < 1:
 		return
 	news = store.camp.get("evening", [])
 	tab = "evening"
@@ -75,7 +77,7 @@ func returned() -> void:
 	world.camera.input_enabled = false
 	settle_team()
 	mark_doing()
-	CampScene.gather(self)
+	scene.gather()
 	refresh()
 
 
@@ -95,26 +97,96 @@ func set_roam(on: bool) -> void:
 	roam = on
 	world.camera.input_enabled = on
 	if on:
-		if not world.camera.tapped.is_connected(on_tap):
-			world.camera.tapped.connect(on_tap)
+		_listen()
+	refresh()
+	aim()
+
+
+func _listen() -> void:
+	if not world.camera.tapped.is_connected(on_tap):
+		world.camera.tapped.connect(on_tap)
+
+
+# ---------- стройка ----------
+func building() -> bool:
+	return scene.site.stage != "free"
+
+
+func begin_build() -> void:
+	store.camp.said = []
+	want = ""
+	plot = -1
+	scene.site.call_in()
+	aim()
+
+
+func choose(kind: String) -> void:
+	want = kind
+	var free := camp.builds.vacant()
+	plot = camp.builds.site(kind) if camp.builds.at(kind) > 0 else plot if free.has(plot) else free[0]
+	_show_choice()
+
+
+func _show_choice() -> void:
+	scene.show_plots(want != "" and camp.builds.at(want) == 0, plot)
+	scene.show_ghost(want, plot)
+	refresh()
+
+
+func buy_build() -> void:
+	var kind := want
+	want = ""
+	scene.show_ghost("", -1)
+	if scene.site.buy(kind, plot):
+		scene.grow(kind)
+	plot = -1
+	_show_choice()
+
+
+func end_build() -> void:
+	want = ""
+	scene.show_plots(false)
+	scene.show_ghost("", -1)
+	camp.heard(scene.site.open())
+
+
+## Кнопка телефона «назад» посреди стройки: выводит людей, а не выходит в меню.
+func step_back() -> void:
+	if scene.site.stage == "build":
+		end_build()
+	else:
+		scene.site.hurry()
+
+
+## Шаг стройки сменился: другая панель и другой вид.
+func _turn_stage() -> void:
+	if scene.site.stage == _stage:
+		return
+	_stage = scene.site.stage
+	world.camera.input_enabled = roam or _stage == "build"
+	if _stage == "build":
+		_listen()
+	elif _stage == "free":
+		tab = "camp"
 	refresh()
 	aim()
 
 
 func on_tap(at: Vector2) -> void:
+	if scene.site.stage == "build":
+		var at_plot := scene.plot_at(at)
+		if want != "" and camp.builds.at(want) == 0 and camp.builds.vacant().has(at_plot):
+			Sfx.play("tap")
+			plot = at_plot
+			_show_choice()
+		return
 	if not roam:
 		return
-	var best := {}
-	var far := 60.0
-	for f in _folk:
-		var d := world.camera.cam.unproject_position((f.rig as HeroRig).position + Vector3(0, 0.35, 0)).distance_to(at)
-		if d < far:
-			far = d
-			best = f
+	var best := scene.who_at(at)
 	if best.is_empty():
 		return
 	Sfx.play("tap")
-	picked = best.h.id
+	picked = best.id
 	tab = "people"
 	set_roam(false)
 
@@ -122,7 +194,11 @@ func on_tap(at: Vector2) -> void:
 func aim() -> void:
 	if roam:
 		return
-	world.camera.fly_to(Vector3(CAMP.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9, "camp": -1.9, "rules": -1.9, "lab": -1.9}.get(tab, 0.9) as float), 0.75, CAMP.y - 0.6), 0.0, deg_to_rad(20), 4.6)
+	if building():
+		var v: Array = scene.view()
+		world.camera.fly_to(v[0], 0.0, deg_to_rad(v[1]), v[2])
+		return
+	world.camera.fly_to(Vector3(Site.FIRE.x + ({"people": 0.0, "evening": -1.9, "memory": -1.9, "camp": -1.9, "rules": -1.9, "lab": -1.9}.get(tab, 0.9) as float), world.data.height_at(Site.FIRE) + 0.75, Site.FIRE.y - 0.6), 0.0, deg_to_rad(20), 4.6)
 
 
 func refresh() -> void:
@@ -131,6 +207,12 @@ func refresh() -> void:
 	var all := Control.new()
 	all.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(all)
+	if building():
+		if scene.site.stage == "build":
+			TabBuild.build(self, all)
+		else:
+			TabBuild.walking(self, all)
+		return
 	var top := Ui.row(Look.px("gap_wide"))
 	all.add_child(top)
 	var back := RoundButton.new("back", Look.px("round"))
@@ -174,7 +256,7 @@ func refresh() -> void:
 		"evening":
 			TabNews.evening(self, all)
 		"camp":
-			TabNews.builds(self, all)
+			TabBuild.show(self, all)
 		"people":
 			TabPeople.show(self, all)
 		"summon":
@@ -250,16 +332,15 @@ func next_newcomer() -> void:
 	if _queue.is_empty():
 		_busy = false
 		_light.visible = false
-		CampScene.gather(self)
+		scene.gather()
 		refresh()
 		return
 	_busy = true
 	for c in _root.get_children():
 		c.queue_free()
 	var h: Dictionary = _queue.pop_front()
-	for f in _folk:
-		f.rig.visible = false
-	var p := CAMP + Vector2(0.2, 1.7)
+	scene.show_people(false)
+	var p := Site.FIRE + Vector2(0.2, 1.7)
 	var at := Vector3(p.x, world.data.height_at(p), p.y)
 	world.camera.fly_to(at + Vector3(0.55, 0.42, 0), 0.0, deg_to_rad(16), 3.2)
 	_light.position = at + Vector3(0, 3.3, 0)
@@ -288,16 +369,7 @@ func next_newcomer() -> void:
 
 func _process(dt: float) -> void:
 	_clock += dt
-	for i in _rigs.size():
-		var r := _rigs[i]
-		var g := HeroRig.rest(r.style)
-		r.gait.move(r, g, Vector2.ZERO, 0.0, 0.0, false, dt)
-		r.gait.fidget(r, g)
-		r.goal = g
-		r.settle(dt)
-	for f in _folk:
-		if not f.still:
-			CampScene.stroll(self, f, dt)
+	_turn_stage()
 	if _newcomer:
 		var g := HeroRig.rest(_newcomer.style)
 		_newcomer.gait.move(_newcomer, g, Vector2.ZERO, 0.0, 0.0, false, dt)

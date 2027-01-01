@@ -116,7 +116,7 @@ func heroes(store: HeroStore = null, news := []) -> void:
 		if not saved.is_empty():   # игру закрыли посреди вылазки
 			sortie(store, [], saved)
 			return
-	await open_world(Content.place, "tide")
+	await open_world(Content.camp.home.isle, "clear")
 	world.camera.input_enabled = false
 	var s := HeroesScreen.new()
 	_set_screen(s)
@@ -257,5 +257,7 @@ func _notification(what: int) -> void:
 			screen.toggle_menu()
 		elif screen is MenuScreen:
 			get_tree().quit()
+		elif screen is HeroesScreen and screen.building():
+			screen.step_back()
 		else:
 			menu()

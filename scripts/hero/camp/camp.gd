@@ -12,6 +12,7 @@ static var WORTH: Dictionary = Content.life.worth
 var store: HeroStore
 var life := Life.new()
 var routine: Routine
+var builds: Build
 var _of: Dictionary = {}
 
 
@@ -25,6 +26,7 @@ func _init(s: HeroStore) -> void:
 	life.rng.seed = hash("%d %d" % [life.day, s.runs])
 	for h: Dictionary in s.list:
 		_add(h)
+	builds = Build.new(s)
 	routine = Routine.new(self)
 
 
@@ -138,7 +140,7 @@ func _tell(list: Array) -> Array:
 	return top
 
 
-## Обычные дни при игроке: работают, тренируются, строят, но сами за добычей не ходят.
+## Обычные дни при игроке: работают, тренируются, но сами за добычей не ходят.
 func pass_days(n: int) -> void:
 	# просьба одна за вечер: остаётся последняя, прежняя без ответа забывается
 	store.camp.ask = {}
@@ -184,7 +186,7 @@ func live(n: int, busy: Array = []) -> void:
 			life._quit_day = life.day + 1
 			routine.quarter(true)
 		life._quit_day = quit
-		_tell(life.journal.slice(from).filter(func(e: Dictionary) -> bool: return e.kind != "built"))   # о стройке скажет рассказ
+		_tell(life.journal.slice(from))
 		store.camp.report = routine.rep
 		store.camp.unread = true
 	for i in off.size():
@@ -253,6 +255,15 @@ func ready(id: int) -> Dictionary:
 	if v < 0.6:
 		return {"go": true, "text": Content.say("Поплывёт нехотя: %s" % no[0], fem), "why": no[0]}
 	return {"go": true, "text": Content.say("Готов[|а] плыть: %s" % yes[0], fem), "why": yes[0]}
+
+
+## Что люди сказали о новых постройках: остаётся на вкладке «Лагерь», сильное уходит в летопись.
+func heard(list: Array[Dictionary]) -> void:
+	store.camp.said = list
+	for o in list:
+		if o.event != "" and life.rng.randf() < 0.5:
+			write(of(o.id), "%s: «%s»" % [Content.camp.builds[o.build].name, o.text])
+	keep()
 
 
 ## Одна фраза о том, как человек относится к Голосу.

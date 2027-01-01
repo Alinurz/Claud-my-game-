@@ -1,11 +1,10 @@
 class_name Routine
 extends RefCounted
-## Распорядок лагеря: чем каждый занят утром и днём, кто с кем сам уходит за добычей, что строят, когда пируют.
+## Распорядок лагеря: чем каждый занят утром и днём, кто с кем сам уходит за добычей, когда пируют.
 ## День из четырёх частей: утро, день, вечер, ночь. Каждый сам выбирает дело, причины как в Life.choose.
 ## Без игрока ходят только в подземелья и на пройденные ступени: могут вернуться ранеными или пустыми, но живыми.
 
 static var PARTS := int(Content.camp.numbers.parts)
-static var BUILD_MAX := int(Content.camp.numbers.build_max)
 var camp: Camp
 var life: Life
 var store: HeroStore
@@ -20,16 +19,16 @@ func _init(c: Camp) -> void:
 	life = c.life
 	store = c.store
 	rng = life.rng
-	store.camp.merge({"part": 0, "food": 0, "wood": 0, "built": {}, "plan": "", "labour": 0.0, "feast": -9})
+	store.camp.merge({"part": 0, "food": 0, "feast": -9})
 	fresh()
 
 
 func fresh() -> void:
-	rep = {"days": 0.0, "trips": [], "who": {}, "food": 0, "wood": 0, "crystals": 0, "built": [], "ups": [], "feasts": 0}
+	rep = {"days": 0.0, "trips": [], "who": {}, "food": 0, "wood": 0, "crystals": 0, "ups": [], "feasts": 0}
 
 
 func built(what: String) -> int:
-	return int(store.camp.built.get(what, 0))
+	return camp.builds.at(what)
 
 
 ## Прошла четверть дня.
@@ -38,6 +37,9 @@ func quarter(trips: bool) -> void:
 	rep.days += 1.0 / PARTS
 	match part:
 		0, 1:
+			if part == 0:
+				for k: String in _c.builds:
+					_store("food", int(_c.builds[k].get("food", 0)) * built(k))
 			var out: Array[Person] = []
 			if part == 1 and trips:
 				out = _trip()
@@ -63,14 +65,11 @@ func decide(p: Person) -> Dictionary:
 	var sick := life.here().filter(func(o: Person) -> bool: return o != p and o.hurt > 0)
 	var fr := life._friend(p, life.here())
 	var top := cap()
-	var plan := project()
 	var list := {
 		"work": [[0.45, ""], [q.duty * 0.5, "чувство долга"], [0.25 if w.has("food") and int(store.camp.food) < life.people.size() * 2 else 0.0, "еды мало"], [-m.stress * 0.4, ""]],
 		"train": [[0.15, ""], [q.ambition * 0.55, "хочет стать сильнее"], [m.fight * 0.25, "рвётся в бой"], [0.3 if p.goal == "strong" else 0.25 if p.goal == "revenge" else 0.0, "[дал|дала] себе слово"], [-m.stress * 0.5, ""], [-9.0 if p.state == "retired" else 0.0, ""], [-0.4 if int(p.hero.level) >= top else 0.0, ""]],
 		"rest": [[0.24, ""], [m.stress * 1.1, "[измотан|измотана]"], [1.2 if p.rest > 0 else 0.0, "Голос разрешил отдохнуть"], [q.self * 0.2, "бережёт силы"]],
 		"sit": [[0.27, ""], [q.attach * 0.45, "тянется к людям"], [0.15 if fr else 0.0, "рядом друг: %s" % (fr.name() if fr else "")], [(1.0 - q.ambition) * 0.25, "никуда не спешит"]]}
-	if plan != "":
-		list["build"] = [[0.3, ""], [0.35 if w.has("wood") else 0.0, "умеет обращаться с деревом"], [q.duty * 0.3, "лагерю это нужно"], [-m.stress * 0.4, ""]]
 	if not sick.is_empty():
 		list["nurse"] = [[-0.05, ""], [q.empathy * 0.7, "чужая боль как своя"], [0.6 if w.has("heal") else 0.0, "это [его|её] ремесло"], [0.5 if sick.any(func(o: Person) -> bool: return p.tie(o) >= Life.FRIEND) else 0.0, "там друг"]]
 	if p.hurt > 0:
@@ -110,8 +109,6 @@ func _act(p: Person, d: Dictionary) -> void:
 				for o in life.here():
 					if o != p and o.hero.get("doing", {}).get("what", "") == "train":
 						_exp(o, 0.6)
-		"build":
-			_build(2.0 if w.has("wood") else 1.0)
 		"train":
 			_exp(p, _c.trip.train_exp * (1.0 + 0.3 * built("yard")))
 			p.m.stress = minf(1.0, p.m.stress + 0.01)
@@ -161,52 +158,6 @@ func _store(what: String, n: int) -> void:
 	rep[what] = int(rep[what]) + n
 
 
-# ---------- стройка ----------
-## Что строят сейчас. Игрок может выбрать сам, иначе люди берутся за то, чего больше не хватает.
-func project() -> String:
-	var plan: String = store.camp.plan
-	if plan != "" and store.camp.get("paid", false):
-		return plan
-	if plan == "" or built(plan) >= BUILD_MAX:
-		plan = _need()
-	if plan == "" or int(store.camp.wood) < int(_c.wood[built(plan)]):
-		return ""
-	return plan
-
-
-func _need() -> String:
-	var hurt := life.here().filter(func(p: Person) -> bool: return p.hurt > 0).size()
-	var tired: float = life.here().reduce(func(a: float, p: Person) -> float: return a + p.m.stress, 0.0) / maxi(life.here().size(), 1)
-	var v := {"tents": 0.4 + tired, "kitchen": 0.55, "hospital": 0.35 + 0.25 * hurt, "yard": 0.45}
-	var best := ""
-	var top := -INF
-	for k: String in v:
-		if built(k) < BUILD_MAX and v[k] - built(k) * 0.5 > top:
-			top = v[k] - built(k) * 0.5
-			best = k
-	return best
-
-
-func _build(k: float) -> void:
-	var plan := project()
-	if plan == "":
-		return
-	var at := built(plan)
-	if not store.camp.get("paid", false):   # дерево берут со склада, когда берутся за дело
-		store.camp.wood = int(store.camp.wood) - int(_c.wood[at])
-		store.camp.plan = plan
-		store.camp.paid = true
-	store.camp.labour = float(store.camp.labour) + k
-	if store.camp.labour < float(_c.labour[at]):
-		return
-	store.camp.built[plan] = at + 1
-	store.camp.merge({"labour": 0.0, "paid": false, "plan": ""}, true)
-	rep.built.append(plan)
-	life.note("built", [], "Построили сами: %s, ступень %d." % [(_c.builds[plan].name as String).to_lower(), at + 1])
-	for p in life.here():
-		p.feel("rested", 0.6)
-
-
 # ---------- вечер и ночь ----------
 func _feast() -> void:
 	var price := int(life.here().size() * (2.0 - 0.3 * built("kitchen")))
@@ -224,7 +175,8 @@ func _feast() -> void:
 
 func _heal() -> void:
 	for p in life.here():
-		p.m.stress = maxf(0.0, p.m.stress - 0.008 * built("tents"))
+		p.m.stress = maxf(0.0, p.m.stress - 0.008 * built("tents") - 0.004 * built("watch"))
+		p.m.fear = maxf(0.0, p.m.fear - 0.006 * built("watch"))
 		if p.hurt > 0 and rng.randf() < 0.33 * built("hospital"):
 			p.hurt -= 1
 
@@ -337,8 +289,6 @@ static func told(r: Dictionary, st: HeroStore) -> Array:
 			got.append("%s +%d" % [k[1], r[k[0]]])
 	if not got.is_empty():
 		out.append(["Добыли: %s" % ", ".join(got), "good"])
-	for b: String in r.built:
-		out.append(["Построили сами: %s" % (c.builds[b].name as String).to_lower(), "good"])
 	if not r.ups.is_empty():
 		out.append(["Окрепли: %s" % ", ".join(r.ups), "good"])
 	if int(r.feasts) > 0:

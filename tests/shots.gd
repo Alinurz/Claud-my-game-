@@ -32,6 +32,8 @@ func _ready() -> void:
 		await _away()
 	elif args[0] == "heroes":
 		await _heroes()
+	elif args[0] == "build":
+		await _build()
 	elif args[0] == "quest":
 		await _quest()
 	elif args[0] == "lab":
@@ -233,25 +235,15 @@ func _away() -> void:
 	await _check_fit("пока Голос молчал")
 	await get_tree().create_timer(1.6).timeout
 	await _snap("/tmp/shots/a_told.png")
-	s.store.camp.merge({"paid": false, "plan": "", "labour": 0.0}, true)
 	await _press("Лагерь")
 	await _frames(3)
 	await _check_fit("постройки")
 	await _snap("/tmp/shots/a_camp.png")
 	var roll := s._root.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
-	var button := roll.find_children("plan_*", "Button", true, false)[0] as Button
-	var mid := button.get_global_rect().get_center()
-	await _drag(mid, mid - Vector2(0, 170))
-	print("ok постройки прокручиваются за кнопку, она не нажалась: %d" % roll.scroll_vertical if is_instance_valid(roll) and roll.scroll_vertical > 60 and s.store.camp.plan == "" else "FAIL прокрутка построек")
+	await _drag(Vector2(roll.global_position.x + 90, 420), Vector2(roll.global_position.x + 90, 250))
+	print("ok постройки прокручиваются: %d" % roll.scroll_vertical if is_instance_valid(roll) and roll.scroll_vertical > 60 else "FAIL прокрутка построек")
 	await _drag(Vector2(roll.get_global_rect().end.x - 8, 300), Vector2(roll.get_global_rect().end.x - 8, 150))
 	print("ok полоска справа тоже тянется" if roll.scroll_vertical < 60 else "FAIL полоска: %d" % roll.scroll_vertical)
-	roll.scroll_vertical = 0
-	await _frames(3)
-	var plan := s._root.find_children("plan_*", "Button", true, false)
-	if not plan.is_empty():
-		await _tap((plan[0] as Control).get_global_rect().get_center())
-		await _frames(3)
-		print("ok стройку выбирает игрок: %s" % s.store.camp.plan if s.store.camp.plan != "" else "FAIL выбор стройки")
 	await _press("Люди")
 	await _frames(2)
 	roll = s._root.find_children("*", "ScrollContainer", true, false)[0]
@@ -263,14 +255,82 @@ func _away() -> void:
 	await _frames(3)
 	await _check_fit("занятие человека")
 	await _snap("/tmp/shots/a_people.png")
-	for k: String in Content.camp.builds:
-		s.store.camp.built[k] = 1 + k.length() % 3
-	CampScene.gather(s)
-	s.set_roam(true)
-	world_cam()._size_t = 10.0
-	await get_tree().create_timer(1.5).timeout
-	await _snap("/tmp/shots/a_roam.png")
 	print("ok рассказ прочитан" if not s.store.camp.get("unread", true) else "FAIL рассказ остался непрочитанным")
+	HeroStore.wipe()
+	DirAccess.remove_absolute(Absence.path)
+
+
+## Стройка касаниями: фея уводит людей в холл, игрок выбирает, касается места, покупает, люди выходят и говорят.
+func _build() -> void:
+	HeroStore.path = "user://test_heroes.json"
+	SortieSave.path = "user://test_sortie.dat"
+	Absence.path = "user://test_away.json"
+	SortieSave.clear()
+	HeroStore.wipe()
+	DirAccess.make_dir_recursive_absolute("/tmp/shots")
+	var st := HeroStore.load_saved()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	st.crystals = 400
+	for i in 12:
+		st.summon(rng)
+	st.camp.wood = 300
+	st.save()
+	Absence._write({"at": 0, "sum": 0})
+	main.heroes()
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "лагерь на большом острове")
+	var s: HeroesScreen = main.screen
+	await get_tree().create_timer(1.5).timeout
+	await _snap("/tmp/shots/b_home.png")
+	await _press("Лагерь")
+	await _frames(3)
+	await _check_fit("лагерь до стройки")
+	await get_tree().create_timer(1.0).timeout
+	await _snap("/tmp/shots/b_tab.png")
+	await _press("Начать стройку")
+	await get_tree().create_timer(2.5).timeout
+	await _check_fit("фея ведёт")
+	await _snap("/tmp/shots/b_call.png")
+	await _until(func() -> bool: return s.scene.site.stage == "build", "все дошли до холла сами")
+	await get_tree().create_timer(1.5).timeout
+	await _check_fit("стройка")
+	var wood := int(s.store.camp.wood)
+	var at := 0
+	for k: String in ["tents", "yard", "kitchen"]:
+		(s._root.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer).ensure_control_visible(s._root.find_child("want_" + k, true, false))
+		await _frames(2)
+		await _tap((s._root.find_child("want_" + k, true, false) as Control).get_global_rect().get_center())
+		await _frames(3)
+		await _tap(world_cam().cam.unproject_position(s.scene._ground(Content.v2(Build.PLOTS[[0, 1, 4][at]].at), 0.1)))
+		await _frames(3)
+		if at == 0:
+			await _snap("/tmp/shots/b_pick.png")
+			print("ok выбор ничего не тратит" if int(s.store.camp.wood) == wood and s.camp.builds.at(k) == 0 else "FAIL выбор потратил дерево")
+		await _tap((s._root.find_child("buy", true, false) as Control).get_global_rect().get_center())
+		await get_tree().create_timer(0.9).timeout
+		print("ok построено сразу и там, где выбрано: %s" % k if s.camp.builds.at(k) == 1 and s.camp.builds.site(k) == [0, 1, 4][at] else "FAIL покупка %s: ступень %d, место %d" % [k, s.camp.builds.at(k), s.camp.builds.site(k)])
+		at += 1
+	await _snap("/tmp/shots/b_built.png")
+	await _press("Закончить стройку")
+	for i in 4:
+		await get_tree().create_timer(2.6).timeout
+		await _snap("/tmp/shots/b_out_%d.png" % i)
+	await _frames(2)
+	main.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	print("ok кнопка «назад» посреди стройки не выбрасывает в меню" if main.screen == s else "FAIL кнопка «назад»")
+	await _until(func() -> bool: return s.scene.site.stage == "free", "все вышли и договорили")
+	await get_tree().create_timer(1.0).timeout
+	await _check_fit("отзывы")
+	await _snap("/tmp/shots/b_said.png")
+	for k: String in Content.camp.builds:   # все постройки на последней ступени
+		while s.camp.builds.price(k) > 0:
+			s.store.camp.wood = 999
+			s.camp.builds.buy(k, s.camp.builds.vacant()[0] if not s.camp.builds.vacant().is_empty() else -1)
+	s.scene.gather()
+	s.set_roam(true)
+	world_cam()._size_t = 14.0
+	await get_tree().create_timer(2.0).timeout
+	await _snap("/tmp/shots/b_full.png")
 	HeroStore.wipe()
 	DirAccess.remove_absolute(Absence.path)
 
@@ -475,12 +535,12 @@ func _heroes() -> void:
 	world_cam()._size_t = 9.0
 	await _frames(20)
 	await _snap("/tmp/shots/h_roam.png")
-	var last: Dictionary = s._folk[-1]
-	await _tap(world_cam().cam.unproject_position((last.rig as HeroRig).position + Vector3(0, 0.35, 0)))
+	var last: Dictionary = s.scene.site.folk[-1]
+	await _tap(world_cam().cam.unproject_position((s.scene.rigs[last.id] as HeroRig).position + Vector3(0, 0.35, 0)))
 	for i in 30:
 		if not s.roam: break
 		await _frames(2)
-	print("ok касание человека открыло карточку" if not s.roam and s.picked == last.h.id else "FAIL касание в лагере")
+	print("ok касание человека открыло карточку" if not s.roam and s.picked == last.id else "FAIL касание в лагере")
 	s.picked = s.store.team[0]   # считать пятёрку по числу нельзя: кто-то вправе отказаться плыть
 	s.refresh()
 	await _frames(3)
