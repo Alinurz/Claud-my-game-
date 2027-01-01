@@ -20,8 +20,10 @@ var _stuck: Array = []
 var _fires: Array[CPUParticles3D] = []
 var _arrow: MultiMesh
 var _boat: Node3D
-var _climbs := Climbs.new()
+var _quest: QuestView              ## завал, вода и цель, если на острове есть задание
 var fx := StrikeFx.new()           ## следы ударов, кровь, пыль
+var litter := LitterView.new()     ## брошенное оружие и летящие камни
+var ground := GroundFx.new()       ## следы, борозды, пыль и комья
 var _boat_k := 0.0
 var _sail := 0.0
 var _slow_t := 0.0
@@ -30,6 +32,7 @@ var _clock := 0.0
 var _uncover_t := 0.0
 var _bubbles: Dictionary = {}
 var _graves: Dictionary = {}
+var _shift: Dictionary = {}       ## Body -> сколько ещё донести до нового места
 
 
 func setup(s: Sortie, w: World) -> void:
@@ -46,6 +49,10 @@ func setup(s: Sortie, w: World) -> void:
 	_rings = Draw.marks(self, 1.0, 0.9, 12, 0.3)
 	add_child(fx)
 	fx.setup(so.data)
+	add_child(litter)
+	litter.setup(so, world.island.surface)
+	add_child(ground)
+	ground.setup(world.island)
 	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), world.island.surface, 80)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.022, 0.022, 0.6)
@@ -61,7 +68,11 @@ func setup(s: Sortie, w: World) -> void:
 	_arrow = Draw.multi(self, FxShapes.arrow_mesh(), am, 6, true, false, false)
 	for i in 3:
 		_fires.append(FxShapes.fire_node(self, 0.8))
-	if not so.trial:
+	if Quest.on(so):
+		_quest = QuestView.new()
+		add_child(_quest)
+		_quest.setup(so, w)
+	elif not so.trial:
 		var camp := FxShapes.fire_node(self, 0.55)
 		camp.position = Vector3(so.camp.x, so.data.height_at(so.camp) + 0.12, so.camp.y)
 		camp.emitting = true
@@ -92,6 +103,10 @@ func present(dt: float) -> void:
 		_hero(b, rigs[b], dt * slow)
 	_foes(dt * slow)
 	fx.present(dt * slow)
+	ground.present(dt * slow)
+	litter.present(dt * slow)
+	if _quest:
+		_quest.present(dt * slow)
 	_uncover_t -= dt
 	if _uncover_t <= 0.0:
 		_uncover_t = 0.15
@@ -130,7 +145,10 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	r.stiff = 240.0
 	r.damp = 22.0
 	var xf := Transform3D(Basis(Vector3.UP, b.face), Vector3(b.pos.x, b.y, b.pos.y))
+	if r.look.weapon != b.tool:
+		r.hold(b.tool, b.style)
 	var clip := Posture.clip_of(b)
+	var hauls := false   # тяжёлое оружие волочится по земле
 	r.gone = b.lost.reduce(func(a: int, z: String) -> int: return a | HeroRig.bits(z), 0)
 	var pale := clampf(1.0 - b.hp / b.max_hp, 0.0, 1.0)
 	if b.dead and b.team == 1:
@@ -147,7 +165,10 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		else:
 			xf.basis = xf.basis * Basis(Vector3.RIGHT, -PI * 0.5)
 			xf.origin.y += 0.085
-	elif b.lying > 0.0 or b.air:
+	elif b.air and b.lying <= 0.0:   # прыгнул сам: группируется, а не летит спиной
+		g = Posture.jumping(b, r)
+		xf.basis = xf.basis * Basis(Vector3.RIGHT, 0.12 - b.vy * 0.05)
+	elif b.lying > 0.0:
 		g = Posture.lying(b, _clock)
 		if b.air:
 			xf = Posture.spin(xf, -0.7 + b.vy * 0.3)
@@ -204,14 +225,29 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 		elif b.talk_t > 0.0 and b.amp < 0.1 and not ready:
 			g[HeroRig.HAND_L] = Vector3(0.15, 0.33 + 0.06 * sin(_clock * 6.0 + b.id), 0.14)
 			g[HeroRig.HEAD] += Vector3(0.08 * sin(_clock * 7.0 + b.id), 0, 0)
+		if b.held:
+			Posture.gripping(g, _clock)
+		elif b.held_by:
+			Posture.gripped(g, _clock)
+		elif b.amp > 0.55 and not ready and Scramble.TOOLS[b.tool].has("haul") and Flesh.armed(b):
+			Posture.hauling(g, b, _clock)
+			hauls = true
 		if not near and (b.soul.get("danger", 0.0) as float) > 0.15 and b.fear > 0.3:
 			g[HeroRig.HEAD] += Vector3(0, 0.6 * sin(_clock * 2.2), 0)
 	# после раскрутки корпус не раскручивается обратно
 	if r.pose[HeroRig.TURN].y - g[HeroRig.TURN].y > PI:
 		r.pose[HeroRig.TURN].y -= TAU
 	r.goal = g
-	if _climbs.of.has(b):
-		xf = _climbs.pose(b, r, xf, dt)
+	if b.climb > 0.0:
+		xf = Posture.climbing(b, r)
+	if r.get_meta("lifted", false) != (b.carrier != null):   # подняли или положили: переносят, а не перескакивает
+		r.set_meta("lifted", b.carrier != null)
+		_shift[b] = r.position - xf.origin
+	if _shift.has(b):
+		_shift[b] = (_shift[b] as Vector3) * exp(-dt * 9.0)
+		xf.origin += _shift[b]
+		if (_shift[b] as Vector3).length() < 0.01:
+			_shift.erase(b)
 	if b.size != 1.0:
 		xf.basis = xf.basis.scaled_local(Vector3.ONE * b.size)
 	r.transform = xf
@@ -220,10 +256,17 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	r.mat.set_shader_parameter("rim", 1.6 if chosen.has(b) else 0.0)
 	r.settle(dt)
 	var m: Dictionary = Duel.MOVES.get(b.act, {})
-	if m.get("kind", "") in ["cut", "stab", "chop"] and not m.has("bare"):
+	if hauls:
+		ground.scrape(b, r.blade()[1])
+	elif m.get("kind", "") in ["cut", "stab", "chop"] and not m.has("bare"):
 		var beat := Duel.beat(b)
 		if beat > 0.72 and beat < 1.4:
 			fx.sweep(b, r)
+			ground.scrape(b, r.blade()[1])
+		else:
+			ground.lift(b)
+	if b.up() and b.board <= 0.0:
+		ground.tread(b)
 	if b.team == 0 and b.dead and b.dead_t > 5.0:
 		_bury(b, r)
 
@@ -238,7 +281,7 @@ func _bury(b: Body, r: HeroRig) -> void:
 	m.rotation.y = b.face
 	add_child(m)
 	_graves[b] = m
-	fx.puff(b.v3(0.2), "grave")
+	ground.leave("grave", b.v3())
 
 
 ## Враг сделан из тех же костей, что и герой, поэтому замахивается рукой, а не всем телом.
@@ -268,7 +311,7 @@ func _foes(dt: float) -> void:
 			r.visible = false
 			_idle[r.get_meta("key")].append(r)
 			rigs.erase(b)
-			_climbs.of.erase(b)
+			_shift.erase(b)
 
 
 func _draw_marks() -> void:
@@ -313,6 +356,8 @@ func _draw_shots() -> void:
 		if n > 38:
 			break
 		var xf := _along(s.p, s.v, 1.7 if s.kind == "harpoon" else 1.4)
+		if s.kind == "stone":   # рисует LitterView
+			continue
 		if s.kind in ["arrow", "harpoon"]:
 			_arrows.set_instance_transform(n, xf)
 			n += 1
@@ -394,7 +439,7 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			fx.puff(at, "sparks", Vector3(0, 0.6, 0) + (who[1] as Body).v3().direction_to((who[0] as Body).v3()))
 			Sfx.at(kind, at)
 			if who[2]:
-				fx.puff((who[1] as Body).v3(0.05), "land")
+				ground.leave("skid", (who[1] as Body).v3(), (who[1] as Body).push)
 				shaken.emit(0.2)
 		"broken":
 			fx.puff(at, "clash")
@@ -402,7 +447,23 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 		"miss":
 			fx.missed(who)
 			if Duel.MOVES[(who as Body).act].kind == "chop":   # тяжёлое ушло в землю
-				fx.puff((who as Body).v3() + Vector3(sin(who.face), 0.1, cos(who.face)) * 0.7, "land")
+				ground.leave("chop", (who as Body).v3() + Vector3(sin(who.face), 0, cos(who.face)) * (who as Body).reach)
+		"disarm":
+			if who[2] in ["twisted", "broken", "snapped"]:
+				fx.puff(at, "clash")
+			litter.fly(who[1], at, who[3], who[2])
+			Sfx.at("snapped" if who[2] == "snapped" else "clank", at)
+			_moment(0.3)
+		"grabbed":
+			Sfx.at("grabbed", at)
+		"seized", "hurled":
+			Sfx.at("stumble", at)
+		"leap":
+			ground.leave("skid", at, (who as Body).push)
+		"sand":
+			ground.leave("skid", (who as Body).v3(), (who as Body).dir())
+			ground.fling((who as Body).v3(0.42), (who as Body).dir())
+			Sfx.at("stumble", at)
 		"kill":
 			Sfx.at("kill", at)
 		"many":
@@ -410,11 +471,12 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			shaken.emit(0.5)
 			Sfx.at("many", at)
 		"slam":
-			fx.puff(at + Vector3(0, 0.1, 0), "slam")
+			ground.leave("slam", at)
 			shaken.emit(0.7)
 			Sfx.at("slam", at)
 		"blast":
 			fx.puff(at, "blast")
+			ground.leave("burn", at)
 			fx.puff(at + Vector3(0, 0.2, 0), "blast_core")
 			shaken.emit(0.45)
 			Sfx.at("blast", at)
@@ -427,12 +489,12 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 				add_child(u)
 				_bubbles[who] = u
 		"stumble", "bowl":
-			fx.puff(at + Vector3(0, 0.06, 0), "fall")
+			ground.leave("fall", at)
 			Sfx.at("stumble", at)
 		"jeer":
 			Sfx.at("jeer", at)
 		"roll", "land":
-			fx.puff(at + Vector3(0, 0.06, 0), "land")
+			ground.leave("fall" if kind == "land" else "land", at)
 			if kind == "land":
 				Sfx.at("land", at)
 		"heal", "raise":
@@ -450,14 +512,20 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			shaken.emit(0.4)
 		"death":
 			Sfx.at("death", at)
-		"tide":
-			_climbs.start(so, rigs)
+		"tide" when not so.trial:
 			for i in 5:
 				fx.puff(at + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), "tide")
 			Sfx.play("tide_splash")
 			Sfx.play("tide_horn")
 		"boat":
 			Sfx.play("boat")
+		"work":
+			ground.fling(at, -(who as Body).dir())
+			Sfx.at("work", at)
+		"spring":
+			fx.puff(at + Vector3(0, 0.3, 0), "tide")
+			shaken.emit(0.5)
+			Sfx.play("tide_splash")
 
 
 ## Тело отвечает тем местом, куда попали.

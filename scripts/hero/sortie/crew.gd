@@ -18,21 +18,24 @@ static func plan(so: Sortie, dt: float) -> void:
 	c.t = 0.5
 	var ours := so.heroes.filter(func(h: Body) -> bool: return h.up() and h.board <= 0.0 and h.carried == null)
 	var mid := so.middle(null)
-	var lead := so.nearest(so.foes, mid, 99.0)
+	var lead := so.nearest(Quest.awake(so), mid, 99.0)
 	if lead == null or ours.size() < 2 or c.rush > 0.0:
 		c.at = Vector2.INF
 		return
 	if c.at == Vector2.INF:
-		if c.party == lead.party or lead.air:
+		if c.party == lead.party or lead.climb > 0.0:
 			return   # для этой высадки уже решено или враг ещё не на земле
 		c.party = lead.party
 		c.wait = 0.0
+		c.near = INF
 		_choose(so, mid, lead)
 		return
 	# бьют тех, кто сошёл, и дальше не лезут. Бросают место, если врагов внизу больше, чем своих, ударили с другой стороны или никто не идёт
-	c.wait = 0.0 if so.count(so.foes, c.at, float(K.contact)) > 0 else c.wait + 0.5
+	var gap := lead.pos.distance_to(c.at)
+	c.wait = 0.0 if so.count(so.foes, c.at, float(K.contact)) > 0 or gap < c.near - 0.3 else c.wait + 0.5   # подходит: ждут дальше
+	c.near = minf(c.near, gap)
 	var beset := ours.any(func(h: Body) -> bool: return h.pos.distance_to(c.at) > float(K.contact) and so.count(so.foes, h.pos, 1.5) > 0)
-	if beset or so.count(so.foes, c.at, float(K.contact)) > ours.size() or c.wait > float(K.patience) and lead.pos.distance_to(c.at) < float(K.reach):
+	if beset or so.count(so.foes, c.at, float(K.contact)) > ours.size() or c.wait > float(K.patience) and gap < float(K.reach):
 		c.rush = float(K.rush)
 		c.at = Vector2.INF
 

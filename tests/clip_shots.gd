@@ -1,5 +1,5 @@
 extends SceneTree
-## Движения по кадрам, каждый ряд одно движение: xvfb-run -a godot --path . --resolution 1560x720 --script tests/clip_shots.gd -- ФАЙЛ.png РЕМЕСЛО|ВРАГ движение ...
+## Движения по кадрам, каждый ряд одно движение: xvfb-run -a godot --path . --resolution 1560x720 --script tests/clip_shots.gd -- ФАЙЛ.png РЕМЕСЛО|ВРАГ[:ОРУЖИЕ] движение ...   (мельник с камнем: farmer:stone, голые руки: farmer:)
 const BEATS: Array[float] = [0.0, 0.5, 0.8, 1.0, 1.15, 1.35, 1.65, 2.0]
 
 
@@ -19,14 +19,17 @@ func _init() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.9, 0.6, 0)
 	w.add_child(sun)
-	var foe := Content.foes.has(a[1])
-	var style: String = Content.foes[a[1]].style if foe else Content.trades[a[1]].style
+	var who := a[1].get_slice(":", 0)
+	var foe := Content.foes.has(who)
+	var style: String = Content.foes[who].style if foe else Content.trades[who].style
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	var rows := a.size() - 2
 	for i in rows:
 		for k in BEATS.size():
-			var r := HeroRig.create(HeroLook.foe(a[1], 0) if foe else HeroMaker.make(rng, 1, [], a[1]).look, style)
+			var r := HeroRig.create(HeroLook.foe(who, 0) if foe else HeroMaker.make(rng, 1, [], who).look, style)
+			if ":" in a[1]:
+				r.hold(a[1].get_slice(":", 1), Scramble.TOOLS[a[1].get_slice(":", 1)].style)
 			w.add_child(r)
 			r.position = Vector3((k - 3.5) * 0.62, -i * 0.72, 0)
 			r.rotation.y = 1.15

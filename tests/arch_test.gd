@@ -44,7 +44,7 @@ func _looks(bad: Array) -> void:
 	var number := RegEx.create_from_string("(^|, )([1-9]\\d+|[2-9])(\\.\\d+)?(?=[,)])")
 	var quoted := RegEx.create_from_string("\"(\\\\.|[^\"\\\\])*\"")
 	var early := RegEx.create_from_string("^static var .*=.*\\b(?!Content|Look|Color|Vector2|Vector3|RegEx|StringName|Callable)([A-Z][a-z]\\w*)\\.")
-	var tables := {"color": Content.look.colors, "px": Content.look.px, "puff": Content.look.puffs, "cue": Content.sounds.cues}
+	var tables := {"color": Content.look.colors, "px": Content.look.px, "puff": Content.look.puffs, "ground": Content.look.ground, "cue": Content.sounds.cues}
 	var all := FileAccess.get_file_as_string("res://assets/content/look.json").get_slice("\"moods\"", 1).get_slice("}", 0)
 	for file: String in _all("res://scripts"):
 		var text := FileAccess.get_file_as_string(file)
@@ -68,12 +68,17 @@ func _looks(bad: Array) -> void:
 		for name: String in tables[kind]:
 			if not "\"%s\"" % name in all:
 				bad.append("%s «%s» никому не нужен, убрать из таблицы" % [kind, name])
-	var direct := RegEx.create_from_string("Look\\.(color|px|puff)\\(\"(\\w+)\"|(Sfx)\\.(?:play|at)\\(\"(\\w+)\"")
+	var direct := RegEx.create_from_string("Look\\.(color|px|puff|ground)\\(\"(\\w+)\"|(Sfx)\\.(?:play|at)\\(\"(\\w+)\"")
 	for m: RegExMatch in direct.search_all(all):
 		var kind := "cue" if m.get_string(3) else m.get_string(1)
 		var name := m.get_string(4) if m.get_string(3) else m.get_string(2)
 		if not tables[kind].has(name):
 			bad.append("%s «%s» нет в таблице" % [kind, name])
+	var cloud := RegEx.create_from_string("fx\\.puff\\([^\n]*?\"(\\w+)\"(?: if .* else \"(\\w+)\")?")
+	for m: RegExMatch in cloud.search_all(all):
+		for name in [m.get_string(1), m.get_string(2)]:
+			if name != "" and not tables.puff.has(name):
+				bad.append("облако «%s» нет в таблице" % name)
 	for cue: String in Content.sounds.cues:
 		if not Content.sounds.files.has(Content.sounds.cues[cue][0]):
 			bad.append("случай «%s» зовёт звук, которого нет" % cue)

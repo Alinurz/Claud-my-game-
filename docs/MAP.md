@@ -14,7 +14,7 @@
 | Папка | Что внутри | Знает о картинке |
 |---|---|---|
 | `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская, `Trial` проба оружия | нет |
-| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `SortieStrike`, `Flesh` раны, `Spirit` дух, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
+| `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `SortieStrike`, `Scramble` оружие на земле, `Despair` крайние меры, `Flesh` раны, `Spirit` дух, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
 | `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence` | нет |
 | `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `Posture` осанка, `StrikeFx`, `MoodIcon`, `BodyIcon`, `HeroLook`, `TrialScreen` | это она и есть |
 
@@ -30,9 +30,13 @@
 | ремесло: приём, кто лечит, кто жжёт, внешность | `assets/content/trades.json` (`special`, `heals`, `casts`, `prey`, `beards`, `hat`) |
 | черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |
 | шансы, цены, награды, сила врага по ступеням | `economy.json`, `HeroStore.threat` |
-| враги лезут через обрыв (только картинка) | `view/climbs.gd` |
+| враги лезут через край острова | `Body.climb`, `sortie_foe.gd` (`land`, `_brink`), поза `Posture.climbing` |
+| следы, пыль, вытоптанная земля | `view/ground_fx.gd`, `island/wear.gd`, `shaders/scar.gdshader`; числа `ground` в `look.json` |
+| потеря и подбор оружия, камни | `sortie/scramble.gd`, `view/litter_view.gd`; `tools`, `finds`, `loss` в `combat.json` |
+| таран, заложник, прыжок, земля в глаза | `sortie/despair.gd`; `despair` в `combat.json` |
 | шесть земель и 18 островов: вид, предметы, места под задания | docs/LANDS.md: `lands.json`, `tools/art/plans/*.json`, `lands.py`, `landprops.py` |
-| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; какой остров сейчас: `Content.place` |
+| остров, волны, лодка | `isles.json`, `tools/art/shores.py`; лагерь стоит на `Content.place`, остров вылазки: `HeroStore.isle` |
+| задание острова: шаги, шум, завал, вода | docs/LANDS.md «Задание острова»: `isles.json`, `quest.json`, `sortie/quest.gd`, `view/quest_view.gd` |
 | цвета, размеры кнопок и надписей, брызги | `look.json`, в коде `Look.color`, `Look.px`, `Look.puff` |
 | звук и случай, когда он играет, громкость | `sounds.json`, в коде `Sfx.play("случай")` |
 | погода и свет | `weather.json` |

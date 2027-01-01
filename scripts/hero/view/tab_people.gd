@@ -28,8 +28,9 @@ static func show(s: HeroesScreen, all: Control) -> void:
 	v.add_child(sc)
 	if s.store.list.is_empty():
 		v.add_child(Ui.label("Здесь пока никого. Призовите первых людей", Look.px("text_line")))
-	var b := Ui.button("На «%s»" % Content.isles[Content.place].name, func() -> void: s.go.emit(s.store.crew()), Ui.CORAL, Look.px("button_go"))
+	var b := Ui.button("На «%s»%s" % [Content.isles[s.store.isle].name, " ещё раз" if s.store.done.has(s.store.isle) else ": %s" % Content.isles[s.store.isle].task], func() -> void: s.go.emit(s.store.crew()), Ui.CORAL, Look.px("button_go"))
 	b.disabled = s.store.team.is_empty()
+	v.add_child(TabPeople.where(s))
 	v.add_child(TabPeople.danger(s))
 	v.add_child(b)
 	s.side(all, v)
@@ -54,6 +55,21 @@ static func show(s: HeroesScreen, all: Control) -> void:
 			Lab.drop(s.store, h.id)
 			TabTune.fresh(s), Ui.DEEP, Look.px("button_side")))
 	s.side(all, d, true, Look.px("side_people"))
+
+
+## Куда плыть: острова, где есть чем заняться.
+static func where(s: HeroesScreen) -> Control:
+	var r := Ui.row(Look.px("gap_icon"))
+	for id: String in Content.isles:
+		if Content.isles[id].has("trial"):
+			continue
+		var b := Ui.button(Content.isles[id].name, func() -> void:
+			s.store.isle = id
+			s.store.save()
+			s.refresh(), Ui.CORAL if id == s.store.isle else Ui.TEAL, Look.px("button_isle"))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(b)
+	return r
 
 
 ## Опасность вылазки: слабые ступени, чтобы окрепнуть, следующая открывается после удачной.

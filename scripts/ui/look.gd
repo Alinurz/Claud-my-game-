@@ -28,6 +28,11 @@ static func puff(kind: String) -> Array:
 	return [paint(p[0]), p[1], p[2]]
 
 
+## Что остаётся на земле после шага, падения или удара, см. GroundFx.
+static func ground(kind: String) -> Dictionary:
+	return _t.ground[kind]
+
+
 static func paint(v: Variant) -> Color:
 	return Color(v as String) if v is String else Color(v[0], v[1], v[2], v[3] if (v as Array).size() > 3 else 1.0)
 

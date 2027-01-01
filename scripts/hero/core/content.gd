@@ -8,7 +8,8 @@ static var usual: Dictionary = _read("traits").usual       ## человек б�
 static var traits: Dictionary = _read("traits").list
 static var people: Dictionary = _read("people")
 static var isles: Dictionary = _read("isles")
-static var place: String = isles.keys()[0]       ## пока остров вылазки один
+static var quest: Dictionary = _read("quest")   ## как пятёрка идёт к цели, работает и ждёт своих
+static var place: String = isles.keys()[0]       ## здесь стоит лагерь
 static var economy: Dictionary = _read("economy")
 static var life: Dictionary = _read("life")
 static var camp: Dictionary = _read("camp")
@@ -73,6 +74,26 @@ static func soul(h: Dictionary) -> Dictionary:
 
 
 ## Ошибки в таблицах: пустой список, если всё в порядке.
+static func _scramble() -> Array[String]:   ## оружие, находки и крайние меры
+	var bad: Array[String] = []
+	for t: String in combat.tools:
+		if not combat.arms.has(combat.tools[t].style) or not combat.reach.has(combat.tools[t].style):
+			bad.append("оружие в руках %s: нет вида %s" % [t, combat.tools[t].style])
+		if combat.tools[t].has("throw") and not combat.moves.has(combat.tools[t].throw):
+			bad.append("оружие в руках %s: нечем бросать" % t)
+	for t: String in trades.values().map(func(o: Dictionary) -> String: return o.weapon) + foes.values().map(func(o: Dictionary) -> String: return o.look.weapon) + [combat.loss.stub]:
+		if not combat.tools.has(t):
+			bad.append("оружие %s не описано в combat.json, tools" % t)
+	for p: String in combat.finds:
+		if not combat.tools.has(combat.finds[p].tool) or not ResourceLoader.exists("res://assets/models/%s.glb" % p):
+			bad.append("находка %s: нет предмета или оружия" % p)
+	for way: String in combat.despair.ways:
+		for k: String in combat.despair.ways[way].like:
+			if not usual.has(k) and k not in ["fear", "craft", "raw", "heavy", "empty"]:
+				bad.append("крайняя мера %s: неизвестное число %s" % [way, k])
+	return bad
+
+
 static func problems() -> Array[String]:
 	var bad: Array[String] = []
 	for t: String in trades:
@@ -117,6 +138,7 @@ static func problems() -> Array[String]:
 			bad.append("удар %s: нет движения в clips.json" % m)
 		if combat.moves[m].has("next") and not combat.moves.has(combat.moves[m].next):
 			bad.append("удар %s: нет продолжения %s" % [m, combat.moves[m].next])
+	bad.append_array(_scramble())
 	for c: String in combat.reinforce:
 		if not foes.has(c):
 			bad.append("подкрепление: нет врага %s" % c)
@@ -142,12 +164,23 @@ static func problems() -> Array[String]:
 	if people.memory.size() != economy.stars.size():
 		bad.append("описаний памяти не столько же, сколько звёзд")
 	for i: String in isles:
-		var t := -1.0
-		for w: Array in isles[i].waves:
-			if w[0] < t or not isles[i].sides.has(w[1]):
-				bad.append("остров %s: волна на %s с" % [i, w[0]])
-			t = w[0]
-			for c: String in w[2]:
-				if not foes.has(c):
-					bad.append("остров %s: нет врага %s" % [i, c])
+		var job: Dictionary = isles[i].get("quest", {})
+		var flows: Array = [isles[i].waves] + job.get("steps", []).map(func(s: Dictionary) -> Array: return s.get("waves", []))
+		if not job.is_empty():
+			flows.append(job.guards.map(func(g: Array) -> Array: return [0, g[0], g[1]]))
+			if job.steps.size() < 2 or job.steps[-1].do != "leave":
+				bad.append("остров %s: задание не кончается уходом к лодке" % i)
+		for list: Array in flows:
+			_waves(i, list, bad)
 	return bad
+
+
+static func _waves(i: String, list: Array, bad: Array[String]) -> void:
+	var t := -1.0
+	for w: Array in list:
+		if w[0] < t or not isles[i].sides.has(w[1]):
+			bad.append("остров %s: волна на %s с" % [i, w[0]])
+		t = w[0]
+		for c: String in w[2]:
+			if not foes.has(c):
+				bad.append("остров %s: нет врага %s" % [i, c])

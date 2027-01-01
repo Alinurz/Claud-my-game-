@@ -4,8 +4,23 @@ extends RefCounted
 ## Состояние вылазки лежит в Sortie (so), здесь только правила.
 
 
-## Чёрный прилив выносит врагов из воды.
-static func land(so: Sortie, side: String, list: Array) -> void:
+const CLIMB := 1.5            ## секунд от рук на кромке до ног на земле
+
+
+## Где враг перелезет через край: по прямой от лагеря наружу. Далеко от края (или его нет) выходит на своём месте.
+static func _brink(so: Sortie, p: Vector2) -> Vector2:
+	var out := (p - so.camp).normalized()
+	var edge := p
+	while not so.data.rim.is_empty() and Geometry2D.is_point_in_polygon(edge, so.data.rim):
+		edge += out * 0.15
+		if edge.distance_to(p) > 7.0:
+			return p
+	return so.data.nearest_stand(edge - out * 0.6, so.data.height_at(edge - out * 0.6))
+
+
+## Чёрный прилив выносит врагов: они лезут через край острова. На пробе оружия просто стоят напротив.
+## guard: стоят на острове с самого начала и ждут, пока кто-нибудь подойдёт.
+static func land(so: Sortie, side: String, list: Array, guard := false) -> void:
 	var from := Content.v2(so.isle.sides[side])
 	var at := Vector3.ZERO
 	so._party += 1
@@ -13,7 +28,7 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 	for k in 0 if so.trial else int((so.level - 1) * float(Content.combat.extra)):   # чем опаснее, тем многочисленнее и пестрее
 		var extra: Array = Content.combat.reinforce
 		list.append(extra[(so._party + k) % extra.size()])
-	var plan := SortieFoe.scheme(so, list)
+	var plan := "rush" if guard else SortieFoe.scheme(so, list)
 	var mid := so.data.nearest_stand(from.lerp(so.camp, 0.45), so.data.height_at(from.lerp(so.camp, 0.45)) + 0.1)
 	for i in list.size():
 		var c: String = list[i]
@@ -23,33 +38,41 @@ static func land(so: Sortie, side: String, list: Array) -> void:
 		f.team = 1
 		f.cls = c
 		var foe: Dictionary = Content.foes[c]
-		f.style = foe.style
 		f.size = float(foe.size) * (1.15 if float(foe.size) < 1.25 else 1.07)   # на экране враг крупнее модели, великаны чуть меньше
 		var k := (1.0 + Sortie.FORCE * (so.level - 1)) * so.ease_
 		f.max_hp = float(foe.hp) * k
 		f.hp = f.max_hp
-		f.dmg = float(foe.dmg) * k
+		Scramble.arm(f, foe.look.weapon, foe.look.off, float(foe.dmg) * k)
 		f.speed = float(foe.speed) * 1.05
-		f.reach = foe.get("reach", Content.combat.reach[f.style])
+		f.reach = foe.get("reach", f.reach)
+		f.pocket = foe.get("stones", 0)
 		f.mail = foe.mail
-		f.tool = foe.look.weapon
 		f.mass = float(foe.mass)
 		f.radius = 0.2 * f.size
 		f.pos = so.data.nearest_stand(from + Vector2((i % 3 - 1) * 0.7, (i / 3) * 0.7 - 0.5), so.data.height_at(from))
-		f.y = so.data.floor_at(f.pos, so.data.height_at(from) + 0.3) - 0.55
-		f.vy = 1.2
-		f.air = true
+		if not so.trial and not guard:
+			f.pos = _brink(so, f.pos)
+			f.climb = CLIMB + 0.16 * i
+		f.y = so.data.floor_at(f.pos, so.data.height_at(f.pos) + 0.3)
 		f.face = atan2(so.camp.x - f.pos.x, so.camp.y - f.pos.y)
 		f.spot = so.rng.randf() * TAU
 		f.party = so._party
 		f.craft = clampf(float(foe.craft) + Sortie.CRAFT * (so.level - 1) + so.rng.randf_range(-0.06, 0.1), 0.05, 0.95)
 		f.wit = clampf((0.3 + 0.06 * (so.level - 1) + float(foe.wit) + 0.1 * sin(so._id * 2.4)) * HeroRules.k("wits"), 0.0, 1.0)
 		f.nerve = so.rng.randf() + (1.0 if foe.get("big", false) else 0.0)
+		if guard:
+			f.y = so.data.floor_at(f.pos, so.data.height_at(from) + 0.3)
+			f.air = false
+			f.role = "guard"
+			f.role_at = f.pos
+			f.role_t = INF
 		SortieFoe.assign(so, f, plan, i, list, from, mid)
 		f.think = i * 0.05
 		f.show_t = so.rng.randf() * 5.0
 		at = f.v3()
 		so.foes.append(f)
+	if guard:
+		return
 	so.event.emit("tide", at, side)
 	so.event.emit("scheme", at, plan)
 	for h in so.heroes:
@@ -120,8 +143,8 @@ static func act_role(so: Sortie, b: Body, h: Body, dt: float) -> bool:
 				so.event.emit("jeer", b.v3(), b)
 				return true
 			SortieMove.walk(so, b, h.pos, dt, 1.1)
-		"lurk":
-			if l < 3.6 or so.foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
+		"lurk", "guard":
+			if l < (3.6 if b.role == "lurk" else float(Quest.K.wake)) or so.foes.any(func(f: Body) -> bool: return f.party == b.party and f != b and f.role == "" and f.jolt_t < 1.0):
 				for f in so.foes:   # все разом
 					if f.party == b.party:
 						f.role = ""
@@ -260,7 +283,7 @@ static func do_turn(so: Sortie, b: Body, dt: float) -> void:
 	var need := Duel.dare(b, h)
 	if SortieFoe.gather(so, b, h, l, dt):
 		return
-	if l > 2.6:
+	if l > 2.6 or SortieMove.apart_by_cliff(b, h):   # до стоящего на обрыве идут в обход, а не топчутся под ним
 		SortieMove.walk(so, b, h.pos + Vector2.from_angle(b.spot) * 0.7, dt, 1.12)
 		return
 	# бьют не больше двоих сразу, остальные ходят кругом и ждут

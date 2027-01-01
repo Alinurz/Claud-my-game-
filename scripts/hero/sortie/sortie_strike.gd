@@ -38,8 +38,14 @@ static func act(so: Sortie, b: Body, dt: float) -> void:
 			SortieMove.body(so, b, Vector2.ZERO, dt)
 			if k >= 1.0:
 				SortieHurt.revive(so, b, b.mend)
-		"block", "parry", "absorb", "recoil":
+		"work":
+			Quest.stroke(so, b, dt)
+		"block", "parry", "absorb", "recoil", "tug":
 			SortieMove.body(so, b, Vector2.ZERO, dt)
+		"stoop":
+			SortieMove.body(so, b, Vector2.ZERO, dt)
+			if k >= 1.0:
+				Scramble.take(so, b)
 		_:
 			_swing(so, b, k, dt)
 	if b.act_t >= b.act_len and b.act != "":
@@ -70,8 +76,13 @@ static func _swing(so: Sortie, b: Body, k: float, dt: float) -> void:
 
 static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 	if m.kind == "shot":
-		var bow := b.act == "shoot"
-		shoot(so, b, {"shoot": "arrow", "cast": "spark"}.get(b.act, b.act), {"shoot": 15.0, "cast": 8.0, "fire": 6.5, "harpoon": 13.0}[b.act], b.dmg * (0.55 if not bow and b.act == "cast" and Content.job(b.trade, "casts") else 1.0))
+		var arm := b.might * float(Scramble.TOOLS.stone.might) if m.shot == "stone" else b.dmg
+		shoot(so, b, m, arm * float(m.hurt) * (0.55 if b.act == "cast" and Content.job(b.trade, "casts") else 1.0))
+		if Scramble.TOOLS[b.tool].get("throw", "") == b.act:
+			Scramble.wield(b, "")
+		return
+	if b.act == "sand":
+		Despair.sand(so, b)
 		return
 	if m.kind == "aid":
 		if b.mend and b.mend.up():
@@ -115,9 +126,8 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 			pow *= float(Content.trades[b.trade].backstab)
 			so.event.emit("back", o.v3(), b)
 		var way := to.normalized() * push
-		if b.act == "toss":   # бросает через себя
+		if b.act == "toss":   # бросает через себя: тот перелетает над головой
 			way = -way
-			o.pos = so.data.nearest_stand(b.pos - to.normalized() * 0.1, b.y) if o.mass < 4.0 and o.guard_t <= 0.0 else o.pos
 		if not hit(so, b, o, pow, way, lift, m, b.aim if o == b.foe and b.aim != "" else Flesh.aim(so, b, o, m)):
 			b.then = ""
 			break   # щит остановил клинок
@@ -138,7 +148,9 @@ static func _missed(so: Sortie, b: Body, m: Dictionary) -> void:
 	b.act_len += late
 	b.act_t += late * float(m.at)
 	b.cool += late
-	if m.kind != "stab" and b.craft < 0.3 and so.rng.randf() < 0.5:
+	if m.kind == "chop" and not m.has("bare") and not so.data.on_deck(b.pos, b.y) and Scramble.slips(so, b, "stuck", 1.3 - b.craft):
+		begin(b, "tug", float(Scramble.LOSS.tug))   # лезвие ушло в землю: дёргает, а бросит, если ударят
+	elif m.kind != "stab" and b.craft < 0.3 and so.rng.randf() < 0.5:
 		trip_over(so, b)
 
 
@@ -156,6 +168,9 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 	if o.act == "roll" and o.act_t > 0.0:
 		so.event.emit("dodge", o.v3(0.3), o)
 		return false
+	if a and o.held and a != o.held and Duel.facing(o, a.pos):   # прикрылся чужим телом
+		o = o.held
+		zone = "torso"
 	if a and o.guard_t > 0.0 and not o.down and Duel.facing(o, a.pos):
 		if m.kind == "bash":
 			o.guard_t = 0.0   # защиту клинком толчок не замечает
@@ -164,6 +179,8 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 			return false
 		else:
 			pow *= 0.5
+	if o.act == "tug":
+		Scramble.lose(so, o, "stuck", push)
 	if m.has("stun") and o.mass < 5.0 and not o.down:
 		o.stun = maxf(o.stun, m.stun)
 	if float(m.get("stun", 0.0)) > 1.5:
@@ -175,6 +192,8 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 	if m.get("push", 0.0) < 0.0 and not o.dead:   # зацепил щит или древко и рванул на себя
 		o.guard_t = 0.0
 		o.stun = maxf(o.stun, 0.3)
+		if a and a.craft > o.craft and Scramble.slips(so, o, "yanked"):
+			Scramble.lose(so, o, "yanked", push)
 	var k := 1.0 / maxf(0.6, o.mass)
 	o.push += push * k * (1.6 if o.dead else 1.0)
 	if o.mass < 4.0 and (lift * k > 1.0 or o.dead and push.length() > 2.0):
@@ -183,6 +202,8 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 		if not o.dead and not o.down:
 			o.lying = 0.75
 			o.act = ""
+			if Scramble.slips(so, o, "tumble"):
+				Scramble.lose(so, o, "tumble", push)
 	elif not o.dead and not o.down and o.mass < 4.0 and loss > 0.1:
 		if o.act == "" or Duel.winding(o) and loss > 0.18:   # сильный удар сбивает замах
 			o.act = ""
@@ -193,10 +214,12 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 
 
 # ---------- снаряды ----------
-static func shoot(so: Sortie, b: Body, kind: String, v: float, pow: float) -> void:
+static func shoot(so: Sortie, b: Body, m: Dictionary, pow: float) -> void:
 	var f := b.foe
 	if f == null:
 		return
+	var kind: String = m.shot
+	var v: float = m.speed
 	var from := b.v3(0.42) + Vector3(b.dir().x, 0, b.dir().y) * 0.3
 	var lead := f.run * clampf(from.distance_to(f.v3()) / v, 0.0, 0.8) * 0.7
 	var to := f.v3(0.32) + Vector3(lead.x, 0, lead.y)
@@ -204,7 +227,7 @@ static func shoot(so: Sortie, b: Body, kind: String, v: float, pow: float) -> vo
 	to += Vector3(so.rng.randf_range(-miss, miss), 0, so.rng.randf_range(-miss, miss))
 	var t := maxf(0.08, from.distance_to(to) / v)
 	var g := 5.0 if kind in ["arrow", "fire"] else 1.5
-	so.shots.append({"kind": kind, "p": from, "v": (to - from) / t + Vector3(0, g * t * 0.5, 0), "g": g, "team": b.team, "by": b, "dmg": pow * so.rng.randf_range(0.9, 1.15), "t": 0.0})
+	so.shots.append({"kind": kind, "p": from, "v": (to - from) / t + Vector3(0, g * t * 0.5, 0), "g": g, "team": b.team, "by": b, "move": b.act, "dmg": pow * so.rng.randf_range(0.9, 1.15), "t": 0.0})
 	so.event.emit("shot_" + kind, from, b)
 	if kind != "fire":
 		Duel.answer_shot(so, b, f, t)
@@ -230,6 +253,9 @@ static func fly(so: Sortie, dt: float) -> void:
 		if hit == null and not over:
 			continue
 		so.shots.remove_at(i)
+		if s.kind == "stone" and ground >= 0.0:   # камень остаётся лежать, его можно поднять снова
+			var at := so.data.nearest_stand(p2 - Vector2(s.v.x, s.v.z).normalized() * 0.2, ground)
+			Scramble.leave_stone(so, at)
 		var by: Body = s.by
 		var to := Vector2(s.v.x, s.v.z).normalized()
 		if s.kind == "fire":
@@ -242,10 +268,10 @@ static func fly(so: Sortie, dt: float) -> void:
 					o.burn = 2.0
 		elif hit:
 			var from := p2 - to
-			if s.kind != "spark" and Duel.facing(hit, from) and hit.style == "shield" and not "arm_l" in hit.lost and (hit.guard_t > 0.0 or Content.foe(hit.cls, "wall") and hit.ready()):
+			if s.kind != "spark" and Duel.facing(hit, from) and Flesh.shielded(hit) and (hit.guard_t > 0.0 or Content.foe(hit.cls, "wall") and hit.ready()):
 				so.event.emit("block", s.p, [by, hit, false])
 				continue
-			hit(so, null if by.dead else by, hit, s.dmg, to * 0.9, 0.0, Duel.MOVES.shoot, Flesh.aim(so, by, hit, Duel.MOVES.shoot))
+			hit(so, null if by.dead else by, hit, s.dmg, to * 0.9, 0.0, Duel.MOVES[s.move], Flesh.aim(so, by, hit, Duel.MOVES[s.move]))
 			if s.kind == "harpoon" and not hit.dead:
 				hit.push = (by.pos - hit.pos) * 3.4
 				hit.stun = 1.1

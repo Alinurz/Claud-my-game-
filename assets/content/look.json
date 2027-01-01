@@ -1,5 +1,6 @@
 {
 	"colors": {
+		"leaf": "7f9150",
 		"beam_1": "dfe8ea",
 		"beam_3": "8fd0f0",
 		"beam_4": "c79af0",
@@ -71,6 +72,7 @@
 		"shade_result": [0.2, 0.24, 0.32, 0.55],
 		"sign_danger": "ff7a5c",
 		"sign_go": "ffe08a",
+		"sign_goal": "8fe3ee",
 		"sign_save": "8fe39a",
 		"smoke_end": [0.97, 0.97, 0.97, 0.0],
 		"smoke_mid": [0.96, 0.95, 0.94, 0.6],
@@ -96,6 +98,7 @@
 		"button_file": 230,
 		"button_full": 480,
 		"button_go": 430,
+		"button_isle": 212,
 		"button_height": 56,
 		"button_menu": 320,
 		"button_pair": 245,
@@ -192,18 +195,28 @@
 		"fear": "feeling", "panic": "life_bleeding", "rage": "life_low", "brave": "gold",
 		"shun": "mood_alarm", "watch": "teal", "bold": "good", "deaf": "soft"
 	},
+	"ground": {
+		"step": {"press": [0.17, 0.05]},
+		"rush": {"press": [0.19, 0.1], "dust": [1, 0.55, 0.5], "rare": 0.35},
+		"stomp": {"press": [0.3, 0.2], "scar": ["print", 0.32], "dust": [2, 0.9, 0.7], "clods": 1},
+		"skid": {"press": [0.2, 0.22], "scar": ["furrow", 0.34], "dust": [3, 0.7, 0.9], "clods": 1},
+		"land": {"press": [0.3, 0.24], "dust": [5, 0.8, 1.0]},
+		"fall": {"press": [0.36, 0.4], "scar": ["dent", 0.9], "dust": [8, 1.0, 1.2], "clods": 4},
+		"chop": {"press": [0.2, 0.5], "scar": ["dent", 0.52], "dust": [6, 0.8, 1.3], "clods": 6},
+		"slam": {"press": [1.05, 0.9], "scar": ["dent", 2.4], "dust": [22, 1.25, 3.0], "clods": 16},
+		"scrape": {"press": [0.1, 0.1], "scar": ["furrow", 0.16], "dust": [1, 0.5, 0.6], "clods": 1, "rare": 0.25},
+		"leaves": {"clods": 9},
+		"grave": {"press": [0.5, 0.6], "dust": [8, 1.2, 0.8], "clods": 5},
+		"burn": {"burn": [1.1, 0.9], "dust": [6, 1.2, 1.4], "clods": 5}
+	},
 	"puffs": {
 		"blast": ["ffb04a", 3.0, 2.0],
 		"blast_core": ["ff7a3c", 2.6, 1.4],
 		"blood": ["b3222b", 1.05, 1.5],
 		"blood_heavy": ["b3222b", 1.6, 2.0],
 		"clash": ["fff0b8", 1.1, 2.6],
-		"fall": ["cdbb98", 1.1, 1.0],
 		"fire_trail": ["ffb04a", 1.8, 0.4],
-		"grave": ["b9a98c", 1.6, 1.0],
 		"heal": ["bfe89a", 1.6, 0.9],
-		"land": ["cdbb98", 1.0, 0.9],
-		"slam": ["cdbb98", 2.4, 1.8],
 		"sparks": ["ffe9a0", 0.75, 3.4],
 		"tide": ["8fa4ad", 2.2, 1.7]
 	}

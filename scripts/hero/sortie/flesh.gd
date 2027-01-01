@@ -16,7 +16,17 @@ static func bad(b: Body, zone: String) -> float:
 
 ## Может ли держать своё оружие.
 static func armed(b: Body) -> bool:
-	return not "arm_r" in b.lost and (b.style in ["shield", "dual"] or not "arm_l" in b.lost)
+	return b.tool != "" and not "arm_r" in b.lost and (b.style in ["shield", "dual", "fists"] or not "arm_l" in b.lost)
+
+
+## Держит щит в целой руке.
+static func shielded(b: Body) -> bool:
+	return b.style == "shield" and b.off != "" and not "arm_l" in b.lost
+
+
+## Режет ли то, что у него в руках: молотом и поленом руку не отрубить.
+static func sharp(b: Body) -> bool:
+	return b != null and not Scramble.TOOLS[b.tool].has("blunt")
 
 
 static func pace(b: Body) -> float:
@@ -25,7 +35,7 @@ static func pace(b: Body) -> float:
 
 ## Во столько раз дольше длятся его движения.
 static func slack(b: Body) -> float:
-	return 1.0 + 0.3 * bad(b, "arm_r") + (0.0 if b.style in ["shield", "dual"] else 0.2 * bad(b, "arm_l")) + 0.12 * bad(b, "torso")
+	return 1.0 + 0.3 * bad(b, "arm_r") + (0.0 if b.style in ["shield", "dual", "fists"] else 0.2 * bad(b, "arm_l")) + 0.12 * bad(b, "torso")
 
 
 ## Теряет ли этот человек руки и голову по-настоящему. Герой на вылазке вместо этого падает с тяжёлой раной, его ещё можно спасти.
@@ -73,7 +83,7 @@ static func hurt(so: Sortie, a: Body, o: Body, power: float, m: Dictionary, zone
 	SortieHurt.wound(so, o, a, loss * o.max_hp, by)
 	if o.down:
 		return loss
-	var edge: bool = m.kind in ["cut", "chop"] and not m.has("bare")
+	var edge: bool = m.kind in ["cut", "chop"] and not m.has("bare") and sharp(a)
 	if deep >= float(how.get("sever", INF)) and edge and harsh(so, o) and o.mass < 4.0:
 		sever(so, a, o, zone)
 	if o.dead:
@@ -84,6 +94,8 @@ static func hurt(so: Sortie, a: Body, o: Body, power: float, m: Dictionary, zone
 	o.wounds[zone] = float(o.wounds.get(zone, 0.0)) + deep
 	if m.kind != "bash":
 		o.leak += deep * float(how.leak) * o.max_hp * 0.03
+	if zone == "arm_r" and deep >= float(Scramble.LOSS.arm) and Scramble.slips(so, o, "wounded"):
+		Scramble.lose(so, o, "wounded", o.dir().rotated(-1.2))
 	if float(o.wounds[zone]) >= float(how.get("fatal", INF)):
 		if zone == "neck" and edge and deep >= float(how.behead) and harsh(so, o):
 			o.lost.append("head")

@@ -9,6 +9,7 @@ uniform vec3 foam_color : source_color = vec3(0.95, 0.98, 0.98);
 uniform vec3 shade_color : source_color = vec3(0.60, 0.62, 0.78);
 uniform float speed = 1.0;   // 0: лёд
 uniform float glow = 0.0;    // 1: лава, светится сама
+uniform float front = 1000.0; // докуда по руслу дошла вода, метры
 varying vec3 wpos;
 varying float cloud;
 
@@ -22,6 +23,9 @@ void fragment() {
 	float still = COLOR.b;
 	float across = COLOR.r;
 	float run = UV.y;
+	if (still < 0.5 && run + sin(across * 9.0 + TIME * 3.0) * 0.15 > front) {
+		discard;
+	}
 	float t = TIME * speed;
 	float side = 1.0 - abs(across * 2.0 - 1.0);                 // 0 у берега, 1 посередине
 	vec2 q = mix(vec2(across * 0.35, run * 0.16 - t * 0.13), vec2(across * 0.62, run * 0.05 - t * 0.32), falling);
@@ -30,7 +34,7 @@ void fragment() {
 	float b = texture(tide_noise, q * 2.3 + vec2(0.31, 0.17)).b;
 	float n = a * 0.65 + b * 0.35;
 	vec3 c = mix(deep_color, light_color, smoothstep(0.42, 0.56, n));
-	float foam = smoothstep(0.6, 0.66, n + falling * 0.09 + (1.0 - side) * mix(0.16, 0.05, still) * step(0.001, speed));
+	float foam = smoothstep(0.6, 0.66, n + falling * 0.09 + (1.0 - side) * mix(0.16, 0.05, still) * step(0.001, speed) + (1.0 - smoothstep(0.0, 1.6, front - run)) * 0.3);
 	// подо льдом видны трещины
 	float crack = (1.0 - step(0.001, speed)) * (1.0 - smoothstep(0.0, 0.03, abs(texture(tide_noise, wpos.xz * 0.05).r - 0.5)));
 	c = mix(c, foam_color, max(foam, crack * 0.8));

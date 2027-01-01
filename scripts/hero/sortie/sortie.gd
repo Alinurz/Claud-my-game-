@@ -24,11 +24,13 @@ var isle: Dictionary = {}     ## описание места из isles.json: в
 var waves: Array = []
 var wave := 0
 var result := 0               ## 0 идёт, 1 кто-то уплыл, -1 никто
-var camp := Vector2.ZERO
+var camp := Vector2.ZERO      ## точка сбора пятёрки; на острове с заданием идёт вместе с людьми
 var pier := Vector2.ZERO
 var pier_end := Vector2.ZERO
+var boat_at := INF            ## когда придёт лодка; на острове с заданием её зовут
 var boat_t := 0.0
-var crew := {"at": Vector2.INF, "dir": Vector2.DOWN, "party": 0, "wait": 0.0, "rush": 0.0, "t": 0.0}   ## какой проход держит пятёрка, см. Crew
+var quest: Dictionary = {}    ## ход задания, пусто на обычном острове, см. Quest
+var crew := {"at": Vector2.INF, "dir": Vector2.DOWN, "party": 0, "wait": 0.0, "near": INF, "rush": 0.0, "t": 0.0}   ## какой проход держит пятёрка, см. Crew
 var trial := false            ## «Проба оружия»: ни лодки, ни подкреплений, бой до последнего
 var boat_in := false
 var boat_left := 0.0
@@ -43,6 +45,8 @@ static var trails: Trails       ## дороги острова, одни на в
 var kills := 0
 var steps := 0                ## прожитых шагов: по ним повторяются знаки
 var start: Dictionary = {}    ## с чего началась вылазка, для повтора
+var litter: Array[Dictionary] = []   ## что можно схватить с земли, см. Scramble
+var laid := 0
 var tape: Array = []          ## знаки игрока: [шаг, вид, номера людей, место, о ком]
 var _id := 0
 var _calm := 0.0
@@ -69,8 +73,10 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 	camp = Content.v2(isle.camp)
 	pier = Content.v2(isle.pier)
 	pier_end = Content.v2(isle.pier_end)
-	boat_t = isle.get("boat_at", INF)
+	boat_at = isle.get("boat_at", INF)
+	boat_t = boat_at
 	trial = isle.has("trial")
+	Scramble.scatter(self)
 	var i := 0
 	for h: Dictionary in team:
 		var b := Body.new()
@@ -85,18 +91,15 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 		if h.get("weak", "") == "":
 			b.hero.weak = "none"
 		var t: Dictionary = Content.trades[h.trade]
-		b.style = t.style
 		var k: float = 1.0 + FORCE * (int(h.level) - 1) + 0.3 * (float(h.gift) - 0.45)
 		b.max_hp = t.hp * k
 		b.hp = b.max_hp * float(h.get("health", 1.0))
-		b.dmg = t.dmg * k
+		Scramble.arm(b, t.weapon, t.get("off", ""), t.dmg * k)
 		b.mail = t.get("mail", {})
-		b.tool = t.weapon
 		b.craft = HeroRules.craft(clampf(float(t.craft) + CRAFT * (int(h.level) - 1) + 0.15 * float(h.gift), 0.05, 1.0))
 		b.nerve = 1.0
 		b.fear = 0.0 if b.soul.steady > 0.5 else 0.3 * (1.0 - b.craft) * HeroRules.k("fear")   # новичку страшно ещё до боя
 		b.speed = t.speed
-		b.reach = Content.combat.reach[b.style]
 		b.mass = t.mass
 		var a := i * TAU / maxi(team.size(), 1) + 0.6
 		b.pos = data.nearest_stand(camp + Vector2.from_angle(a) * 1.35, 0.5)
@@ -107,6 +110,7 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 		b.show_t = rng.randf() * 5.0
 		heroes.append(b)
 		i += 1
+	Quest.setup(self)
 
 
 # ---------- знаки Голоса ----------
@@ -211,6 +215,19 @@ func order_free(list: Array) -> void:
 		b.think = 0.0
 
 
+## Задание брошено: пятёрка уходит к лодке.
+func home() -> void:
+	if quest.is_empty() or quest.won or quest.home:
+		return
+	_tape("home", [])
+	Quest.home(self)
+
+
+## Удалась ли вылазка: кто-то вернулся, а задание, если оно было, сделано.
+func won() -> bool:
+	return result > 0 and (quest.is_empty() or quest.won)
+
+
 ## Игрок бросил всех на берегу.
 func abandon() -> void:
 	_tape("abandon", [])
@@ -232,6 +249,7 @@ func again(t: Array) -> void:
 	match t[1]:
 		"free": order_free(list)
 		"off": cast_off()
+		"home": home()
 		"abandon": abandon()
 		_:
 			var who: Body = null
@@ -319,7 +337,9 @@ func _story(dt: float) -> void:
 		if wave >= waves.size() and foes.all(func(f: Body) -> bool: return f.dead):
 			result = 1
 	elif not boat_in:
-		boat_t = maxf(0.0, float(isle.boat_at) - time)
+		if not quest.is_empty():
+			Quest.run(self, dt)
+		boat_t = maxf(0.0, boat_at - time)
 		if boat_t <= 0.0:
 			boat_in = true
 			boat_left = isle.boat_wait
@@ -387,8 +407,13 @@ func _live(b: Body, dt: float) -> void:
 			b.lying -= dt
 		SortieMove.body(self, b, Vector2.ZERO, dt)
 		return
+	if b.climb > 0.0:
+		b.climb -= dt
+		return
 	if b.act != "":
 		SortieStrike.act(self, b, dt)
+		return
+	if Despair.bound(self, b):
 		return
 	if b.stun > 0.0 or b.air:
 		SortieMove.body(self, b, Vector2.ZERO, dt)
@@ -400,6 +425,8 @@ func _live(b: Body, dt: float) -> void:
 			Mind.think(self, b)
 		else:
 			SortieFoe.think(self, b)
+	if Despair.turn(self, b, dt) or Scramble.turn(self, b, dt):
+		return
 	if b.team == 0:
 		SortieHero.do_turn(self, b, dt)
 	else:

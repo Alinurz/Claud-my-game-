@@ -33,7 +33,7 @@ func _ready() -> void:
 	camera.sun = weather.sun
 	camera.ground = data.height_at
 	add_child(camera)
-	weather.surfaces = [island.surface, island.cloth, (island.get_node("Terrain") as MeshInstance3D).material_override as ShaderMaterial]
+	weather.surfaces = [island.surface, island.low, island.cloth, (island.get_node("Terrain") as MeshInstance3D).material_override as ShaderMaterial]
 	if island.water:
 		weather.surfaces.append(island.water)
 	weather.set_now(weather.current)

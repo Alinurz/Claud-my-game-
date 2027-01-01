@@ -3,6 +3,25 @@ extends RefCounted
 ## Из чего сделаны брызги, огонь и стрелка с неба на вылазке.
 
 
+## Гранёный шарик: клуб пыли, капля, искра, ком земли.
+static func ball(r: float, sides: int, rings: int, tall := 0.9) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = 2.0 * r * tall
+	s.radial_segments = sides
+	s.rings = rings
+	return s
+
+
+## Краска без освещения: цвет даёт каждая копия сама.
+static func paint() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
 ## Четырёхгранная стрелка остриём вниз.
 static func arrow_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -28,17 +47,8 @@ static func arrow_mesh() -> ArrayMesh:
 ## Брызги крови, пыли и искр: вспышка на полсекунды.
 static func puff_node(at: Node) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.05
-	s.height = 0.09
-	s.radial_segments = 5
-	s.rings = 2
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	s.material = m
-	p.mesh = s
+	p.mesh = ball(0.05, 5, 2)
+	p.mesh.surface_set_material(0, paint())
 	p.one_shot = true
 	p.emitting = false
 	p.amount = 8
@@ -56,17 +66,8 @@ static func puff_node(at: Node) -> CPUParticles3D:
 ## Горящая земля и костёр.
 static func fire_node(at: Node, k: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.1
-	s.height = 0.26
-	s.radial_segments = 5
-	s.rings = 2
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	s.material = m
-	p.mesh = s
+	p.mesh = ball(0.1, 5, 2, 1.3)
+	p.mesh.surface_set_material(0, paint())
 	p.amount = 18
 	p.lifetime = 0.9
 	p.emitting = false

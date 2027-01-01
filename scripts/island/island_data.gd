@@ -231,6 +231,8 @@ func _dig(nav: PackedByteArray) -> void:
 		var c := cell_at(Vector2(p.x, p.y))
 		if cell_center(c).distance_to(Vector2(p.x, p.y)) < p.z + 0.3:
 			blocked[c] = "pit"
+
+
 ## Полка под скалой уже полуметра: на неё не встать, а упавший оттуда не выберется.
 func _without_ledges(nav: PackedByteArray) -> PackedByteArray:
 	var out := PackedByteArray()
@@ -541,6 +543,11 @@ func _deck(p: Vector2) -> float:
 		var t := clampf(along / len, 0.0, 1.0) * 2.0 - 1.0
 		return b.y + 0.34 * (1.0 - t * t)
 	return INF
+
+
+## Под ногами доски моста, а не земля.
+func on_deck(p: Vector2, y: float) -> bool:
+	return absf(_deck(p) - y) < 0.2
 
 
 ## Можно ли стоять: не стена, не вода, не внутри дома или камня.
