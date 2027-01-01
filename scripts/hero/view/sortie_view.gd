@@ -152,6 +152,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	var near := b.foe != null and not b.foe.dead and b.foe.pos.distance_to(b.pos) < 4.5
 	var ready := near and b.plan != "flee" and b.carried == null
 	var g := HeroRig.guard(r.style) if ready else HeroRig.rest(r.style)
+	r.grabs = b.held != null or b.act == "grip"
 	r.stiff = 240.0
 	r.damp = 22.0
 	var xf := Transform3D(Basis(Vector3.UP, b.face), Vector3(b.pos.x, b.y, b.pos.y))
@@ -189,6 +190,8 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 			if up > 0.0:
 				g = HeroRig.guard(r.style)
 				g[HeroRig.ROOT] = Vector3(0, -0.08, 0)
+	elif Bind.on(b) and rigs.has(b.tied):
+		g = Posture.locked(b, r, rigs[b.tied], _clock)
 	elif b.act == "mend":
 		g[HeroRig.ROOT] = Vector3(0, -0.1, 0)
 		g[HeroRig.CHEST] = Vector3(0.75 + 0.05 * sin(_clock * 5.0), 0, 0)
@@ -476,7 +479,12 @@ func _on_event(kind: String, at: Vector3, who: Variant) -> void:
 			_moment(0.3)
 		"grabbed":
 			Sfx.at("grabbed", at)
-		"seized", "hurled":
+		"bind", "grind":   # скрежет: искры без звона
+			fx.puff(at, "grind", Vector3(0, 0.5, 0))
+		"overpowered":
+			ground.leave("skid", at, (who[1] as Body).push)
+			Sfx.at("block", at)
+		"seized", "hurled", "gripped":
 			Sfx.at("stumble", at)
 		"leap":
 			ground.leave("skid", at, (who as Body).push)

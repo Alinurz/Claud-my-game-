@@ -40,7 +40,7 @@ static func beat(b: Body) -> float:
 
 ## Открыт: провалился за своим ударом, оглушён, лежит или стоит спиной.
 static func open(b: Body, from: Vector2) -> bool:
-	return b.stun > 0.1 or b.lying > 0.0 or b.act in ["recoil", "stumble"] or b.act != "" and b.struck and MOVES.has(b.act) and b.act_t < b.act_len * DOWN_AT or not facing(b, from, 1.9)
+	return Bind.on(b) and b.tied.pos != from or b.stun > 0.1 or b.lying > 0.0 or b.act in ["recoil", "stumble"] or b.act != "" and b.struck and MOVES.has(b.act) and b.act_t < b.act_len * DOWN_AT or not facing(b, from, 1.9)
 
 
 ## Прикрыт щитом с этой стороны.
@@ -114,6 +114,8 @@ static func tempo(b: Body) -> float:
 
 ## Бьёт. pause: сколько передохнёт после удара.
 static func strike(so: Sortie, b: Body, f: Body, n: String, pause: float) -> void:
+	if Bind.snatch(so, b, f):
+		return
 	var m: Dictionary = MOVES[n]
 	SortieStrike.begin(b, n, float(m.len) * tempo(b))
 	b.last_move = n
@@ -239,6 +241,8 @@ static func hold(so: Sortie, a: Body, o: Body, m: Dictionary, push: Vector2) -> 
 		if heavy and Scramble.slips(so, o, "broken"):
 			Scramble.lose(so, o, "broken", push)
 		return false
+	if not m.has("bare") and Bind.meet(so, a, o, heavy):
+		return true
 	var parried := not Flesh.shielded(o)
 	if parried and m.kind == "chop" and Scramble.TOOLS[o.tool].has("wood") and Scramble.slips(so, o, "snapped"):
 		Scramble.lose(so, o, "snapped", push)

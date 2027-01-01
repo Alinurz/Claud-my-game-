@@ -23,6 +23,7 @@
 - 0.6.1: замыслы врага видны по поведению, «Засада» и «Ждать сигнала», расчёт боя по частям.
 - 0.6.2: ровный путь в плане боя, план двумя касаниями, пехота и стрелки действуют парой.
 - 0.6.3: самостоятельность своих отрядов, прямые маршруты, плашка стычки с камерой сбоку.
+- 0.9.6: `Bind` (сцепка, захват, раздел `tie`), `Scramble.wrest`, `Posture.locked`, проверка bind_test.gd. Сохранение вылазки версии 11.
 - 0.9.4: `Sight` (взгляд, слух, следы, засада), `SightView` (пятно взгляда, птицы), `IslandData.cover`, знак `hide`, проверка sight_test.gd. Ключ `wake` в isles.json и quest.json убран.
 - 0.9.2: `Stride` и `Gait` (походка, `gait.json`), `Body.stunt`, `SortieFoe.my_turn` и ложный выпад, `Closeup` и `OrbitCamera.peek`, проверка gait_test.gd, лента gait_shots.gd.
 - 0.9.1: `Wear` и `GroundFx` (следы на земле), `Scramble` (оружие на земле), `Despair` (крайние меры), `LitterView`, `Body.climb`, проверка scramble_test.gd.

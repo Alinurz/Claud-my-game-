@@ -27,6 +27,8 @@ static func pick(so: Sortie, b: Body, around: Vector2, r: float) -> Body:
 			v += 0.8 if f.foe.hp < f.foe.max_hp * 0.5 else 0.2
 			v += 2.4 if f.foe.down else 0.0
 			v += 2.0 if Content.job(f.foe.trade, "prey") else 0.0   # стрелка и целителя прикрывают
+		if Bind.on(f) and f.tied != b:   # свой связал его: самое время ударить
+			v += float(Bind.T.help)
 		if f.lying > 0.0:
 			v += 0.7
 		if Content.foe(f.cls, "archer") and Content.job(b.trade, "hunts_archers"):

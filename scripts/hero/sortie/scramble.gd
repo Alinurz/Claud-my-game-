@@ -80,6 +80,21 @@ static func lose(so: Sortie, b: Body, how: String, push: Vector2) -> void:
 		so.say(b, "alarm", String(LOSS.words[how]) % [b.hero.name, TOOLS[tool].name])
 
 
+## Вырвали из рук. Безоружный тут же бьётся добытым, остальные отбрасывают подальше.
+static func wrest(so: Sortie, b: Body, to: Body, push: Vector2) -> void:
+	var tool := b.tool
+	if to.tool != "" or not fits(to, tool):
+		lose(so, b, "yanked", push)
+		return
+	wield(b, "")
+	wield(to, tool)
+	so.event.emit("grabbed", to.v3(0.3), to)
+	if to.team == 0:
+		so.say(to, "joy", String(LOSS.words.wrested) % [to.hero.name, TOOLS[tool].name])
+	else:
+		so.say(b, "alarm", String(LOSS.words.yanked) % [b.hero.name, TOOLS[tool].name])
+
+
 ## Случается с такой вероятностью, если это оружие вообще можно потерять.
 static func slips(so: Sortie, b: Body, how: String, k := 1.0) -> bool:
 	return b.tool != "" and b.mass < 4.0 and so.rng.randf() < float(LOSS[how]) * k

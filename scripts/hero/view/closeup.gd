@@ -33,7 +33,7 @@ func stop() -> void:
 
 func _on_event(kind: String, _at: Vector3, who: Variant) -> void:
 	match kind:
-		"sever", "hurled", "seized":
+		"sever", "hurled", "seized", "gripped":
 			_show(who[0], who[1])
 		"disarm":   # показывают того, кто выбил оружие
 			if who[2] in K.disarm:

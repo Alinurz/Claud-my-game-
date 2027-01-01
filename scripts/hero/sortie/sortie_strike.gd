@@ -42,6 +42,8 @@ static func act(so: Sortie, b: Body, dt: float) -> void:
 			Quest.stroke(so, b, dt)
 		"block", "parry", "absorb", "recoil", "tug":
 			SortieMove.body(so, b, Vector2.ZERO, dt)
+		"bind", "grip", "pinned":
+			Bind.live(so, b, dt)
 		"feint":   # полшага вперёд и обратно
 			SortieMove.body(so, b, b.dir() * (1.6 * cos(k * PI)), dt)
 		"stoop":
@@ -148,6 +150,10 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 ## Удар ушёл в пустоту: тяжёлое оружие и неумелые руки возвращаются в стойку дольше.
 static func _missed(so: Sortie, b: Body, m: Dictionary) -> void:
 	so.event.emit("miss", b.v3(0.35), b)
+	if b.foe and m.kind in Bind.T.blades:
+		Bind.catch(so, b, b.foe)
+		if Bind.on(b):
+			return
 	var late := 0.3 * (1.0 - b.craft) + (0.2 if m.has("carry") else 0.0)
 	b.act_len += late
 	b.act_t += late * float(m.at)
@@ -175,6 +181,9 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 	if a and o.held and a != o.held and Duel.facing(o, a.pos):   # прикрылся чужим телом
 		o = o.held
 		zone = "torso"
+	if a and o.foe == a and m.kind in Bind.T.blades and not m.has("bare") and Duel.winding(o) and Duel.MOVES[o.act].kind in Bind.T.blades and Duel.facing(o, a.pos) and Bind.meet(so, a, o, m.kind == "chop", true):   # били навстречу
+		so.event.emit("clash", (o.v3(0.42) + a.v3(0.42)) * 0.5, [a, o, false])
+		return false
 	if a and o.guard_t > 0.0 and not o.down and Duel.facing(o, a.pos):
 		if m.kind == "bash":
 			o.guard_t = 0.0   # защиту клинком толчок не замечает
@@ -200,6 +209,8 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 		o.stun = maxf(o.stun, 0.3)
 		if a and a.craft > o.craft and Scramble.slips(so, o, "yanked"):
 			Scramble.lose(so, o, "yanked", push)
+	if loss > float(Bind.T.jar) and Bind.on(o):
+		Bind.loose(o)
 	var k := 1.0 / maxf(0.6, o.mass)
 	o.push += push * k * (1.6 if o.dead else 1.0)
 	if o.mass < 4.0 and (lift * k > 1.0 or o.dead and push.length() > 2.0):

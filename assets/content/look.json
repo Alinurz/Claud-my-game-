@@ -225,7 +225,7 @@
 		"blood_heavy": ["b3222b", 1.6, 2.0],
 		"clash": ["fff0b8", 1.1, 2.6],
 		"fire_trail": ["ffb04a", 1.8, 0.4],
-		"heal": ["bfe89a", 1.6, 0.9],
+		"grind": ["ffe9a0", 0.32, 2.2], "heal": ["bfe89a", 1.6, 0.9],
 		"sparks": ["ffe9a0", 0.75, 3.4],
 		"tide": ["8fa4ad", 2.2, 1.7]
 	}

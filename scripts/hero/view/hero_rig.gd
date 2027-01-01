@@ -27,6 +27,7 @@ var damp := 22.0
 var gait := Gait.new()        ## как ходит этот человек
 var clock := 0.0
 var mat := ShaderMaterial.new()
+var grabs := false            ## левая рука держит врага, а не своё древко
 var length := 0.0             ## длина клинка от кисти
 var gone := 0                 ## отрубленные кости, по биту на кость
 var _rows := PackedVector4Array()
@@ -272,7 +273,7 @@ func apply() -> void:
 		# левая держится за древко там, где до него дотягивается
 		var to := chest * P_UA[0]
 		var along := clampf((to - got).dot(wr.z), 0.06, 0.22) if style == "spear" else p[DRAW].z - 0.055
-		if p[HAND_L].x < 0.2:
+		if p[HAND_L].x < 0.2 and not grabs:
 			hl = got + wr.z * along
 			wl = wr
 	var arm_l := _limb(chest * P_UA[0], hl, P_UA[0], P_FA[0], P_HA[0], chest.basis * Vector3(0.75, -0.8, -0.5))

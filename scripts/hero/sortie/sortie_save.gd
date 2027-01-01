@@ -4,7 +4,7 @@ extends RefCounted
 ## Хранится всё состояние целиком, поэтому продолжение совпадает с вылазкой без перерыва до мелочей.
 
 const PATH := "user://sortie.dat"
-const VERSION := 10
+const VERSION := 11
 const SKIP := ["data", "isle", "rng", "heroes", "foes", "shots", "waves"]
 static var path := PATH
 
@@ -29,7 +29,7 @@ static func pack(so: Sortie) -> Dictionary:
 	var all: Array[Body] = so.heroes + so.foes
 	var more: Array[Body] = []
 	for b in all:
-		for o: Body in [b.foe, b.order_foe, b.mend, b.held, b.held_by]:
+		for o: Body in [b.foe, b.order_foe, b.mend, b.held, b.held_by, b.tied]:
 			if o and not all.has(o) and not more.has(o):
 				more.append(o)
 	for s in so.shots:

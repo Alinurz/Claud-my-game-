@@ -139,6 +139,10 @@ var carrier: Body
 var held: Body                ## чьим телом прикрывается
 var held_by: Body
 var held_t := 0.0
+var tied: Body                ## с кем сцепились оружием или руками, см. Bind
+var lead := false             ## ведёт пару
+var grip_p := 0.0             ## перевес в сцепке, -1..1
+var grip_t := 0.0             ## через сколько решает, давить дальше или выходить
 var wild := 0.0               ## через сколько секунд снова решится на крайнюю меру
 var mend: Body                ## кого перевязывает
 var kills := 0

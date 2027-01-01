@@ -78,6 +78,43 @@ static func gripped(g: PackedVector3Array, clock: float) -> void:
 	g[HeroRig.FOOT_R] = Vector3(-0.05, 0.05 + maxf(0.0, -kick) * 0.06, 0.05)
 
 
+## Сцепились: кто давит, нависает, кого пересиливают, прогибается назад. При захвате левая рука лежит на чужой кисти.
+static func locked(b: Body, r: HeroRig, his: HeroRig, clock: float) -> PackedVector3Array:
+	var g := HeroRig.guard(r.style)
+	var p := clampf(b.grip_p, -1.0, 1.0)
+	var shake := Vector3(sin(clock * 41.0 + b.id), cos(clock * 37.0 + b.id), 0) * 0.006
+	g[HeroRig.ROOT] = Vector3(0, -0.055 - 0.03 * maxf(0.0, -p), 0.03 * p)
+	g[HeroRig.PELV] = Vector3(0, -0.15, 0)
+	g[HeroRig.CHEST] = Vector3(0.24 + 0.3 * p, -0.15, 0.05 * sin(clock * 5.0 + b.id))
+	g[HeroRig.HEAD] = Vector3(-0.15 - 0.15 * p, 0.1, 0)
+	g[HeroRig.FOOT_L] = Vector3(0.07, 0.045, 0.11)
+	g[HeroRig.FOOT_R] = Vector3(-0.08, 0.045, -0.15)
+	match b.act:
+		"bind":
+			g[HeroRig.HAND_R] = Vector3(-0.05, 0.4 - 0.02 * p, 0.15 + 0.04 * p) + shake
+			g[HeroRig.ARMS] = Vector3(-0.95, 0.75, 0)
+			if b.off == "" and b.style != "dual":   # вторая рука помогает давить
+				g[HeroRig.HAND_L] = Vector3(0.03, 0.4, 0.17) + shake
+		"grip":
+			g[HeroRig.HAND_L] = _reach(g, r, his.blade()[0]) + shake
+			g[HeroRig.HAND_R] = Vector3(-0.2, 0.36, -0.02)
+			g[HeroRig.CHEST].y = -0.45
+		"pinned":   # руку с оружием тянут на себя, он упирается
+			g[HeroRig.HAND_R] = Vector3(-0.1, 0.42, 0.19) + shake
+			g[HeroRig.ARMS] = Vector3(-1.5, -0.5, 0)
+			g[HeroRig.CHEST].y = 0.35
+			g[HeroRig.HAND_L] = Vector3(0.12, 0.34, 0.19) + shake
+	r.stiff = 700.0
+	r.damp = 40.0
+	return g
+
+
+## Точка мира в осях корпуса: так кисти задают в позе.
+static func _reach(g: PackedVector3Array, r: HeroRig, at: Vector3) -> Vector3:
+	var chest := Transform3D(Basis(), g[HeroRig.ROOT]) * HeroRig._at(HeroRig._rot(g[HeroRig.CHEST]), HeroRig.P_CHEST)
+	return chest.affine_inverse() * (r.transform.affine_inverse() * at)
+
+
 ## Бежит с тяжёлым оружием: оно волочится сзади и чертит землю остриём.
 static func hauling(g: PackedVector3Array, b: Body, clock: float) -> void:
 	g[HeroRig.HAND_R] = Vector3(-0.19, 0.24, -0.06)

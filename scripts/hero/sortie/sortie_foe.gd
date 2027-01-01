@@ -273,7 +273,7 @@ static func my_turn(so: Sortie, b: Body, h: Body, l: float, sly := false) -> boo
 			busy += 1
 		elif not sly and f.cool <= 0.0 and f.ready() and f.pos.distance_to(h.pos) < l - 0.3:
 			return false
-	return busy < int(TURNS.at_once) + (1 if sly or b.wit > float(TURNS.clever) else 0)
+	return busy < int(TURNS.at_once) + (1 if sly or Bind.on(h) or b.wit > float(TURNS.clever) else 0)
 
 
 static func do_turn(so: Sortie, b: Body, dt: float) -> void:
