@@ -109,7 +109,6 @@ static func land_blow(so: Sortie, b: Body, m: Dictionary) -> void:
 		most = 3
 		push *= 1.3
 		lift = 2.2
-	so.event.emit("swing", b.v3(0.4), b)
 	var hits := 0
 	var landed := 0
 	var list := foe_list.filter(func(o: Body) -> bool: return not o.dead and not o.aboard and absf(o.y - b.y) < 0.7 and o.pos.distance_to(b.pos) < r + o.radius + 0.22)
@@ -176,7 +175,6 @@ static func trip_over(so: Sortie, b: Body) -> void:
 ## Удар дошёл. false: его остановили щит, клинок или перекат.
 static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: float, m: Dictionary, zone: String) -> bool:
 	if o.act == "roll" and o.act_t > 0.0:
-		so.event.emit("dodge", o.v3(0.3), o)
 		return false
 	if a and o.held and a != o.held and Duel.facing(o, a.pos):   # прикрылся чужим телом
 		o = o.held
@@ -196,8 +194,6 @@ static func hit(so: Sortie, a: Body, o: Body, pow: float, push: Vector2, lift: f
 		Scramble.lose(so, o, "stuck", push)
 	if m.has("stun") and o.mass < 5.0 and not o.down:
 		o.stun = maxf(o.stun, m.stun)
-	if float(m.get("stun", 0.0)) > 1.5:
-		so.event.emit("bonk", o.v3(0.6), a)
 	o.flash = 1.0
 	o.jolt = push * 0.12
 	o.jolt_t = 0.0
@@ -309,6 +305,5 @@ static func fly(so: Sortie, dt: float) -> void:
 				hit.stun = 1.1
 				hit.act = ""
 				by.foe = hit
-				so.event.emit("pull", hit.v3(), by)
 		else:
 			so.event.emit("stuck", s.p, s)

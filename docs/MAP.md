@@ -19,13 +19,15 @@
 | `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `Posture` осанка, `StrikeFx`, `MoodIcon`, `BodyIcon`, `HeroLook`, `TrialScreen` | это она и есть |
 
 Порядок людей: `HeroMaker` → `HeroStore` (`user://heroes.json`) → `HeroesScreen` → `Sortie` → `SortieView`. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
-`tests/arch_test.gd` следит: расчёт не обращается к картинке, названий врагов и ремёсел в коде нет, файлы не длиннее 600 строк.
+`tests/arch_test.gd` следит: расчёт не обращается к картинке, названий врагов и ремёсел в коде нет, файлы не длиннее 600 строк. `tests/tidy_test.gd`: нет функций, событий, ударов и чисел, которыми никто не пользуется; исключения с причиной в `KEEP`.
 
 ## Где менять
 | Хочу поменять | Файл |
 |---|---|
 | нового врага вылазки или его нрав, вид, предел в мастерской | `assets/content/foes.json` |
 | удары, их время и дальность, набор ударов оружия, ответы на удар, общие числа боя | `assets/content/combat.json` (`moves`, `arms`, `answers`) |
+| ум: сила желаний, страх, кого бить, послушание, замыслы врага | `assets/content/mind.json` |
+| раны, перевязка, дальность и частота стрельбы | `combat.json` (`wound`, `shooter`) |
 | движения тела в ударе и защите | `assets/content/clips.json`; посмотреть лентой: `tests/clip_shots.gd` |
 | ремесло: приём, кто лечит, кто жжёт, внешность | `assets/content/trades.json` (`special`, `heals`, `casts`, `prey`, `beards`, `hat`) |
 | черты, страхи, мечты, имена, прошлое, цвета кожи и волос | `traits.json`, `people.json` |

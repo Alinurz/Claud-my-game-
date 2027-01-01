@@ -21,7 +21,7 @@ func _init() -> void:
 		if "trace" in a:
 			so.said.connect(func(_w: Body, _m: String, g: String) -> void: print("%5.1f %s" % [so.time, g]))
 			so.event.connect(func(k: String, p: Vector3, _w: Variant) -> void:
-				if k in ["down", "death", "raise", "boat", "aboard", "tide", "spring", "ruined"]: print("%5.1f [%s] %s шаг %s %.2f, ущерб %.2f" % [so.time, k, p, Quest.step(so).do, Quest.share(so), so.quest.harm]))
+				if k in ["down", "death", "raise", "boat", "tide", "spring", "ruined"]: print("%5.1f [%s] %s шаг %s %.2f, ущерб %.2f" % [so.time, k, p, Quest.step(so).do, Quest.share(so), so.quest.harm]))
 		var marks := _play(so, "trace" in a, sum)
 		sum.won += 1 if so.won() else 0
 		sum.alive += so.heroes.filter(func(b: Body) -> bool: return b.aboard).size()

@@ -4,7 +4,7 @@ extends RefCounted
 ## Хранится всё состояние целиком, поэтому продолжение совпадает с вылазкой без перерыва до мелочей.
 
 const PATH := "user://sortie.dat"
-const VERSION := 11
+const VERSION := 12
 const SKIP := ["data", "isle", "rng", "heroes", "foes", "shots", "waves"]
 static var path := PATH
 

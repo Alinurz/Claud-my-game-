@@ -147,7 +147,6 @@ var wild := 0.0               ## через сколько секунд снов
 var mend: Body                ## кого перевязывает
 var kills := 0
 var saves := 0
-var hurt_sum := 0.0
 var last_foe := ""            ## от чьей руки погиб
 var last_act := 0.0
 var talk_t := 0.0
@@ -158,7 +157,6 @@ var amp := 0.0
 var way := 0
 var jolt := Vector2.ZERO
 var jolt_t := 9.0
-var show_t := 0.0
 
 
 func up() -> bool:

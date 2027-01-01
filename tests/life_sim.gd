@@ -31,7 +31,7 @@ static func live(n: int, s: int, style: String, days: int) -> Life:
 			var team: Array[Person] = []
 			team.assign(pool.slice(0, 5))
 			if not team.is_empty():
-				l.expedition(team, st.danger)
+				expedition(l, team, st.danger)
 		if l.day % 7 == 5 and l.day >= l.ritual_at:
 			var calm := l.fighters().filter(func(p: Person) -> bool: return p.hero.stars < 5)
 			if not calm.is_empty():
@@ -42,6 +42,96 @@ static func live(n: int, s: int, style: String, days: int) -> Life:
 				f.sort_custom(func(a: Person, b: Person) -> bool: return a.runs - a.m.hatred * 6.0 < b.runs - b.m.hatred * 6.0)
 				l.crucible(f[0], f[-1], l.rng.randf() < st.deaf)
 	return l
+
+
+# ---------- вылазка на бумаге ----------
+## Настоящая вылазка идёт в Sortie, опыту хватает жребия.
+## Игрок предлагает состав. Кто-то откажется, кто-то вызовется сам.
+static func expedition(l: Life, called: Array[Person], danger: float) -> Dictionary:
+	var team: Array[Person] = []
+	for p in called:
+		var c := l.choose(l.willing(p, called))
+		if c.what == "go":
+			team.append(p)
+		else:
+			l.note("refuse", [p], l._t(p, "{a} отказывается плыть.").format({"a": p.name()}), l._why(p, c))
+			p.remember(l.day, "refused", "", 0.4)
+	for p in l.fighters():
+		if team.size() >= called.size():
+			break
+		if called.has(p) or p.hurt > 0 or p.rest > 0:
+			continue
+		var w := l.willing(p, team)
+		w.no.append([0.95, "не звали"])
+		var c := l.choose(w)
+		if c.what == "go":
+			team.append(p)
+			l.note("volunteer", [p], "%s вызывается сам%s." % [p.name(), "а" if p.hero.fem else ""], l._why(p, c))
+	if team.is_empty():
+		return {"won": false, "team": team, "dead": []}
+	for p in team:
+		if p.runs == 0:
+			l.note("first", [p], "%s впервые выходит в море." % p.name())
+		p.runs += 1
+	var dead: Array[Person] = []
+	for p in team:
+		if dead.has(p) or l.rng.randf() > danger * (1.15 - 0.05 * mini(p.runs, 8)):
+			continue
+		_fall(l, p, team, dead)
+	var won := team.size() > dead.size() and l.rng.randf() > danger * 0.6
+	for p in team:
+		if dead.has(p):
+			continue
+		p.feel("won" if won else "lost")
+		p.remember(l.day, "won" if won else "lost", "", 0.3)
+		for o in team:
+			if o != p and not dead.has(o):
+				p.bind(o, 0.8)
+	l.note("trip", team, "Вылазка: %s. %s" % [", ".join(team.map(func(p: Person) -> String: return p.name())), "Удача." if won else "Неудача."])
+	for d in dead:
+		l._mourn(d, "вылазка")
+	return {"won": won, "team": team, "dead": dead}
+
+
+## Кто-то упал. Каждый рядом сам решает, вернуться ли за ним.
+static func _fall(l: Life, p: Person, team: Array[Person], dead: Array[Person]) -> void:
+	var tried: Person = null
+	for o in team:
+		if o == p or dead.has(o) or tried or o.hurt > 0 and o.last("was_saved").get("day", -1) == l.day:   # вытащенный сам уже не боец
+			continue
+		var b := o.tie(p)
+		var c := l.choose({
+			"save": [[o.q.empathy * 0.6, "не может бросить раненого"], [maxf(0.0, b) * 0.09, "там друг"], [o.q.courage * 0.45, "не из робких"], [o.m.guilt * 0.5, "однажды уже не [спас|спасла]"], [0.8 if o.goal == "protect" and o.goal_who == p.name() else 0.0, "[поклялся|поклялась] беречь"]],
+			"run": [[o.q.self * 0.75, "своя жизнь дороже"], [o.q.anxiety * 0.4, "страх сильнее"], [maxf(0.0, -b) * 0.12, "давняя вражда"], [o.m.stress * 0.35, "нет больше сил"]]})
+		if c.what == "save":
+			tried = o
+			if l.rng.randf() < 0.55 + 0.25 * o.q.courage:
+				l.note("saved", [o, p], l._t(o, "{a} [вернулся|вернулась] за раненым и [вытащил|вытащила]. Имя раненого: {b}.").format({"a": o.name(), "b": p.name()}), l._why(o, c))
+				o.feel("has_saved")
+				p.feel("was_saved")
+				p.feel("wounded")
+				p.hurt = l.rng.randi_range(4, 10)
+				p.remember(l.day, "was_saved", o.name(), 1.0)
+				o.remember(l.day, "has_saved", p.name(), 0.8)
+				p.bind(o, 4.0 * (0.6 + p.q.attach))
+				o.bind(p, 2.0)
+				return
+			l.note("failed", [o, p], l._t(o, "{a} бросается на помощь, но не успевает. Имя погибшего: {b}.").format({"a": o.name(), "b": p.name()}), l._why(o, c))
+			o.feel("failed")
+			o.remember(l.day, "failed", p.name(), 1.0)
+		elif b >= Life.FRIEND:
+			l.note("fled", [o, p], l._t(o, "{a} не возвращается за другом. Имя друга: {b}.").format({"a": o.name(), "b": p.name()}), l._why(o, c))
+			o.feel("failed", 1.2)
+			o.remember(l.day, "failed", p.name(), 1.0)
+	if tried == null and l.rng.randf() < 0.25:
+		p.feel("wounded", 1.4)
+		p.hurt = 12
+		p.remember(l.day, "left_behind", "", 1.0)
+		l.note("alone", [p], l._t(p, "{a} [выбрался|выбралась] в одиночку. За раненым никто не вернулся.").format({"a": p.name()}))
+		return
+	dead.append(p)
+	p.state = "dead"
+	p.how = "не вернулся с вылазки" if not p.hero.fem else "не вернулась с вылазки"
 
 
 func _init() -> void:

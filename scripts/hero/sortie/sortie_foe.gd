@@ -73,7 +73,6 @@ static func land(so: Sortie, side: String, list: Array, guard := false) -> void:
 			f.ear = so.camp
 		SortieFoe.assign(so, f, plan, i, from, mid)
 		f.think = i * 0.05
-		f.show_t = so.rng.randf() * 5.0
 		at = f.v3()
 		so.foes.append(f)
 	if guard:
@@ -198,7 +197,6 @@ static func think(so: Sortie, b: Body) -> void:
 			b.ran = true
 			b.role = "back"
 			b.role_t = K.scheme.time.back
-			so.event.emit("fled", b.v3(), b)
 	var w: Dictionary = K.target
 	var best: Body = null
 	var best_v := -INF

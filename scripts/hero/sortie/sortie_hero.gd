@@ -126,7 +126,6 @@ static func lift(so: Sortie, b: Body, o: Body) -> void:
 	o.carrier = b
 	b.plan = "carry"
 	b.think = 0.0
-	so.event.emit("lift", o.v3(), b)
 	so.say(b, "help", "%s уносит на себе: %s" % [b.hero.name, o.hero.name])
 
 
@@ -152,7 +151,6 @@ static func board(so: Sortie, b: Body, dt: float) -> void:
 		b.foe = null
 		if b.agreed and b.last_sign == "boat":
 			b.trust_d += 0.03
-		so.event.emit("aboard", b.v3(), b)
 		if b.carried:
 			var o := b.carried
 			o.aboard = true
@@ -163,7 +161,6 @@ static func board(so: Sortie, b: Body, dt: float) -> void:
 			o.pos = b.pos
 			o.y = b.y
 			SortieHurt.bond(b, o, 3)
-			so.event.emit("aboard", o.v3(), o)
 
 
 ## Поединок: держит дистанцию своего оружия, ждёт ошибки или своей очереди и бьёт.
@@ -323,7 +320,6 @@ static func skill(so: Sortie, b: Body, f: Body, l: float) -> bool:
 				b.skill_cd = wait
 				SortieStrike.begin(b, "block", 1.4)
 				b.guard_t = b.act_len
-				so.event.emit("taunt", b.v3(), b)
 				so.say(b, "angry", "%s вызывает врагов на себя" % b.hero.name)
 				return true
 	return false

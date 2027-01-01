@@ -19,9 +19,9 @@
 ```
 tools/check.sh                                                  # герои, 30 с, после каждой правки; tools/check.sh full: всё, перед сборкой
 godot --headless --path . --script tests/life_sim.gd -- 10 4 plain 60   # жизнь лагеря с причинами; -- check, -- scale
-tools/sim.sh 48 level=4 grow=3 wits=100 foe=100                 # вылазки пятёрки без знаков на 4 ядрах, всё после числа необязательно; walk_test.gd: с любого места можно дойти до лагеря; stuck_test.gd -- ЗЕРНО ЧИСЛО: кто застрял на вылазке; mind_test.gd -- heed save fear care: ум; flex_test.gd: гибкий бой; duel_test.gd -- show: поединки равных; crew_test.gd: край острова, лучник вблизи, проход; gait_test.gd: стопы не скользят, прыжки, очередь врагов; bind_test.gd -- show: сцепка и захват; sight_test.gd -- trace: зрение, подкрасться, засада, поиск; scramble_test.gd: потеря оружия, крайние меры, никто не перескакивает; quest_test.gd -- СКОЛЬКО [level= grow= isle= trace]: задание острова ботом; horde_test.gd -- ОСТРОВА: осада на полную, кто стоит без дела; camp_test.gd -- ЗЕРНО ВЫЛАЗОК: бот живёт в лагере; away_test.gd: жизнь без игрока (-- show ЗЕРНО ДНЕЙ ПРОЙДЕНО: рассказ); build_test.gd -- СКОЛЬКО: стройка в лагере, никто не застроен; print_test.gd -- save: новые отпечатки
+tools/sim.sh 48 level=4 grow=3 wits=100 foe=100                 # вылазки пятёрки без знаков на 4 ядрах (sortie_sim.gd), всё после числа необязательно; hero_test.gd: герои и сохранения; walk_test.gd: с любого места можно дойти до лагеря; stuck_test.gd -- ЗЕРНО ЧИСЛО: кто застрял на вылазке; mind_test.gd -- heed save fear care: ум; flex_test.gd: гибкий бой; duel_test.gd -- show: поединки равных; crew_test.gd: край острова, лучник вблизи, проход; gait_test.gd: стопы не скользят, прыжки, очередь врагов; bind_test.gd -- show: сцепка и захват; sight_test.gd -- trace: зрение, подкрасться, засада, поиск; scramble_test.gd: потеря оружия, крайние меры, никто не перескакивает; quest_test.gd -- СКОЛЬКО [level= grow= isle= trace]: задание острова ботом; camp_test.gd -- ЗЕРНО ВЫЛАЗОК: бот живёт в лагере; away_test.gd: жизнь без игрока (-- show ЗЕРНО ДНЕЙ ПРОЙДЕНО: рассказ); build_test.gd -- СКОЛЬКО: стройка в лагере, никто не застроен; print_test.gd -- save: новые отпечатки
 godot --headless --path . --import                              # после клонирования и правки ассетов
-godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова; tiers_test.gd: наверх только по подъёмам; lands_test.gd: 18 островов шести земель проходимы; props_test.gd: постройки не в скалах; arch_test.gd: порядок в коде; parse_all.gd: все скрипты разбираются
+godot --headless --path . --script tests/run_tests.gd           # карта, жесты, острова; tiers_test.gd: наверх только по подъёмам; lands_test.gd: 18 островов шести земель проходимы; props_test.gd: постройки не в скалах; arch_test.gd: порядок в коде; tidy_test.gd: нет ничего лишнего, исключения с причиной в KEEP; parse_all.gd: все скрипты разбираются
 xvfb-run -a godot --path . --resolution 1560x720 -- flow        # меню и прогулка
 xvfb-run -a godot --path . --resolution 1560x720 -- heroes      # призыв, вылазка, итог касаниями
 xvfb-run -a godot --path . --resolution 1560x720 -- quest       # задание «Родник» касаниями
@@ -31,6 +31,7 @@ xvfb-run -a godot --path . --resolution 1560x720 -- lab         # мастерс
 xvfb-run -a godot --path . --resolution 1560x720 -- trial       # «Проба оружия»
 xvfb-run -a godot --path . --resolution 1560x900 --script tests/clip_shots.gd -- ФАЙЛ.png РЕМЕСЛО движение ...   # движения лентой кадров
 xvfb-run -a godot --path . --resolution 1560x900 --script tests/gait_shots.gd -- ФАЙЛ.png РЕМЕСЛО 0.6 1.9 vault pant ...   # походка лентой кадров: скорости, заминки, привычки
+xvfb-run -a godot --path . --resolution 1560x720 --script tests/sortie_shots.gd -- ПАПКА people|fight СЕКУНДЫ   # снимки боя; isle_shots.gd -- ПАПКА ОСТРОВ ПОГОДА: вид острова; beast_shots.gd -- ПАПКА_МОДЕЛЕЙ ПАПКА: эскизы чудовищ
 godot --headless --path . --script tests/replay.gd -- ФАЙЛ      # повтор вылазки из рассказа игрока; lab_test.gd: запись и мастерская
 xvfb-run -a godot --path . --resolution 1560x720 -- fits        # все кнопки на всех экранах видны
 xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village low sunset fog rain menu isle_07 new_5 ...)
@@ -41,7 +42,7 @@ TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/t
 
 ## Договорённости кода
 - Godot 4.8, GDScript с типами, комментарии на русском.
-- Герои: `scripts/hero/{core,sortie,camp}` без графики, `view` экраны. Числа и свойства врагов и ремёсел в `assets/content/*.json`, код спрашивает о свойстве (`Content.job`, `Content.foe`), а не о названии. Цвета, размеры и звуки в `look.json` и `sounds.json`, код берёт их по имени (`Look`, `Sfx.play`). В `static var` при запуске можно обращаться только к `Content` и `Look`. Следит `tests/arch_test.gd`.
+- Герои: `scripts/hero/{core,sortie,camp}` без графики, `view` экраны. Числа и свойства врагов и ремёсел в `assets/content/*.json`, код спрашивает о свойстве (`Content.job`, `Content.foe`), а не о названии. Ум, страх, выбор цели и замыслы в `mind.json`, раны и стрелки в `combat.json`. Цвета, размеры и звуки в `look.json` и `sounds.json`, код берёт их по имени (`Look`, `Sfx.play`). В `static var` при запуске можно обращаться только к `Content` и `Look`. Следит `tests/arch_test.gd`.
 - `IslandData` хранит карту без графики. `IslandView` только рисует. Расчёт вылазки должен работать без окна.
 - Сцена собирается кодом из `scripts/main.gd`; одинаковые предметы рисует MultiMesh.
 - Каналы вершин моделей: COLOR цвет, COLOR.a=0 светящееся окно, UV.x затенение, UV.y ветер.

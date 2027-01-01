@@ -108,7 +108,6 @@ func setup(d: IslandData, team: Array, seed_value: int, hard := 1.0, place := Co
 		b.face = atan2(camp.x - b.pos.x, camp.y - b.pos.y)
 		b.think = rng.randf() * 0.3
 		b.skill_cd = 2.0
-		b.show_t = rng.randf() * 5.0
 		heroes.append(b)
 		i += 1
 	Quest.setup(self)
@@ -303,7 +302,6 @@ func cast_off() -> void:
 			b.dead = true
 			b.last_foe = "остался на берегу" if not b.hero.fem else "осталась на берегу"
 			deed("left", b)
-			event.emit("left", b.v3(), b)
 	result = 1 if heroes.any(func(b: Body) -> bool: return b.aboard) else -1
 
 
@@ -383,7 +381,6 @@ func _story(dt: float) -> void:
 func _live(b: Body, dt: float) -> void:
 	b.flash = maxf(0.0, b.flash - dt * 6.0)
 	b.jolt_t += dt
-	b.show_t += dt
 	if b.aboard:
 		return
 	if b.dead:

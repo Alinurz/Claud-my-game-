@@ -18,7 +18,6 @@ static func wound(so: Sortie, o: Body, a: Body, pow: float, by: String) -> void:
 		return
 	o.hp -= pow
 	if o.team == 0:
-		o.hurt_sum += pow
 		if o.soul.wrath > 0.5 and o.hp < o.max_hp * float(W.fury.hp) and o.rage <= 0.0 and so.rng.randf() < float(W.fury.chance):
 			o.rage = W.fury.time
 			so.say(o, "angry", "%s в ярости" % o.hero.name)

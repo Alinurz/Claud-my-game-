@@ -139,11 +139,6 @@ func spot() -> Vector2:
 
 
 # ---------- люди ----------
-func clear_folk() -> void:
-	folk.clear()
-	stage = "free"
-
-
 ## still: стоит в пятёрке у костра. do: чем занят.
 func add(id: int, still: bool, do: String) -> Dictionary:
 	var n := folk.size()

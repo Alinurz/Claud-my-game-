@@ -37,7 +37,7 @@ func _listen(so: Sortie, from: float) -> void:
 	so.said.connect(func(b: Body, _mood: String, t: String) -> void:
 		if so.time >= from: print("%6.1f  %s: %s" % [so.time, b.hero.get("name", b.cls), t]))
 	so.event.connect(func(kind: String, _at: Vector3, who: Variant) -> void:
-		if so.time >= from and kind in ["tide", "scheme", "death", "down", "left", "fled", "refused", "boat"]:
+		if so.time >= from and kind in ["tide", "scheme", "death", "down", "refused", "boat"]:
 			print("%6.1f  [%s] %s" % [so.time, kind, who.hero.get("name", who.cls) if who is Body else who]))
 
 

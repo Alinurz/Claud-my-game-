@@ -40,7 +40,7 @@ func _init() -> void:
 		if "trace" in a:
 			so.said.connect(func(_w: Body, m: String, g: String) -> void: print("%5.1f %s: %s" % [so.time, m, g]))
 			so.event.connect(func(k: String, _p: Vector3, _w: Variant) -> void:
-				if k in ["down", "death", "raise", "boat", "aboard", "tide", "lift", "left"]: print("%5.1f [%s] врагов %d" % [so.time, k, so.foes.size()]))
+				if k in ["down", "death", "raise", "boat", "tide"]: print("%5.1f [%s] врагов %d" % [so.time, k, so.foes.size()]))
 		var evs := {}
 		so.event.connect(func(k: String, _p: Vector3, _w: Variant) -> void: evs[k] = int(evs.get(k, 0)) + 1)
 		var was := {}
