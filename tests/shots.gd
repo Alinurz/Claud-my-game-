@@ -594,6 +594,7 @@ func _heroes() -> void:
 	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка")
 	var b: SortieScreen = main.screen
 	await _check_fit("вылазка")
+	Mind.K.heed.range = [1.0, 1.0]   # по правилам изредка отказывается и самый послушный
 	for o in b.so.heroes:   # для проверки касаний все слушаются
 		o.trust = 1.0
 		o.soul.obey = 1.0
@@ -627,7 +628,7 @@ func _heroes() -> void:
 	await _snap("/tmp/shots/h_sign.png")
 	var stub := b.so.heroes[3]
 	stub.soul.obey = -2.0
-	b.so.rng.seed = 5   # даже упрямец соглашается раз из двадцати, проверке нужен отказ
+	Mind.K.heed.range = [0.0, 0.0]   # а здесь проверке нужен отказ, хотя изредка соглашается и упрямец
 	b.so.sign_to([stub], "go", stub.pos)
 	b._words()
 	await _frames(12)
