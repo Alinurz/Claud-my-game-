@@ -117,6 +117,9 @@ static func _camp(bad: Array[String]) -> void:   ## постройки и что
 			bad.append("постройка %s: нечего сказать мастеру" % b)
 	if camp.plots.size() < camp.builds.size():
 		bad.append("мест в лагере меньше, чем построек")
+	for k: String in camp.grow:
+		if not isles.has(k) or not ResourceLoader.exists("res://assets/models/%s.glb" % camp.grow[k].part):
+			bad.append("кусок %s: нет такого острова или модели" % k)
 	for t: String in camp.work:
 		if not camp.builds.has(camp.work[t].get("fond", "")):
 			bad.append("ремесло %s: нет любимой постройки" % t)

@@ -28,6 +28,7 @@ var scene: CampScene
 var want := ""                 ## что выбрали построить
 var plot := -1                 ## и куда
 var keep_build := 0
+var _after := "people"         ## какая вкладка откроется, когда кусок прирастёт
 var _stage := "free"           ## шаг стройки, который сейчас на экране
 
 
@@ -65,6 +66,8 @@ func setup(s: HeroStore, w: World, evening := []) -> void:
 		tab = "evening"
 	scene.gather()
 	refresh()
+	_after = tab
+	scene.greet()
 
 
 ## Игра снова на экране: лагерь рассказывает, что было без игрока.
@@ -162,12 +165,13 @@ func step_back() -> void:
 func _turn_stage() -> void:
 	if scene.site.stage == _stage:
 		return
+	var was := _stage
 	_stage = scene.site.stage
 	world.camera.input_enabled = roam or _stage == "build"
 	if _stage == "build":
 		_listen()
 	elif _stage == "free":
-		tab = "camp"
+		tab = _after if was == "join" else "camp"
 	refresh()
 	aim()
 

@@ -15,7 +15,7 @@
 |---|---|---|
 | `core/` | `Content` таблицы, `HeroMaker` придумывает человека, `HeroStore` хранит, `HeroRules` регуляторы, `Lab` мастерская, `Trial` проба оружия | нет |
 | `sortie/` | расчёт вылазки: `Sortie` состояние и ход времени, `SortieHero`, `SortieFoe`, `Duel` поединок, `Bind` сцепка и захват, `SortieStrike`, `Scramble` оружие на земле, `Despair` крайние меры, `Flesh` раны, `Spirit` дух, `Sight` зрение и скрытность, `SortieHurt`, `SortieMove`, `Mind`, `Body`, `Trails`, `SortieSave`, `Report` | нет |
-| `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence`, стройка: `Build`, `Site` (двор и фея), `Opinion` | нет |
+| `camp/` | жизнь между вылазками: `Camp`, `Life`, `Person`, `Routine`, `Absence`, стройка: `Build`, `Site` (двор и фея), `Opinion`, родной остров из кусков: `Homeland` | нет |
 | `view/` | экраны и модели: `HeroesScreen` с `CampScene` и вкладками `Tab*`, `SortieScreen`, `SortieView`, `HeroRig`, `Posture` осанка, `StrikeFx`, `MoodIcon`, `BodyIcon`, `HeroLook`, `TrialScreen` | это она и есть |
 
 Порядок людей: `HeroMaker` → `HeroStore` (`user://heroes.json`) → `HeroesScreen` → `Sortie` → `SortieView`. Переходы между экранами: `main.gd`, функции `heroes` и `sortie`.
@@ -48,6 +48,7 @@
 | сколько людей на вылазке | `economy.json`, `team` |
 | чувства, дружба, горе, отставка | `camp/life.gd`, `person.gd`, `life.json` |
 | дела людей, походы без игрока | `camp/routine.gd`, `camp.json` |
+| какой кусок прирастает за спасённый остров, где и чем помогает | `camp.json` → `grow`, `camp/homeland.gd`, карты `tools/art/plans/home*.json` |
 | постройки, цены, места, слова людей и феи | `camp/build.gd`, `site.gd`, `opinion.gd`, `camp.json`; вид: `view/camp_scene.gd`, `tab_build.gd`, `speech_bubble.gd` |
 | решения героя, слушает ли знак | `sortie/mind.gd` (`think`, `heed`, `words`) |
 | кого бить, приёмы ремёсел, спасение | `sortie/sortie_hero.gd` |
