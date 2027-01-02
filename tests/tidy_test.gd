@@ -70,7 +70,7 @@ func _kept(n: String) -> bool:
 
 ## Такие функции зовёт сам движок.
 func _engine(n: String) -> bool:
-	return n in ["_init", "_ready", "_process", "_physics_process", "_input", "_unhandled_input", "_gui_input", "_draw", "_notification", "_enter_tree", "_exit_tree"]
+	return n in ["_init", "_ready", "_process", "_physics_process", "_input", "_unhandled_input", "_unhandled_key_input", "_gui_input", "_draw", "_notification", "_enter_tree", "_exit_tree"]
 
 
 func _bare(text: String) -> String:

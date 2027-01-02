@@ -221,7 +221,7 @@ func refresh() -> void:
 		else: left.emit())
 	top.add_child(back)
 	if roam:
-		var hint := Ui.label("Водите пальцем, сводите два. Коснитесь человека", Look.px("text_line"))
+		var hint := Ui.label("Ведите мышью, крутите колесо. Щёлкните по человеку" if Ui.PC else "Водите пальцем, сводите два. Коснитесь человека", Look.px("text_line"))
 		var plate := Ui.panel(hint)
 		plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, Look.px("radius_button"), Look.px("pad_plate")))
 		top.add_child(plate)

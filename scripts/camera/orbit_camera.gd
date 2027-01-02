@@ -88,6 +88,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			_zoom_at(0.88, e.position)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom_at(1.0 / 0.88, e.position)
+	elif e is InputEventMouseMotion and e.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+		_pan(e.relative)
 
 
 func _on_touch(e: InputEventScreenTouch) -> void:

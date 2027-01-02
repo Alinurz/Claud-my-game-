@@ -1,7 +1,7 @@
 // Рельеф: цвет вершин + карта земли (R тень, G тропа, B песок, A тон травы).
 shader_type spatial;
 render_mode world_vertex_coords, specular_disabled, ambient_light_disabled, cull_back;
-#include "tide_common.gdshaderinc"
+#include "tide_light.gdshaderinc"
 
 uniform sampler2D ground_map : filter_linear_mipmap, repeat_disable;
 uniform vec2 map_origin;
@@ -30,34 +30,33 @@ void fragment() {
 	float fine = texture(tide_noise, wpos.xz * 0.21).b;
 	// крупные мазки на траве
 	c *= 1.0 + flat_ * (smoothstep(0.44, 0.5, g.a + (fine - 0.5) * 0.14) - 0.5) * 0.09;
-	c = mix(c, sand_color, flat_ * smoothstep(0.42, 0.58, g.b + (fine - 0.5) * 0.25));
+	c = mix(c, paint(sand_color), flat_ * smoothstep(0.42, 0.58, g.b + (fine - 0.5) * 0.25));
 	float p = g.g + (fine - 0.5) * 0.16;
-	c = mix(c, path_edge, flat_ * smoothstep(0.38, 0.44, p) * 0.75);
-	c = mix(c, path_color * (0.95 + 0.1 * fine), flat_ * smoothstep(0.5, 0.56, p));
+	c = mix(c, paint(path_edge), flat_ * smoothstep(0.38, 0.44, p) * 0.75);
+	c = mix(c, paint(path_color) * (0.95 + 0.1 * fine), flat_ * smoothstep(0.5, 0.56, p));
 	vec2 worn = texture(worn_map, (wpos.xz - map_origin) / map_size).rg * flat_;
 	float crumb = texture(tide_noise, wpos.xz * 0.9).b;
-	c = mix(c, soil_color * (0.86 + 0.3 * crumb), smoothstep(0.34, 0.52, worn.r + (fine - 0.5) * 0.22 + (crumb - 0.5) * 0.42) * smoothstep(0.1, 0.3, worn.r));
+	c = mix(c, paint(soil_color) * (0.86 + 0.3 * crumb), smoothstep(0.34, 0.52, worn.r + (fine - 0.5) * 0.22 + (crumb - 0.5) * 0.42) * smoothstep(0.1, 0.3, worn.r));
 	c *= mix(vec3(1.0), vec3(0.3, 0.27, 0.3), smoothstep(0.25, 0.7, worn.g + (crumb - 0.5) * 0.4) * step(0.02, worn.g));
 	float shore = smoothstep(0.2, 0.06, wpos.y + abyss * 50.0 + sin(TIME * 0.7) * 0.03 + (fine - 0.5) * 0.08);
-	c = mix(c, wet_sand, shore * smoothstep(0.3, 0.6, n.y));
+	c = mix(c, paint(wet_sand), shore * smoothstep(0.3, 0.6, n.y));
 	c *= mix(vec3(1.0), vec3(0.46, 0.44, 0.58), g.r * flat_);
 	c *= mix(vec3(0.44, 0.41, 0.55), vec3(1.0), smoothstep(0.0, 0.72, UV.x));
 	c *= mix(1.0, 0.72, tide_wet);
-	ALBEDO = c;
-	EMISSION = c * shade_color * (0.62 + 0.22 * n.y);
+	vec3 glow = c * paint(shade_color) * (0.62 + 0.22 * n.y);
 	float hidden = 0.0;
 	if (abyss > 0.5) {
 		float deep = smoothstep(-5.0, -17.0, wpos.y);
-		ALBEDO *= 1.0 - deep;
+		c *= 1.0 - deep;
 		// цвет берётся с того места дна, которое закрыто этой точкой: низ исчезает без видимого контура
 		vec3 ray = INV_VIEW_MATRIX[2].xyz;
-		EMISSION = mix(EMISSION, abyss_color(wpos.xz + ray.xz * ((ABYSS_Y - wpos.y) / ray.y)), deep);
+		glow = mix(glow, abyss_color(wpos.xz + ray.xz * ((ABYSS_Y - wpos.y) / ray.y)), deep);
 		hidden = deep;
 	}
-	FOG = vec4(tide_haze.rgb, haze_amount(wpos) * (1.0 - hidden));
+	TIDE_SHOW(c, glow, haze_amount(wpos) * (1.0 - hidden));
 }
 
 void light() {
 	float d = smoothstep(-0.12, 0.85, dot(NORMAL, LIGHT));
-	DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR * cloud / PI;
+	TIDE_SUN(d * cloud);
 }

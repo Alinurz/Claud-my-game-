@@ -90,7 +90,7 @@ func _make_fairy() -> void:
 	soft.gradient = Gradient.new()
 	soft.gradient.set_color(0, Look.color("fairy_glow"))
 	soft.gradient.set_color(1, Color(Look.color("fairy_glow"), 0.0))
-	var m := FxShapes.paint()
+	var m := FxShapes.flat()
 	m.albedo_texture = soft
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -200,8 +200,7 @@ func show_plots(on: bool, chosen := -1) -> void:
 			ring.outer_radius = float(Site.W.plot)
 			ring.rings = 32
 			ring.ring_segments = 4
-			ring.material = FxShapes.paint()
-			ring.material.vertex_color_use_as_albedo = false
+			ring.material = FxShapes.flat()
 			m.mesh = ring
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			m.position = _ground(Content.v2(p.at), 0.08)

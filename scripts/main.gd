@@ -5,7 +5,8 @@ const SETTINGS := "user://settings.cfg"
 
 var world: World
 var screen: Node
-var settings := {"sound": true, "fps60": true, "shadows": true, "buzz": true, "closeup": true, "overlook": false, "fps": false}
+var settings := {"sound": true, "fps60": true, "quality": Quality.AUTO, "quality_found": "", "full": true, "buzz": true, "closeup": true, "overlook": false, "fps": false}
+var quality := Quality.new()
 var sound := AudioStreamPlayer.new()
 var fade := ColorRect.new()
 var _hint: Label
@@ -33,8 +34,15 @@ func _ready() -> void:
 	if f.load(SETTINGS) == OK:
 		for k: String in settings:
 			settings[k] = f.get_value("main", k, settings[k])
+	add_child(quality)
+	quality.choose(settings.quality, settings.quality_found)
+	quality.lowered.connect(func(level: String) -> void:
+		settings.quality_found = level
+		save_settings()
+		_show_settings())
+	_full_screen()
 	var args := OS.get_cmdline_user_args()
-	if not args.is_empty() and OS.has_feature("pc"):
+	if not args.is_empty() and OS.has_feature("editor"):   # снимки и проверки касаниями, в самой игре их нет
 		add_child(load("res://tests/shots.gd").new(self, args))
 		return
 	menu()
@@ -64,6 +72,7 @@ func open_world(id: String, sky: String) -> void:
 		_hint.visible = false
 	world = World.create(id, sky, made)
 	add_child(world)
+	quality.dress(world)
 	apply_settings()
 
 
@@ -89,6 +98,8 @@ func menu() -> void:
 	_set_screen(m)
 	m.setup()
 	m.picked.connect(_on_menu)
+	m.setting_changed.connect(set_setting)
+	_show_settings()
 	_cover(0.0)
 
 
@@ -104,6 +115,10 @@ func _on_menu(what: String) -> void:
 			heroes()
 		"menu":
 			menu()
+		"measure":
+			measure()
+		"quit":
+			get_tree().quit()
 
 
 ## Лагерь героев: люди, призыв, память.
@@ -203,7 +218,9 @@ func measure(sec := 8.0) -> void:
 	b.app = self
 	b.stage_time = sec
 	add_child(b)
+	quality.watching = false
 	var told := await b.run()
+	quality.watching = true
 	b.queue_free()
 	print(told)
 	walk(told)
@@ -211,9 +228,29 @@ func measure(sec := 8.0) -> void:
 
 # ---------- настройки ----------
 func set_setting(key: String, value: Variant) -> void:
-	settings[key] = value
+	if key == "simple":
+		Quality.ask_simple(value)
+	else:
+		settings[key] = value
+	if key == "quality":
+		settings.quality_found = ""   # «Авто» заново начинает с догадки по видеочипу
+		quality.choose(value)
+	elif key == "full":
+		_full_screen()
 	apply_settings()
 	save_settings()
+	_show_settings()
+
+
+func _show_settings() -> void:
+	if screen is MenuScreen or screen is WalkScreen:
+		screen.show_settings(settings, quality.level)
+
+
+## Окно есть только на ПК, и только у собранной игры: проверкам нужен свой размер.
+func _full_screen() -> void:
+	if Ui.PC and not OS.has_feature("editor"):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.full else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 func save_settings() -> void:
@@ -229,8 +266,6 @@ func apply_settings() -> void:
 	SortieScreen.haptics = settings.buzz
 	Closeup.on = settings.closeup
 	SortieScreen.overlook = settings.overlook
-	if world:
-		world.weather.sun.shadow_enabled = settings.shadows
 	if settings.sound and not sound.playing:
 		sound.play()
 	elif not settings.sound:
@@ -252,12 +287,31 @@ func _notification(what: int) -> void:
 			screen.returned()
 		sound.stream_paused = false
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and fade.color.a < 0.05:
-		# системная кнопка «назад»: из боя без вопроса не выходим
-		if screen is SortieScreen:
-			screen.toggle_menu()
-		elif screen is MenuScreen:
+		_back()
+
+
+## Системная кнопка «назад» и Esc: из боя без вопроса не выходим.
+func _back() -> void:
+	if screen is SortieScreen:
+		screen.toggle_menu()
+	elif screen is MenuScreen:
+		if not screen.close_settings() and not Ui.PC:   # на ПК для выхода есть кнопка: Esc жмут и по привычке
 			get_tree().quit()
-		elif screen is HeroesScreen and screen.building():
-			screen.step_back()
-		else:
-			menu()
+	elif screen is HeroesScreen and screen.building():
+		screen.step_back()
+	else:
+		menu()
+
+
+## Клавиши на ПК: Esc назад, пробел пауза, F11 окно или весь экран.
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not e is InputEventKey or not e.pressed or e.echo or fade.color.a > 0.05:
+		return
+	match e.keycode:
+		KEY_ESCAPE:
+			_back()
+		KEY_SPACE:
+			if screen is SortieScreen:
+				screen.toggle_pause()
+		KEY_F11:
+			set_setting("full", not settings.full)

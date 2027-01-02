@@ -278,6 +278,12 @@ static func _sectors(xf: Array[Transform3D]) -> Array:
 	return out.values()
 
 
+## Доля травинок и цветов. Их порядок перемешан, поэтому редеют они ровно по всему острову.
+func thin(k: float) -> void:
+	for n: MultiMeshInstance3D in _fine:
+		n.multimesh.visible_instance_count = ceili(n.multimesh.instance_count * k)
+
+
 ## Издали травинки мельче точки экрана, поэтому на большом острове они появляются, когда камера подошла.
 func detail(view_size: float) -> void:
 	var on := view_size < FINE_VIEW
@@ -298,6 +304,9 @@ func _batch(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) ->
 		_houses[label] = mm
 		for i in xf.size():
 			mm.set_instance_color(i, Color.WHITE)
+	if label in FINE:
+		xf = xf.duplicate()
+		_mix(xf)
 	for i in xf.size():
 		mm.set_instance_transform(i, xf[i])
 	var node := MultiMeshInstance3D.new()
@@ -312,6 +321,16 @@ func _batch(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) ->
 	return mm
 
 
+static func _mix(xf: Array[Transform3D]) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = xf.size()
+	for i in range(xf.size() - 1, 0, -1):
+		var j := r.randi_range(0, i)
+		var t := xf[i]
+		xf[i] = xf[j]
+		xf[j] = t
+
+
 ## Дым из труб: гранёные клубы, которые растут и тают.
 func _smoke() -> void:
 	var puff := SphereMesh.new()
@@ -319,10 +338,8 @@ func _smoke() -> void:
 	puff.height = 0.25
 	puff.radial_segments = 7
 	puff.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/paint.gdshader")
 	puff.material = mat
 	var grow := Curve.new()
 	grow.add_point(Vector2(0, 0.35))

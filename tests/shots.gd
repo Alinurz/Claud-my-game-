@@ -101,6 +101,9 @@ func _check_fit(what: String) -> void:
 func _fits() -> void:
 	await main.menu()
 	await _check_fit("меню")
+	(main.screen as MenuScreen)._panel.visible = true
+	await _check_fit("настройки в меню")
+	await _snap("/tmp/shots/fit_menu.png")
 	await main.walk()
 	await _check_fit("прогулка")
 	(main.screen as WalkScreen).hud._panel.visible = true

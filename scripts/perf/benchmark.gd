@@ -20,7 +20,7 @@ func run() -> String:
 	await _land()
 	HeroStore.wipe()
 	HeroStore.use("")
-	_lines.append("Предел в настройках: %d к/с" % Engine.max_fps)
+	_lines.append("Предел %d к/с, качество: %s, %s рендер" % [Engine.max_fps, (Content.quality.levels[app.quality.level].name as String).to_lower(), "простой" if Quality.simple() else "обычный"])
 	_lines.append("%s, %s" % [OS.get_model_name(), RenderingServer.get_video_adapter_name()])
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), false)
 	return "\n".join(_lines)

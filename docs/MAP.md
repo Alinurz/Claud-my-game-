@@ -42,6 +42,8 @@
 | цвета, размеры кнопок и надписей, брызги | `look.json`, в коде `Look.color`, `Look.px`, `Look.puff` |
 | звук и случай, когда он играет, громкость | `sounds.json`, в коде `Sfx.play("случай")` |
 | погода и свет | `weather.json` |
+| качество картинки, «Авто», простой рендер | `quality.json`, `perf/quality.gd`; пятна вместо теней `life/spots.gd`; настройки `ui/settings_panel.gd`; свет в обоих рендерах `shaders/tide_light.gdshaderinc` |
+| мышь и клавиши на ПК | `main.gd` (`_unhandled_key_input`), `orbit_camera.gd`, признак `Ui.PC` |
 | размеры предметов, препятствия, дым | `props.json` (общий для игры и `tools/art/island.py`) |
 | краски, высоты ярусов и названия создаваемых островов | `land.json` |
 | регуляторы, пределы мастерской | `rules.json` |

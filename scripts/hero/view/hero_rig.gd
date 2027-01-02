@@ -3,6 +3,7 @@ extends MeshInstance3D
 ## Тело героя: поза задаётся кистями, стопами и поворотами корпуса, локти и колени находятся сами.
 ## Между позами тело переходит на пружинах, поэтому движения мягкие и с отдачей.
 
+const GROUP := "people"      ## под ними рисуются пятна, см. Spots
 enum { ROOT, TURN, PELV, CHEST, HEAD, FOOT_L, FOOT_R, HAND_R, ARMS, HAND_L, SHIELD, CAPE, DRAW, N }
 const PARTS: Array[String] = ["root", "turn", "pelvis", "chest", "head", "foot_l", "foot_r", "hand_r", "weapon", "hand_l", "shield", "cape", "draw"]   ## draw у лука: x рука тянет тетиву, y стрела в руке, z держит её как нож. У двуручного: x руки перехватили клинок, z левая ушла вперёд по клинку
 const P_STRING := Vector3(0.135, 0.19, 0.0)
@@ -39,6 +40,7 @@ static func create(look: Dictionary, st: String) -> HeroRig:
 	var r := HeroRig.new()
 	r.mat.shader = preload("res://shaders/hero.gdshader")
 	r.material_override = r.mat
+	r.add_to_group(GROUP)
 	r._rows.resize(48)
 	r.look = look
 	r.hold(String(look.weapon), st)

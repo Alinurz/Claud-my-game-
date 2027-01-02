@@ -12,8 +12,11 @@ func _ready() -> void:
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
+	multimesh.use_colors = true   # без цвета копий простой рендер красит чаек в чёрный
 	multimesh.mesh = IslandView.mesh_of("gull")
 	multimesh.instance_count = COUNT
+	for i in COUNT:
+		multimesh.set_instance_color(i, Color.WHITE)
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/gull.gdshader")
 	material_override = m

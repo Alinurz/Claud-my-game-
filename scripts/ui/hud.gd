@@ -5,12 +5,12 @@ extends CanvasLayer
 signal weather_pressed
 signal home_pressed
 signal exit_pressed
-signal setting_changed(key: String, value: bool)
+signal setting_changed(key: String, value: Variant)
 signal benchmark_pressed
 signal isle_picked(id: String)
 
 var _root := MarginContainer.new()
-var _panel := PanelContainer.new()
+var _panel := SettingsPanel.new()
 var _isles: PanelContainer      ## список островов
 var _title := Label.new()
 var _hint := Label.new()
@@ -18,7 +18,6 @@ var _fps := Label.new()
 var _report: Label
 var _report_card: PanelContainer
 var _weather := RoundButton.new("clear")
-var _switches: Dictionary = {}
 var _hint_tween: Tween
 
 
@@ -73,47 +72,11 @@ func _ready() -> void:
 		_panel.visible = not _panel.visible)
 	home.pressed.connect(home_pressed.emit)
 	_weather.pressed.connect(weather_pressed.emit)
-	_build_panel()
+	_panel.changed.connect(setting_changed.emit)
+	_panel.benchmark_pressed.connect(benchmark_pressed.emit)
+	_beside_tools(_panel)
 	get_viewport().size_changed.connect(_fit)
 	_fit()
-
-
-func _build_panel() -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Look.color("settings_panel")
-	sb.set_corner_radius_all(Look.px("radius_settings"))
-	sb.set_content_margin_all(Look.px("pad_settings"))
-	_panel.add_theme_stylebox_override("panel", sb)
-	_panel.visible = false
-	_beside_tools(_panel)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", Look.px("gap_step"))
-	_panel.add_child(v)
-	for s: Array in [["sound", "Звук моря"], ["fps60", "60 кадров в секунду"], ["shadows", "Тени"], ["buzz", "Вибрация в бою"], ["closeup", "Приближать камеру"], ["overlook", "Отъезжать на совете"], ["fps", "Показывать кадры"]]:
-		var c := CheckButton.new()
-		c.text = s[1]
-		c.custom_minimum_size = Vector2(Look.px("settings_width"), Look.px("switch_height"))
-		c.add_theme_color_override("font_color", Ui.INK)
-		for st: String in ["font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
-			c.add_theme_color_override(st, Ui.INK)
-		c.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		c.add_theme_icon_override("checked", _switch_icon(Ui.TEAL, 40))
-		c.add_theme_icon_override("unchecked", _switch_icon(Look.color("off"), 16))
-		c.toggled.connect(func(on: bool) -> void: _on_switch(s[0], on))
-		_switches[s[0]] = c
-		v.add_child(c)
-	var b := Button.new()
-	b.text = "Замерить скорость (45 секунд)"
-	b.custom_minimum_size = Vector2(Look.px("settings_width"), Look.px("button_settings_height"))
-	for st: String in ["normal", "hover", "pressed", "focus"]:
-		var x := StyleBoxFlat.new()
-		x.bg_color = Ui.TEAL if st != "pressed" else Look.color("teal_pressed")
-		x.set_corner_radius_all(Look.px("radius_button"))
-		b.add_theme_stylebox_override(st, x)
-	b.pressed.connect(func() -> void:
-		_panel.visible = false
-		benchmark_pressed.emit())
-	v.add_child(b)
 
 
 ## Окошко слева от круглых кнопок.
@@ -160,14 +123,6 @@ func _isle(id: String, text: String, now: String) -> Button:
 	return b
 
 
-func _switch_icon(track: Color, knob_x: int) -> Texture2D:
-	var img := Image.new()
-	img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="56" height="32"><rect width="56" height="32" rx="16" fill="%s"/><circle cx="%d" cy="16" r="12" fill="#%s"/></svg>' % ["#" + track.to_html(false), knob_x, Look.color("on_button").to_html(false)], 2.0)
-	var t := ImageTexture.create_from_image(img)
-	t.set_size_override(Vector2i(56, 32))
-	return t
-
-
 func _style(l: Label, px: int, font: Font = Ui.FONT) -> void:
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", px)
@@ -177,16 +132,9 @@ func _style(l: Label, px: int, font: Font = Ui.FONT) -> void:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _on_switch(key: String, on: bool) -> void:
-	if key == "fps":
-		_fps.visible = on
-	setting_changed.emit(key, on)
-
-
-func set_switch(key: String, on: bool) -> void:
-	(_switches[key] as CheckButton).set_pressed_no_signal(on)
-	if key == "fps":
-		_fps.visible = on
+func show_settings(settings: Dictionary, level: String) -> void:
+	_panel.show_now(settings, level)
+	_fps.visible = settings.fps
 
 
 func set_title(t: String) -> void:

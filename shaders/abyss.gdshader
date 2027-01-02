@@ -9,6 +9,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = abyss_color(wpos.xz);
+	ALBEDO = shown(abyss_color(wpos.xz));
 	FOG = vec4(0.0);
 }

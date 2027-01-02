@@ -25,11 +25,14 @@ func setup(a: Node) -> void:
 		w.camera.reset_view()
 		marker.hide_marker())
 	hud.setting_changed.connect(a.set_setting)
-	for k: String in a.settings:
-		hud.set_switch(k, a.settings[k])
+	show_settings(a.settings, a.quality.level)
 	hud.benchmark_pressed.connect(a.measure)
 	w.camera.tapped.connect(_on_tap)
-	hud.hint("Палец вращает остров, два пальца приближают и двигают", 4.0)
+	hud.hint("Левая кнопка вращает остров, колесо приближает, правая двигает" if Ui.PC else "Палец вращает остров, два пальца приближают и двигают", 4.0)
+
+
+func show_settings(settings: Dictionary, level: String) -> void:
+	hud.show_settings(settings, level)
 
 
 func _on_tap(p: Vector2) -> void:

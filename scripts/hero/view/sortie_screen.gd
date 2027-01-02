@@ -55,8 +55,6 @@ func setup(w: World, team: Array, seed_value: int, hard := 1.0, saved := {}, lev
 	if not saved.is_empty():
 		SortieSave.unpack(so, saved)
 	w.add_child(view)
-	if not demo or so.trial:   # замер меряет телефон как есть
-		add_child(AutoQuality.new())
 	view.setup(so, w)
 	view.shaken.connect(w.camera.shake)
 	closeup = Closeup.new(view, w.camera)

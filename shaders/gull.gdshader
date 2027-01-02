@@ -1,7 +1,7 @@
 // Чайка: взмахи крыльев в шейдере, INSTANCE_CUSTOM.x - фаза, .y - сила взмаха.
 shader_type spatial;
 render_mode specular_disabled, ambient_light_disabled, cull_disabled, shadows_disabled;
-#include "tide_common.gdshaderinc"
+#include "tide_light.gdshaderinc"
 varying vec3 wpos;
 
 void vertex() {
@@ -11,11 +11,9 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	EMISSION = COLOR.rgb * 0.5;
-	FOG = vec4(tide_haze.rgb, haze_amount(wpos) * 0.6);
+	TIDE_SHOW(COLOR.rgb, COLOR.rgb * 0.5, haze_amount(wpos) * 0.6);
 }
 
 void light() {
-	DIFFUSE_LIGHT += (0.5 + 0.5 * dot(NORMAL, LIGHT)) * LIGHT_COLOR / PI;
+	TIDE_SUN(0.5 + 0.5 * dot(NORMAL, LIGHT));
 }
