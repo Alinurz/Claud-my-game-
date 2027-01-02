@@ -21,7 +21,7 @@
 	},
 	"plain": ["win", "lose", "horn", "tap", "coin"],
 	"cues": {
-		"built": ["slam", -8, 0.2],
+		"built": ["slam", -8, 0.2], "joined": ["slam", -2, 0.1],
 		"tap": ["tap", -6, 0.05],
 		"press": ["tap", 0, 0.05],
 		"learned": ["coin", -16, 0.05],

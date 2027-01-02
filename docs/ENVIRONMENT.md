@@ -12,6 +12,6 @@
 Собирает GitHub (`.github/workflows/devices.yml`), когда меняется `project.godot` или `export_presets.cfg`: файлы лежат внизу страницы запуска. Windows там же запускается в двух рендерах и падает с ошибкой, если экран пуст. Версию править в `project.godot` и во всех четырёх разделах `export_presets.cfg`. `priliv.ipa` без подписи: ставить через Sideloadly или AltStore со своим Apple ID, подпись живёт 7 дней. В Godot на Linux Windows собирается так же: `--export-release Windows build/priliv.exe`, в шаблонах нужны `windows_*x86_64*`. Wine 9 в облаке не запускается.
 
 ## ПК с Windows 10 (по желанию)
-Скачать Godot 4.8 (один файл, установка не нужна) и открыть project.godot. Если видеокарта не поддерживает Vulkan, запускать с ключом `--rendering-method gl_compatibility`; с 0.9.8 цвета там те же.
+Скачать Godot 4.8 (один файл, установка не нужна) и открыть project.godot. Если видеокарта не поддерживает Vulkan, запускать с ключом `--rendering-method gl_compatibility`; с 0.9.9 цвета там те же.
 
 Godot в окне падает с `signal 4` до первого кадра: контейнер переехал на другой процессор, а шейдеры Mesa собраны под старый. Убрать `~/.cache/mesa_shader_cache`.

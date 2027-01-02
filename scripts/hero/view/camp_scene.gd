@@ -5,6 +5,9 @@ extends Node3D
 const MOST_REST := 7                    ## столько людей, кроме пятёрки, видно во дворе
 var s: HeroesScreen
 var site: Site
+var land: Homeland
+var _parts: Dictionary = {}             ## остров -> IslandView приросшего куска
+var _sailing: Dictionary = {}           ## остров -> сколько секунд плывёт
 var rigs: Dictionary = {}               ## номер человека -> HeroRig
 var _heroes: Dictionary = {}
 var _builds: Dictionary = {}            ## постройка -> Node3D
@@ -28,23 +31,35 @@ func _ready() -> void:
 	_over.theme = Ui.theme()
 	s.add_child(_over)
 	s.move_child(_over, 0)
+	land = Homeland.new(s.world.data, s.store)
+	s.world.camera.reach = Content.camp.home.view
+	for isle in land.joined():   # сначала все, потом стыки: соседи ищут друг друга
+		_part(isle)
+	for isle in land.joined():
+		_dock(isle)
 	var hall := _model(Content.camp.hall.model)
 	hall.position = _ground(Site.HALL)
 	add_child(hall)
 	_make_fairy()
-	_dust = FxShapes.puff_node(self)
-	_dust.amount = 40
-	_dust.lifetime = 1.1
-	_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	_dust.emission_sphere_radius = 1.2
-	_dust.spread = 80.0
-	_dust.direction = Vector3.UP
-	_dust.gravity = Vector3(0, -0.6, 0)
-	_dust.initial_velocity_min = 0.4
-	_dust.initial_velocity_max = 1.5
-	_dust.scale_amount_min = 1.5
-	_dust.scale_amount_max = 4.0
-	_dust.color = Look.color("site_dust")
+	_dust = _make_dust()
+	s.world.spots.floor_of = func(p: Vector2, _y: float) -> float: return _floor(p)
+
+
+func _make_dust() -> CPUParticles3D:
+	var d := FxShapes.puff_node(self)
+	d.amount = 40
+	d.lifetime = 1.1
+	d.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	d.emission_sphere_radius = 1.2
+	d.spread = 80.0
+	d.direction = Vector3.UP
+	d.gravity = Vector3(0, -0.6, 0)
+	d.initial_velocity_min = 0.4
+	d.initial_velocity_max = 1.5
+	d.scale_amount_min = 1.5
+	d.scale_amount_max = 4.0
+	d.color = Look.color("site_dust")
+	return d
 
 
 func _ground(p: Vector2, up := 0.0) -> Vector3:
@@ -53,7 +68,69 @@ func _ground(p: Vector2, up := 0.0) -> Vector3:
 
 ## В холле стоят на дощатом полу.
 func _floor(p: Vector2) -> float:
-	return s.world.data.height_at(Site.HALL) + 0.1 if Site.under(p) else s.world.data.height_at(p)
+	return land.height(Site.HALL) + 0.1 if Site.under(p) else land.height(p)
+
+
+# ---------- приросшие куски ----------
+func _part(isle: String) -> void:
+	var v := IslandView.new()
+	v.part = true
+	add_child(v)
+	v.build(IslandData.open(Homeland.GROW[isle].part))
+	_parts[isle] = v
+	s.world.adopt(v)
+
+
+## Кусок на месте: стык с соседями чистый.
+func _dock(isle: String) -> void:
+	var v: IslandView = _parts[isle]
+	var at := Content.v2(Homeland.GROW[isle].at)
+	v.move_to(Vector3(at.x, 0.0, at.y))
+	for a in land.lands:
+		for b in land.lands:
+			if a != b and (a.isle == isle or b.isle == isle):
+				(_parts[a.isle] if a.isle != "" else s.world.island).bury_rim(b.coast)
+
+
+## Спасённые острова, которых ещё нет на месте, подплывают.
+func greet() -> void:
+	var isles := land.waiting()
+	if isles.is_empty() or s.store.list.is_empty():
+		return
+	for isle: String in isles:   # собраны заранее, чтобы не было заминки посреди пути
+		_part(isle)
+		_parts[isle].visible = false
+	s.store.camp.joined.append_array(isles)
+	s.store.save()
+	site.greet(isles)
+
+
+func _sail(dt: float) -> void:
+	for isle: String in _sailing:
+		_sailing[isle] += dt
+		var g: Dictionary = Homeland.GROW[isle]
+		var k := clampf(_sailing[isle] / float(Site.W.sail), 0.0, 1.0)
+		k = 1.0 - pow(1.0 - k, 2.6)   # издали быстро, у берега тихо
+		var from := Vector3(g.from[0], g.from[1], g.from[2])
+		_parts[isle].move_to(Vector3(g.at[0], 0.0, g.at[1]) + from * (1.0 - k) + Vector3(0, 0.12 * sin(_clock * 1.7) * (1.0 - k), 0))
+
+
+func _docked(isle: String) -> void:
+	_sailing.erase(isle)
+	_parts[isle].visible = true
+	_dock(isle)
+	Sfx.play("joined")
+	# пыль вдоль стыка: там, где берег куска вошёл в соседний
+	var l: Dictionary = land.lands[-1]
+	var seam: Array[Vector2] = []
+	for p: Vector2 in l.coast[0]:
+		if Geometry2D.is_point_in_polygon(p, land.lands[0].coast[0]):
+			seam.append(p)
+	for i in range(0, seam.size(), 3):
+		var puff := _make_dust()
+		puff.position = _ground(seam[i], 0.1)
+		puff.restart()
+		puff.finished.connect(puff.queue_free)
 
 
 ## Модель со всеми её частями: ткань колышется, остальное в общей краске острова.
@@ -120,9 +197,13 @@ func gather() -> void:
 	_heroes.clear()
 	for c in _over.get_children():
 		c.queue_free()
-	site = Site.new(s.world.data, s.camp.builds, s.camp.life)
+	site = Site.new(land, s.camp.builds, s.camp.life)
 	site.said.connect(func(t: String) -> void: _bubble(_fairy, "wonder", t, 0.5))
 	site.opinion.connect(_heard)
+	site.sails.connect(func(isle: String) -> void:
+		_sailing[isle] = 0.0
+		_parts[isle].visible = true)
+	site.docked.connect(_docked)
 	raise_builds()
 	show_plots(false)
 	for h: Dictionary in s.store.crew():
@@ -159,7 +240,7 @@ func _raise(kind: String, step: int, plot: int, mat: Material = null) -> Node3D:
 	for m: Array in Content.camp.builds[kind].steps[step - 1]:
 		var part := _model(m[0], mat)
 		var q := p + Vector2(m[1], m[2]).rotated(-n.rotation.y)
-		part.position = Vector3(m[1], s.world.data.height_at(q) - s.world.data.height_at(p), m[2])
+		part.position = Vector3(m[1], land.height(q) - land.height(p), m[2])
 		part.rotation.y = m[3]
 		part.scale = Vector3.ONE * float(m[4])
 		n.add_child(part)
@@ -257,6 +338,11 @@ func who_at(p: Vector2) -> Dictionary:
 ## справа от панели. Выходят: всё новое крупно.
 func view() -> Array:
 	match site.stage:
+		"join":
+			var mid := Vector2.ZERO
+			for isle in site.coming:
+				mid += Content.v2(Homeland.GROW[isle].at) / site.coming.size()
+			return [_ground(Site.FIRE, 0.3).lerp(Vector3(mid.x, 0.3, mid.y), 0.65 if site.coming.size() == 1 else 0.3), 33.0, 13.0 if site.coming.size() == 1 else 21.0]
 		"gather":
 			return [_ground(Site.FIRE.lerp(Site.HALL, 0.55), 0.3), 21.0, 7.2]
 		"build":
@@ -298,6 +384,7 @@ func _process(dt: float) -> void:
 	for f in site.folk:
 		_pose(f, dt)
 	_fly(dt)
+	_sail(dt)
 
 
 func _pose(f: Dictionary, dt: float) -> void:

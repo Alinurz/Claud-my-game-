@@ -15,6 +15,7 @@ func _init() -> void:
 	var n := int(OS.get_cmdline_user_args()[0]) if not OS.get_cmdline_user_args().is_empty() else 40
 	var data := IslandData.load_file("res://assets/maps/%s.json" % Content.camp.home.isle)
 	_money()
+	_join(data)
 	_old_save()
 	var sum := {"in": 0.0, "out": 0.0, "carried": 0, "blocked": 0, "stuck": 0, "early": 0, "late": 0, "lost": 0, "back": 0, "kinds": {}, "same": 0, "rounds": 0}
 	for i in n:
@@ -47,6 +48,7 @@ func _round(data: IslandData, s: int, sum: Dictionary) -> void:
 	var st := _people(s)
 	var camp := Camp.new(st)
 	st.camp.wood = 9999
+	st.camp.joined = Homeland.GROW.keys().slice(0, s % 4)   # остров во всех видах: от голого до целого
 	var rng := RandomNumberGenerator.new()
 	rng.seed = s
 	for p in camp.life.people:   # разные судьбы: раненые, уставшие, верящие и нет
@@ -55,7 +57,7 @@ func _round(data: IslandData, s: int, sum: Dictionary) -> void:
 		p.m.trust = rng.randf()
 		p.m.fear = rng.randf() * 0.5
 		p.m.hatred = rng.randf() * 0.4
-	var site := Site.new(data, camp.builds, camp.life)
+	var site := Site.new(Homeland.new(data, st), camp.builds, camp.life)
 	site.rng.seed = s
 	for h: Dictionary in st.list:
 		site.add(h.id, st.team.has(h.id), ["train", "rest", "work", ""][rng.randi() % 4])
@@ -125,6 +127,38 @@ func _money() -> void:
 		b.buy("tents", -1)
 	check(b.at("tents") == Build.MOST and b.price("tents") == 0, "выше последней ступени не купить")
 	check(Build.new(HeroStore.load_saved()).at("tents") == Build.MOST, "постройки остались после перезапуска")
+
+
+## Спасённые острова прирастают: один раз, в любом порядке, до каждого можно дойти, и все снова заняты делом.
+func _join(data: IslandData) -> void:
+	for isle: String in Homeland.GROW:
+		var st := _people(3)
+		var camp := Camp.new(st)
+		st.done = [isle]
+		var land := Homeland.new(data, st)
+		var site := Site.new(land, camp.builds, camp.life)
+		for h: Dictionary in st.list:
+			site.add(h.id, st.team.has(h.id), "rest")
+		var at := Content.v2(Homeland.GROW[isle].at)
+		var before := site.path(Site.FIRE, at)
+		var want := land.waiting()
+		st.camp.joined.append_array(want)
+		site.greet(want)
+		var t := 0.0
+		while site.stage == "join" and t < 60.0:
+			site.step(DT)
+			t += DT
+		var way := site.path(Site.FIRE, at)
+		check(want == [isle] and land.waiting().is_empty() and land.lands.size() == 2 and site.stage == "free", "«%s» прирос за %.0f с" % [Content.isles[isle].name, t])
+		check(not way.is_empty() and way[-1].distance_to(at) < 2.5 and (before.is_empty() or before[-1].distance_to(at) > 2.5), "от костра до него доходят ногами")
+		var wood := int(st.camp.wood)
+		var food := int(st.camp.food)
+		st.camp.part = 0
+		for p in camp.life.people:
+			p.hurt = 2   # никто не работает, всё утреннее от куска
+		camp.routine.quarter(false)
+		var g: Dictionary = Homeland.GROW[isle].gift
+		check(int(st.camp.wood) - wood >= int(g.get("wood", 0)) and int(st.camp.food) - food >= int(g.get("food", 0)), "утром он даёт обещанное")
 
 
 ## Сохранение 0.9.4: люди строили сами, мест не было.

@@ -17,10 +17,12 @@ const FINE_VIEW := 44.0                  ## при таком охвате ка�
 const TALL := 0.7                        ## выше этого предмет может заслонить бойца
 var _veils: Array[Dictionary] = []      ## высокие предметы: модель, номер, место, просвечивает ли
 var _ghosts: Dictionary = {}
+var _rims: Array[Dictionary] = []       ## корни и кладка, торчащие из обрыва: мешают, когда к краю прирастает кусок
 var _fine: Array[Node3D] = []
 var _fine_on := true
 var _leaf: ShaderMaterial
 var data: IslandData
+var part := false                ## кусок, приросший к другому острову: своего тумана под ним нет
 var surface := ShaderMaterial.new()
 var low := ShaderMaterial.new()  ## трава и кусты: их приминают
 var wear := Wear.new()           ## вытоптанное и выжженное
@@ -44,13 +46,22 @@ func build(d: IslandData) -> void:
 	low.set_shader_parameter("map_size", d.map_size)
 	_terrain()
 	_water()
-	if data.abyss:
+	if part:
+		pass
+	elif data.abyss:
 		_abyss()
 	else:
 		_sea()
 	for model: String in d.props:
 		_place(model, d.props[model])
 	_smoke()
+
+
+## Ставит кусок на место. Земля красится по картам в координатах мира, поэтому карты едут вместе с ней.
+func move_to(at: Vector3) -> void:
+	position = at
+	for m: ShaderMaterial in [low, (get_node("Terrain") as MeshInstance3D).material_override]:
+		m.set_shader_parameter("map_origin", data.map_origin + Vector2(at.x, at.z))
 
 
 static func mesh_of(model: String, node := "") -> Mesh:
@@ -284,6 +295,14 @@ func thin(k: float) -> void:
 		n.multimesh.visible_instance_count = ceili(n.multimesh.instance_count * k)
 
 
+## Сюда прирос другой кусок с таким берегом: то, что торчало из обрыва, уходит под землю.
+func bury_rim(coast: Array[PackedVector2Array]) -> void:
+	for r in _rims:
+		var p: Vector2 = r.at + Vector2(position.x, position.z)
+		if coast.any(func(q: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p, q)):
+			(r.mesh as MultiMesh).set_instance_transform(r.i, HIDDEN)
+
+
 ## Издали травинки мельче точки экрана, поэтому на большом острове они появляются, когда камера подошла.
 func detail(view_size: float) -> void:
 	var on := view_size < FINE_VIEW
@@ -309,6 +328,9 @@ func _batch(label: String, mesh: Mesh, xf: Array[Transform3D], mat: Material) ->
 		_mix(xf)
 	for i in xf.size():
 		mm.set_instance_transform(i, xf[i])
+	if label.ends_with("_rim"):
+		for i in xf.size():
+			_rims.append({"mesh": mm, "i": i, "at": Vector2(xf[i].origin.x, xf[i].origin.z)})
 	var node := MultiMeshInstance3D.new()
 	node.name = label
 	node.multimesh = mm

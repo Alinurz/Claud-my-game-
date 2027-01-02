@@ -44,6 +44,7 @@ func _sortie(st: HeroStore) -> void:
 func _camp(st: HeroStore) -> void:
 	await app.open_world(Content.camp.home.isle, "clear")
 	app.world.camera.input_enabled = false
+	st.camp["joined"] = Homeland.GROW.keys()   # самый тяжёлый вид: приросло всё
 	var s := HeroesScreen.new()
 	app._set_screen(s)
 	s.setup(st, app.world)

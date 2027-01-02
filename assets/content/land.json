@@ -16,6 +16,7 @@
 		"snow": {"path_color": "b9aea6", "path_edge": "d3d5d8", "sand_color": "cfc9bf", "wet_sand": "9fa09f"},
 		"shore": {"soil_color": "6f5f4b", "path_color": "b8ab96", "path_edge": "8f8a72", "sand_color": "d9cdb4", "wet_sand": "9a9488"},
 		"heath": {"path_color": "cbb9a4", "path_edge": "97887f", "sand_color": "e3d4bd"},
+		"home": {"soil_color": "77603f", "path_color": "d8c49a", "path_edge": "a7a566"},
 		"falls": {"soil_color": "7c6342", "path_color": "d3c39c", "path_edge": "93a468"},
 		"elder": {"soil_color": "66503a", "path_color": "bda782", "path_edge": "7f8f55"},
 		"town": {"soil_color": "7b6850", "path_color": "cfc2ac", "path_edge": "a39a80"},

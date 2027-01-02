@@ -40,6 +40,8 @@ func quarter(trips: bool) -> void:
 			if part == 0:
 				for k: String in _c.builds:
 					_store("food", int(_c.builds[k].get("food", 0)) * built(k))
+				for k: String in ["food", "wood"]:
+					_store(k, int(Homeland.gift(store, k)))
 			var out: Array[Person] = []
 			if part == 1 and trips:
 				out = _trip()
@@ -177,7 +179,7 @@ func _heal() -> void:
 	for p in life.here():
 		p.m.stress = maxf(0.0, p.m.stress - 0.008 * built("tents") - 0.004 * built("watch"))
 		p.m.fear = maxf(0.0, p.m.fear - 0.006 * built("watch"))
-		if p.hurt > 0 and rng.randf() < 0.33 * built("hospital"):
+		if p.hurt > 0 and rng.randf() < 0.33 * built("hospital") + Homeland.gift(store, "heal"):
 			p.hurt -= 1
 
 
