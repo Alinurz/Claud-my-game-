@@ -2,7 +2,7 @@
 // INSTANCE_CUSTOM: x вид (0 борозда, 1 вмятина, 2 след), y зерно, z номер по порядку. Старые метки тают по номеру.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, specular_disabled, ambient_light_disabled, cull_back;
-#include "tide_common.gdshaderinc"
+#include "tide_light.gdshaderinc"
 
 uniform vec3 shade_color : source_color = vec3(0.60, 0.62, 0.78);
 uniform vec3 soil_color : source_color = vec3(0.5, 0.4, 0.3);
@@ -44,16 +44,14 @@ void fragment() {
 	vec2 r = relief(q, crumb);
 	vec2 slope = vec2(relief(q + vec2(0.08, 0.0), crumb).x - r.x, relief(q + vec2(0.0, 0.08), crumb).x - r.x) / 0.08;
 	NORMAL = normalize(up - (ax * slope.x + az * slope.y) * 0.24);
-	vec3 c = soil_color * (1.12 + 0.3 * r.x + 0.3 * crumb) * mix(1.0, 0.72, tide_wet);
-	ALBEDO = c;
+	vec3 c = paint(soil_color) * (1.12 + 0.3 * r.x + 0.3 * crumb) * mix(1.0, 0.72, tide_wet);
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	EMISSION = c * shade_color * (0.62 + 0.22 * n.y);
 	float end = how.x < 0.5 ? smoothstep(1.0, 0.66, abs(q.y)) : 1.0;   // куски борозды перетекают один в другой
 	ALPHA = end * smoothstep(1.0, 0.7, r.y) * smoothstep(keep, keep * 0.75, latest - how.z) * (how.x > 1.5 ? 0.5 : 0.92);
-	FOG = vec4(tide_haze.rgb, haze_amount(wpos));
+	TIDE_SHOW(c, c * paint(shade_color) * (0.62 + 0.22 * n.y), haze_amount(wpos));
 }
 
 void light() {
 	float d = smoothstep(-0.12, 0.85, dot(NORMAL, LIGHT));
-	DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR * cloud / PI;
+	TIDE_SUN(d * cloud);
 }

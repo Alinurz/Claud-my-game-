@@ -1,0 +1,88 @@
+# Сборка для Windows и iPhone и пробный запуск: таких машин в облаке проекта нет. APK собирает tools/build_apk.sh.
+# Запускается сама, когда меняется версия игры (project.godot) или этот файл. Ключей и паролей здесь нет.
+name: devices
+on:
+  push:
+    paths: [project.godot, export_presets.cfg, .github/workflows/devices.yml]
+permissions:
+  contents: read
+env:
+  GODOT: https://github.com/godotengine/godot/releases/download/4.8-stable
+jobs:
+  pack:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot и шаблоны
+        run: |
+          curl -sSfLO $GODOT/Godot_v4.8-stable_linux.x86_64.zip
+          curl -sSfLO $GODOT/Godot_v4.8-stable_export_templates.tpz
+          curl -sSfLO $GODOT/SHA512-SUMS.txt
+          sha512sum -c SHA512-SUMS.txt --ignore-missing
+          mkdir -p ~/bin ~/.local/share/godot/export_templates/4.8.stable
+          unzip -q Godot_v4.8-stable_linux.x86_64.zip -d ~/bin && mv ~/bin/Godot* ~/bin/godot
+          unzip -qojd ~/.local/share/godot/export_templates/4.8.stable Godot_v4.8-stable_export_templates.tpz templates/version.txt 'templates/windows_*x86_64*' templates/ios.zip
+      - name: Сборка
+        run: |
+          mkdir -p build/win build/ios
+          ~/bin/godot --headless --path . --import > /dev/null 2>&1
+          ~/bin/godot --headless --path . --export-release Windows build/win/priliv.exe
+          ~/bin/godot --headless --path . --export-release iOS build/ios/priliv.ipa
+          ls -la build/win build/ios
+          tar czf build/ios.tgz -C build/ios .
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: build/win/priliv.exe, compression-level: 9}
+      - uses: actions/upload-artifact@v4
+        with: {name: xcode, path: build/ios.tgz, compression-level: 0}
+
+  windows:
+    needs: pack
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: windows}
+      - name: Запуск и снимки
+        shell: pwsh
+        run: |
+          $bad = 0
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Snap($n) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save("$pwd\$n.png")
+            $seen = @{}   # пустой или одноцветный экран: картинки нет
+            for ($x = 8; $x -lt $b.Width; $x += 16) { for ($y = 8; $y -lt $b.Height; $y += 16) { $seen[$i.GetPixel($x, $y).ToArgb()] = 1 } }
+            "${n}: экран $($b.Width)x$($b.Height), разных цветов $($seen.Count)"
+            if ($seen.Count -lt 200) { $script:bad = 1 }
+          }
+          foreach ($r in @("auto", "gl_compatibility")) {
+            $a = @("--audio-driver", "Dummy", "--verbose", "--log-file", "$pwd\$r.log")
+            if ($r -ne "auto") { $a += @("--rendering-method", $r) }
+            $p = Start-Process .\priliv.exe -ArgumentList $a -PassThru
+            Start-Sleep 50
+            Snap $r
+            if ($p.HasExited) { "$r ВЫЛЕТ, код $($p.ExitCode)"; $bad = 1 } else { "$r работает, память $([int]($p.WorkingSet64/1MB)) МБ"; $p.Kill(); $p.WaitForExit() }
+            Get-Content "$r.log" -ErrorAction SilentlyContinue | Select-String "Vulkan|OpenGL|D3D|ANGLE|ERROR|WARNING|Device" | Select-Object -First 30
+          }
+          exit [int]$bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: windows-run, path: "*.png\n*.log"}
+
+  ios:
+    needs: pack
+    runs-on: macos-26   # шаблону Godot 4.8 нужен iOS SDK 26
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: xcode}
+      - name: Сборка без подписи
+        run: |
+          mkdir p && tar xzf ios.tgz -C p && cd p && ls
+          xcodebuild -project priliv.xcodeproj -scheme priliv -configuration Release -sdk iphoneos -derivedDataPath ../dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > ../ios.log 2>&1 || { tail -60 ../ios.log; exit 1; }
+          cd .. && mkdir Payload && cp -R dd/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry priliv.ipa Payload && ls -la priliv.ipa Payload/*.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: iphone, path: "priliv.ipa\nios.log", compression-level: 0}

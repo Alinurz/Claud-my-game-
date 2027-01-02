@@ -61,15 +61,9 @@ func setup(s: Sortie, w: World) -> void:
 	_arrows = Draw.multi(self, IslandView.mesh_of("arrow"), world.island.surface, 80)
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.022, 0.022, 0.6)
-	var sm := StandardMaterial3D.new()
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.vertex_color_use_as_albedo = true
-	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_trails = Draw.multi(self, streak, sm, 40, true, false, false)
-	var am := StandardMaterial3D.new()
-	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	am.vertex_color_use_as_albedo = true
-	am.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_trails = Draw.multi(self, streak, FxShapes.paint(), 40, true, false, false)
+	var am := ShaderMaterial.new()
+	am.shader = preload("res://shaders/sign.gdshader")
 	_arrow = Draw.multi(self, FxShapes.arrow_mesh(), am, 6, true, false, false)
 	for i in 3:
 		_fires.append(FxShapes.fire_node(self, 0.8))

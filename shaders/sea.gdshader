@@ -1,7 +1,7 @@
 // Море: гранёные волны, мелководье и пена по карте расстояния до берега.
 shader_type spatial;
 render_mode world_vertex_coords, specular_disabled, ambient_light_disabled;
-#include "tide_common.gdshaderinc"
+#include "tide_light.gdshaderinc"
 
 uniform sampler2D shore_map : filter_linear, repeat_disable;
 uniform vec2 map_origin;
@@ -53,14 +53,12 @@ void fragment() {
 	float line = smoothstep(0.0, 0.03, ph) * (1.0 - smoothstep(width, width + 0.04, ph));
 	line *= smoothstep(3.6, 1.2, w) * smoothstep(0.34, 0.52, fine + (1.0 - w / 3.6) * 0.3);
 	float foam = clamp(edge + line * 0.85, 0.0, 1.0);
-	c = mix(c, foam_color, foam);
-	ALBEDO = c;
+	c = mix(c, paint(foam_color), foam);
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(vec3(0.0, 1.0, 0.0), fn, 0.5), 0.0)).xyz);
-	EMISSION = c * vec3(0.34, 0.37, 0.42);
-	FOG = vec4(tide_haze.rgb, haze);
+	TIDE_SHOW(c, c * vec3(0.34, 0.37, 0.42), haze);
 }
 
 void light() {
 	float d = smoothstep(-0.12, 0.85, dot(NORMAL, LIGHT));
-	DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR * cloud / PI;
+	TIDE_SUN(d * cloud);
 }

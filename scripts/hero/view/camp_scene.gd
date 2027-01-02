@@ -42,6 +42,7 @@ func _ready() -> void:
 	add_child(hall)
 	_make_fairy()
 	_dust = _make_dust()
+	s.world.spots.floor_of = func(p: Vector2, _y: float) -> float: return _floor(p)
 
 
 func _make_dust() -> CPUParticles3D:
@@ -77,9 +78,7 @@ func _part(isle: String) -> void:
 	add_child(v)
 	v.build(IslandData.open(Homeland.GROW[isle].part))
 	_parts[isle] = v
-	for m: ShaderMaterial in [v.surface, v.low, v.cloth, (v.get_node("Terrain") as MeshInstance3D).material_override, v.water]:
-		if m:
-			s.world.weather.add_surface(m)
+	s.world.adopt(v)
 
 
 ## Кусок на месте: стык с соседями чистый.
@@ -168,7 +167,7 @@ func _make_fairy() -> void:
 	soft.gradient = Gradient.new()
 	soft.gradient.set_color(0, Look.color("fairy_glow"))
 	soft.gradient.set_color(1, Color(Look.color("fairy_glow"), 0.0))
-	var m := FxShapes.paint()
+	var m := FxShapes.flat()
 	m.albedo_texture = soft
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -282,8 +281,7 @@ func show_plots(on: bool, chosen := -1) -> void:
 			ring.outer_radius = float(Site.W.plot)
 			ring.rings = 32
 			ring.ring_segments = 4
-			ring.material = FxShapes.paint()
-			ring.material.vertex_color_use_as_albedo = false
+			ring.material = FxShapes.flat()
 			m.mesh = ring
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			m.position = _ground(Content.v2(p.at), 0.08)

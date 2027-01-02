@@ -1,0 +1,20 @@
+{
+	"about": "Качество картинки. lines: сколько строк у трёхмерной картинки, 0 как у экрана (надписи всегда чёткие); least: до какой доли этого можно опускаться самим, если видеочип не успевает; msaa: сглаживание 0 нет, 1 вдвое, 2 вчетверо; shadow: сторона карты теней, 0 без теней; spots: мягкие пятна под людьми; bias: отступ тени от поверхности, мелкой карте нужен больше, простому рендеру ещё больше в bias_simple раз; grass и rain: доля травинок и капель",
+	"order": ["high", "mid", "low"],
+	"levels": {
+		"high": {"name": "Высокое", "lines": 0, "least": 0.7, "msaa": 2, "shadow": 2048, "bias": 0.04, "spots": false, "grass": 1.0, "rain": 1.0},
+		"mid": {"name": "Среднее", "lines": 810, "least": 0.75, "msaa": 1, "shadow": 1024, "bias": 0.12, "spots": true, "grass": 0.7, "rain": 0.6},
+		"low": {"name": "Низкое", "lines": 600, "least": 0.75, "msaa": 0, "shadow": 0, "bias": 0.0, "spots": true, "grass": 0.35, "rain": 0.35}
+	},
+	"guess_about": "«Авто»: первая строка, которая подошла к названию видеочипа; simple: простой рендер; дальше, если медленно, уровень понижается сам",
+	"guess": [
+		["Adreno.*\\b(7[3-9]\\d|8\\d\\d)\\b|Immortalis|Mali-G(71[0-9]|72\\d|7[7-9])\\b|Xclipse|Apple (A1[5-9]|M\\d)", "high"],
+		["NVIDIA.*(RTX|GTX (9[67]|9[8]|1[06]))|Radeon.*(RX|Pro)|Arc", "high"],
+		["Adreno.*\\b([2-5]\\d\\d|61[0-3])\\b|Mali-(4|T|G3|G5[127])|PowerVR|HD Graphics|GMA", "low"]
+	],
+	"bias_simple": 2.5,
+	"guess_simple": "low",
+	"guess_else": "mid",
+	"watch": {"every": 2.0, "slow": 0.9, "busy": 0.7, "step": 0.1, "bad": 0.75, "times": 3},
+	"spot": {"size": 0.34, "strong": 0.34, "fade": 1.2}
+}

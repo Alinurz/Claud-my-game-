@@ -7,6 +7,9 @@ var data: IslandData
 var island := IslandView.new()
 var camera := OrbitCamera.new()
 var weather := Weather.new()
+var spots := Spots.new()
+var _views: Array[IslandView] = []   ## сам остров и приросшие к нему куски
+var _grass := 1.0
 var idle_spin := 0.0          ## медленный облёт в меню
 
 
@@ -28,19 +31,41 @@ func _ready() -> void:
 		add_child(flock)
 	gulls.reach = data.reach
 	add_child(gulls)
+	spots.floor_of = data.floor_at
+	add_child(spots)
 	camera.reach = data.reach
 	camera.reset_view()
 	camera.sun = weather.sun
 	camera.ground = data.height_at
 	add_child(camera)
-	weather.surfaces = [island.surface, island.low, island.cloth, (island.get_node("Terrain") as MeshInstance3D).material_override as ShaderMaterial]
-	if island.water:
-		weather.surfaces.append(island.water)
+	adopt(island)
 	weather.set_now(weather.current)
+	set_quality(Content.quality.levels[Content.quality.order[0]])   # лучшее, пока Quality не скажет иначе
+
+
+## Погода и качество картинки касаются и этого куска земли.
+func adopt(v: IslandView) -> void:
+	_views.append(v)
+	v.tree_exiting.connect(_views.erase.bind(v))
+	v.thin(_grass)
+	for m: ShaderMaterial in [v.surface, v.low, v.cloth, (v.get_node("Terrain") as MeshInstance3D).material_override, v.water]:
+		if m:
+			weather.add_surface(m)
+
+
+## Уровень качества из quality.json. Меняется и на ходу.
+func set_quality(l: Dictionary) -> void:
+	weather.shade(l.shadow > 0, l.bias * (Content.quality.bias_simple if Quality.simple() else 1.0))
+	weather.thin(l.rain)
+	spots.visible = l.spots
+	_grass = l.grass
+	for v in _views:
+		v.thin(_grass)
 
 
 func _process(dt: float) -> void:
-	island.detail(camera.size)
+	for v in _views:
+		v.detail(camera.size)
 	gulls.yield_to(camera.size)
 	if idle_spin != 0.0:
 		camera.view(camera.yaw + idle_spin * dt, camera.pitch, camera.size, camera.focus)

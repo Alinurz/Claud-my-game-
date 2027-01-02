@@ -10,6 +10,7 @@ static var GOOD := Look.color("good")     ## удача, здоровье, го�
 static var DEEP := Look.color("deep")     ## второстепенная кнопка
 static var GOLD := Look.color("gold")     ## звёзды и награды
 static var PAPER := Look.color("paper")
+static var PC := OS.has_feature("pc")     ## мышь и клавиши вместо касаний
 const FONT := preload("res://assets/fonts/Philosopher-Regular.ttf")
 const BOLD := preload("res://assets/fonts/Philosopher-Bold.ttf")
 

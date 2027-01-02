@@ -1,7 +1,7 @@
 // Флаги: UV.y - расстояние от древка. Полотнище поворачивается по ветру.
 shader_type spatial;
 render_mode world_vertex_coords, specular_disabled, ambient_light_disabled, cull_disabled;
-#include "tide_common.gdshaderinc"
+#include "tide_light.gdshaderinc"
 uniform vec3 shade_color : source_color = vec3(0.60, 0.62, 0.78);
 varying vec3 wpos;
 
@@ -24,11 +24,9 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	ALBEDO = COLOR.rgb;
-	EMISSION = COLOR.rgb * shade_color * (0.75 + 0.35 * n.x);
-	FOG = vec4(tide_haze.rgb, haze_amount(wpos));
+	TIDE_SHOW(COLOR.rgb, COLOR.rgb * paint(shade_color) * (0.75 + 0.35 * n.x), haze_amount(wpos));
 }
 
 void light() {
-	DIFFUSE_LIGHT += (0.35 + 0.65 * abs(dot(NORMAL, LIGHT))) * ATTENUATION * LIGHT_COLOR / PI;
+	TIDE_SUN(0.35 + 0.65 * abs(dot(NORMAL, LIGHT)));
 }

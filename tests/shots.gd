@@ -101,6 +101,9 @@ func _check_fit(what: String) -> void:
 func _fits() -> void:
 	await main.menu()
 	await _check_fit("меню")
+	(main.screen as MenuScreen)._panel.visible = true
+	await _check_fit("настройки в меню")
+	await _snap("/tmp/shots/fit_menu.png")
 	await main.walk()
 	await _check_fit("прогулка")
 	(main.screen as WalkScreen).hud._panel.visible = true
@@ -175,8 +178,16 @@ func _until(ok: Callable, what: String) -> void:
 func _flow() -> void:
 	main.menu()
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
-	var said := main.find_children("*", "Button", true, false).map(func(x: Button) -> String: return x.text)
-	print("ok в меню три кнопки: %s" % [said] if said == ["Герои", "Мастерская", "Прогулка по острову"] else "FAIL меню: %s" % [said])
+	var said := main.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.is_visible_in_tree()).map(func(x: Button) -> String: return x.text)
+	var due := ["Герои", "Мастерская", "Прогулка по острову", "Настройки"] + (["Выйти"] if Ui.PC else [])
+	print("ok кнопки меню: %s" % [said] if said == due else "FAIL меню: %s" % [said])
+	await _press("Настройки")
+	for l: Array in [["Низкое", "low", false], ["Высокое", "high", true]]:
+		await _press(l[0])
+		var right: bool = main.quality.level == l[1] and main.world.weather.sun.shadow_enabled == l[2] and main.settings.quality == l[1]
+		print("%s качество «%s» сразу на экране, чёткость %.2f" % ["ok" if right else "FAIL", l[0], get_viewport().scaling_3d_scale])
+	await _press("Авто")
+	await _press("Настройки")
 	await _press("Прогулка по острову")
 	await _until(func() -> bool: return main.screen is WalkScreen and main.fade.color.a < 0.05, "прогулка")
 	var walk := main.screen as WalkScreen
@@ -583,6 +594,7 @@ func _heroes() -> void:
 	await _until(func() -> bool: return main.screen is SortieScreen and main.fade.color.a < 0.05, "вылазка")
 	var b: SortieScreen = main.screen
 	await _check_fit("вылазка")
+	Mind.K.heed.range = [1.0, 1.0]   # по правилам изредка отказывается и самый послушный
 	for o in b.so.heroes:   # для проверки касаний все слушаются
 		o.trust = 1.0
 		o.soul.obey = 1.0
@@ -616,12 +628,13 @@ func _heroes() -> void:
 	await _snap("/tmp/shots/h_sign.png")
 	var stub := b.so.heroes[3]
 	stub.soul.obey = -2.0
-	b.so.rng.seed = 5   # даже упрямец соглашается раз из двадцати, проверке нужен отказ
+	Mind.K.heed.range = [0.0, 0.0]   # а здесь проверке нужен отказ, хотя изредка соглашается и упрямец
 	b.so.sign_to([stub], "go", stub.pos)
 	b._words()
 	await _frames(12)
 	print("ok отказ виден: %s" % stub.no_t if stub.no_t > 0.0 and stub.ordered == "" else "FAIL отказ")
 	await _snap("/tmp/shots/h_refuse.png")
+	Mind.K.heed.range = [1.0, 1.0]
 	# игру закрыли посреди вылазки: она продолжается
 	var when := b.so.time
 	var t0 := Time.get_ticks_usec()

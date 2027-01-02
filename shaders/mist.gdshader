@@ -14,6 +14,6 @@ void fragment() {
 	float n = texture(tide_noise, wpos.xz * 0.028 + vec2(TIME * 0.007, 0.0)).r;
 	float n2 = texture(tide_noise, wpos.xz * 0.07 - vec2(0.0, TIME * 0.009)).g;
 	float a = smoothstep(1.0, 0.15, length(q)) * smoothstep(0.38, 0.72, n * 0.65 + n2 * 0.35);
-	ALBEDO = mix(tide_haze.rgb, vec3(1.0), 0.25);
+	ALBEDO = shown(mix(tide_haze.rgb, vec3(1.0), 0.25));
 	ALPHA = a * amount;
 }

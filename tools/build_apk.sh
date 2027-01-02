@@ -22,6 +22,9 @@ if [ ! -f "$TIDE_KEYSTORE" ]; then
 fi
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$TIDE_KEYSTORE" GODOT_ANDROID_KEYSTORE_RELEASE_USER=tide GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$TIDE_KEYPASS"
 godot --headless --path . --import >/dev/null 2>&1
-godot --headless --path . --export-release Android build/tide.apk
-apksigner verify --print-certs build/tide.apk | head -2
-ls -lh build/tide.apk
+# tide.apk для обычных телефонов, tide32.apk для старых и самых дешёвых, где Android 32-битный
+for p in Android:tide Android32:tide32; do
+  godot --headless --path . --export-release "${p%:*}" "build/${p#*:}.apk"
+  apksigner verify --print-certs "build/${p#*:}.apk" | head -2
+  ls -lh "build/${p#*:}.apk"
+done

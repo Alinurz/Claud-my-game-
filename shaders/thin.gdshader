@@ -1,7 +1,7 @@
 // Предмет между камерой и бойцом: тот же вид, что у surface.gdshader, но сквозь него видно воинов.
 shader_type spatial;
 render_mode world_vertex_coords, specular_disabled, ambient_light_disabled, cull_back;
-#include "tide_common.gdshaderinc"
+#include "tide_light.gdshaderinc"
 
 uniform vec3 shade_color : source_color = vec3(0.60, 0.62, 0.78);
 uniform int dots = 4;   // сколько точек из 16 закрашено, меньше одной
@@ -25,16 +25,15 @@ void fragment() {
 	}
 	vec3 c = COLOR.rgb * mix(1.0, 0.72, tide_wet);
 	c *= mix(vec3(0.44, 0.41, 0.55), vec3(1.0), smoothstep(0.0, 0.72, UV.x));
-	ALBEDO = c;
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	EMISSION = c * shade_color * (0.62 + 0.22 * n.y);
+	vec3 glow = c * paint(shade_color) * (0.62 + 0.22 * n.y);
 	if (COLOR.a < 0.5) {
-		EMISSION = mix(COLOR.rgb * 0.45, COLOR.rgb * 1.5, tide_glow);
+		glow = mix(COLOR.rgb * 0.45, COLOR.rgb * 1.5, tide_glow);
 	}
-	FOG = vec4(tide_haze.rgb, haze_amount(wpos));
+	TIDE_SHOW(c, glow, haze_amount(wpos));
 }
 
 void light() {
 	float d = smoothstep(-0.12, 0.85, dot(NORMAL, LIGHT));
-	DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR * cloud / PI;
+	TIDE_SUN(d * cloud);
 }

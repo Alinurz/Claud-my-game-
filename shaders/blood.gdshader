@@ -2,6 +2,7 @@
 // Обычное смешивание: сколько пятен ни наложи, темнее цвета крови не станет. Край рваный, у каждого пятна свой.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled;
+#include "tide_light.gdshaderinc"
 
 varying flat vec2 seed;
 
@@ -19,7 +20,17 @@ void fragment() {
 	float edge = 0.7 + 0.1 * sin(a * 3.0 + s) + 0.07 * sin(a * 5.0 + s * 1.7) + 0.05 * sin(a * 9.0 + s * 2.3);
 	float d = length(q) - edge;
 	float fill = 1.0 - smoothstep(-0.06, 0.06, d);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	TIDE_SHOW(COLOR.rgb, COLOR.rgb * tide_haze.rgb * 0.5, 0.0);
+#else
 	ALBEDO = COLOR.rgb;
+#endif
 	ROUGHNESS = 1.0;
 	ALPHA = fill * COLOR.a;
 }
+
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+void light() {
+	TIDE_SUN(max(dot(NORMAL, LIGHT), 0.0));
+}
+#endif

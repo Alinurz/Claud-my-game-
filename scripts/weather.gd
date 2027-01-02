@@ -26,10 +26,8 @@ static func _presets() -> Dictionary:
 
 
 func _ready() -> void:
-	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_fade_start = 1.0
-	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
 	sun.shadow_blur = 1.3
 	add_child(sun)
@@ -40,6 +38,18 @@ func _ready() -> void:
 	add_child(we)
 	_make_mist()
 	_make_rain()
+
+
+## Доля капель дождя.
+func thin(k: float) -> void:
+	_rain_node.multimesh.visible_instance_count = int(_rain_node.multimesh.instance_count * k)
+
+
+## Тени от солнца. Шейдерам надо знать о них заранее, см. tide_light.gdshaderinc.
+func shade(on: bool, bias: float) -> void:
+	sun.shadow_enabled = on
+	sun.shadow_bias = bias
+	RenderingServer.global_shader_parameter_set("tide_split", 1.0 if on else 0.0)
 
 
 func set_now(id: String) -> void:

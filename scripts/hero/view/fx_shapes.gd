@@ -14,10 +14,16 @@ static func ball(r: float, sides: int, rings: int, tall := 0.9) -> SphereMesh:
 
 
 ## Краска без освещения: цвет даёт каждая копия сама.
-static func paint() -> StandardMaterial3D:
+static func paint() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/paint.gdshader")
+	return m
+
+
+## Ровный цвет или картинка без освещения, одни на весь предмет.
+static func flat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
 

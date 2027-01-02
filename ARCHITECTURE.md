@@ -15,7 +15,7 @@ scripts/camera/         OrbitCamera - жесты и камера
 scripts/ui/             Ui - общие детали, Glyph - значки, Knobs - регуляторы, экраны меню и прогулки
 scripts/sfx.gd          звуки боя
 scripts/weather.gd      свет, дымка, дождь; числа в assets/content/weather.json
-scripts/perf/           Benchmark - замер на телефоне, AutoQuality - подстройка чёткости на вылазке
+scripts/perf/           Benchmark - замер на телефоне, Quality - уровни качества, «Авто» и подстройка чёткости
 shaders/                материалы; hero.gdshader - кости героев и врагов
 tools/art/              конвейер: island.py (рельеф), islandgen.py (генератор), props.py, heroes.py (люди), gear.py, sounds.py
 tests/                  автотесты, боты, снимки

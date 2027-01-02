@@ -11,6 +11,22 @@ global uniform sampler2D tide_noise : repeat_enable, filter_linear_mipmap;
 global uniform vec4 tide_sea_deep : source_color;
 global uniform vec4 tide_sea_shallow : source_color;
 
+// Простой рендер (старые телефоны и ПК без Vulkan) ждёт от шейдера цвета для экрана, обычный - линейные.
+// Картина считается в линейных, поэтому краски на входе проходят через paint(), а итог через shown().
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+vec3 paint(vec3 c) {
+	return mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+
+vec3 shown(vec3 c) {
+	c = max(c, vec3(0.0));
+	return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThan(c, vec3(0.0031308)));
+}
+#else
+#define paint(c) (c)
+#define shown(c) (c)
+#endif
+
 const float ABYSS_Y = -20.0;   // то же число в island_view.gd
 
 // Туманная бездна под парящими осколками: крупные клубы, медленно текущие навстречу друг другу.
