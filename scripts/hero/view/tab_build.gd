@@ -25,6 +25,12 @@ static func show(s: HeroesScreen, all: Control) -> void:
 		body.add_child(Ui.label("Постройки", Look.px("text"), true))
 	for k: String in Content.camp.builds:
 		body.add_child(_card(s, k, false))
+	body.add_child(Ui.label("Земли острова", Look.px("text"), true))
+	for k: String in Homeland.GROW:
+		var q := Ui.column(Look.px("gap_near"))
+		q.add_child(Ui.label(Content.isles[k].name, Look.px("text_strong"), true))
+		q.add_child(Ui.wrap(Homeland.GROW[k].about if s.store.camp.joined.has(k) else "Прирастёт, когда спасёте", Look.color("good_text") if s.store.camp.joined.has(k) else Ui.SOFT))
+		body.add_child(Ui.framed(q))
 	v.add_child(Ui.scroll(body))
 	var go := Ui.button("Начать стройку", s.begin_build, Ui.CORAL, Look.px("button_full"))
 	go.disabled = s.store.list.is_empty()
@@ -59,7 +65,9 @@ static func walking(s: HeroesScreen, all: Control) -> void:
 		if e is InputEventMouseButton and e.pressed:
 			s.scene.site.hurry())
 	all.add_child(skip)
-	var l := Ui.label("Фея ведёт всех в холл. Коснитесь, чтобы не ждать" if s.scene.site.stage == "gather" else "Люди выходят. Коснитесь, чтобы не ждать", Look.px("text_line"))
+	var isles := s.scene.site.coming.map(func(k: String) -> String: return "«%s»" % Content.isles[k].name)
+	var what: String = {"gather": "Фея ведёт всех в холл", "leave": "Люди выходят"}.get(s.scene.site.stage, "К дому прирастает: %s" % ", ".join(isles))
+	var l := Ui.label(what + ". Коснитесь, чтобы не ждать", Look.px("text_line"))
 	var plate := Ui.panel(l)
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_theme_stylebox_override("panel", Ui.box(Ui.PAPER, Look.px("radius_button"), Look.px("pad_plate")))

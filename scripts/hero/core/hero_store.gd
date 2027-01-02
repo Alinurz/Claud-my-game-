@@ -183,6 +183,7 @@ func settle(so: Sortie) -> Dictionary:
 		lost = 0
 		if not done.has(place):
 			done.append(place)
+			got["first"] = true
 		if so.level > depth:   # следующая вылазка сама предлагает новую ступень
 			depth = so.level
 			level = mini(depth + 1, int(eco.levels))

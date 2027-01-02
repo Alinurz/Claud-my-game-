@@ -33,6 +33,11 @@ LANDS = {
     'ember': dict(biome='ember', paint=dict(TREES, grass=['#75615f', '#7a6766', '#83706f', '#93807c'], sand='#4a434b', rock=['#655b64', '#4c444f', '#342f3a'], forest=['tree_bare'], trees=['tree_bare'], bush=['bush_gold'], tuft='grass_dry', tall='tall_dry', tufts=260, talls=70, flowers=0, bushes=20), cut=dict(bands=['#3b3338', '#5a4a4c', '#4a3d44', '#4b444d'], stone='#3d3740', deep='#241f2b', root='#2b2529'),
                   rim=[[['basalt_a_rim', 'basalt_b_rim'], 2.1, .8], [['crack_a_rim', 'crack_b_rim'], 2.7, .7]], accents=[['basalt', 4.2, .5, 1.1, .9], ['vent', .9, .45, .8, .9]], places=['vents', 'ruins', 'camp', 'bones', 'cave', 'obelisk', 'vents', 'graves', 'shrine', 'columns', 'ruins'], houses=1, bank='#3a3138', deep=True, thick=.12),
 }
+# лагерь и куски, которые к нему прирастают: планы только ручные, в «Прогулке» их нет
+LANDS['home'] = dict(biome='home', paint=dict(TREES, grass=['#b6c67f', '#a3bf74', '#97b56c', '#b4c784'], sand='#e6d6b0', rock=['#cbc0b2', '#aaa09a', '#837a82'], forest=['pine_a', 'tree_a', 'tree_pink'], trees=['tree_pink', 'tree_a', 'birch', 'tree_gold']), cut=dict(bands=['#63483a', '#b08f68', '#8a6650', '#b1a79c'], stone='#8d8488', deep='#4b4656', root='#765640'),
+                     rim=[[['root_a_rim', 'root_b_rim'], 2.7, .7], [['masonry_a_rim', 'masonry_b_rim'], 6.5, .6]])
+LANDS['shore'] = dict(biome='shore', paint=dict(TREES, grass=['#b3b78c', '#a5ad82', '#98a47c', '#b4c48a'], sand='#d9cdb4', rock=['#a9a3a6', '#8a8590', '#65637a'], forest=['pine_c'], trees=['tree_bare', 'tree_bare', 'pine_c'], bush=['bush_b', 'bush_heath'], tuft='grass_dry', tall='tall_dry', flowers=60), cut=dict(bands=['#5a4034', '#a2805f', '#7d5b4a', '#98918f'], stone='#77717a', deep='#454152'), rim=[])
+HOME = ['home', 'home_mill', 'home_spring', 'home_shore']
 # у каждого острова свой облик: summit - что на вершине, rivers - сколько потоков, split - остров расколот надвое
 LOOKS = {
     'falls_s': dict(summit='lake', rivers=1), 'falls_m': dict(summit='lake', rivers=2), 'falls_l': dict(summit='lake', rivers=4, tarn=1),
@@ -366,7 +371,7 @@ def build(name):
 
 
 if __name__ == '__main__':
-    names = sys.argv[2:] or list(LOOKS); os.makedirs(PLANS, exist_ok=True)
+    names = sys.argv[2:] or list(LOOKS) + (HOME if sys.argv[1] == 'build' else []); os.makedirs(PLANS, exist_ok=True)
     if sys.argv[1] == 'plan':
         for p in ProcessPoolExecutor(4).map(first, names):
             p and dump(p); p and print(p['id'], p['name'], 'зерно', p['seed'], 'клеток', sum(c != '.' for row in p['plan'] for c in row), 'мест', len(p['spots']), 'мостов', len(p['bridges']), flush=True)

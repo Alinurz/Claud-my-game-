@@ -26,7 +26,7 @@ xvfb-run -a godot --path . --resolution 1560x720 -- flow        # меню и п
 xvfb-run -a godot --path . --resolution 1560x720 -- heroes      # призыв, вылазка, итог касаниями
 xvfb-run -a godot --path . --resolution 1560x720 -- quest       # задание «Родник» касаниями
 xvfb-run -a godot --path . --resolution 1560x720 -- away        # свернул игру, вернулся через сутки
-xvfb-run -a godot --path . --resolution 1560x720 -- build       # стройка в лагере: фея, холл, покупка, отзывы
+xvfb-run -a godot --path . --resolution 1560x720 -- build       # лагерь: прирастают куски, фея, холл, покупка, отзывы
 xvfb-run -a godot --path . --resolution 1560x720 -- lab         # мастерская, регуляторы, «Сообщить»
 xvfb-run -a godot --path . --resolution 1560x720 -- trial       # «Проба оружия»
 xvfb-run -a godot --path . --resolution 1560x900 --script tests/clip_shots.gd -- ФАЙЛ.png РЕМЕСЛО движение ...   # движения лентой кадров

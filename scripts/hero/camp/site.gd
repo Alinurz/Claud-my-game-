@@ -4,6 +4,8 @@ extends RefCounted
 ## Ставить постройку можно, только когда внутри все до одного, поэтому никого не застроит.
 
 signal said(text: String)                 ## говорит фея
+signal sails(isle: String)               ## кусок показался из тумана
+signal docked(isle: String)              ## прирос
 signal opinion(f: Dictionary, o: Dictionary)   ## человек дошёл до постройки и высказался
 
 static var C: Dictionary = Content.camp
@@ -13,25 +15,29 @@ static var YARD := Content.v2(Content.camp.home.yard)
 static var HALL := Content.v2(Content.camp.home.hall)
 static var HALF := Content.v2(Content.camp.hall.half)
 
-var data: IslandData
+var land: Homeland
 var builds: Build
 var life: Life
-var stage := "free"              ## free, gather, build, leave
+var stage := "free"              ## free, gather, build, leave, join
 var folk: Array[Dictionary] = [] ## {id, still, do, pos, way, wait, pace, v, face, walk, slot, inside, tell, lag}
 var fairy := Vector3.ZERO
 var fairy_v := Vector2.ZERO
+var coming: Array[String] = []   ## какие острова прирастают сейчас
+var _due: Array[Array] = []      ## [миг, остров, что случится]
 var made: Array[String] = []     ## куплено за эту стройку
 var carried := 0                 ## скольких фея донесла сама: пешком не вышло
 var rng := RandomNumberGenerator.new()
 var _grid := AStarGrid2D.new()
 var _t := 0.0
 var _taken: Array[Vector2] = []   ## середины занятых мест
+var _dry: Dictionary = {}         ## клетка -> место: земля, по которой ходят, без построек
+var _dry_for := 0
 var _tell: Array[Dictionary] = []   ## дошли и ждут очереди сказать
 var _quiet := 0.0                   ## до этого мига ещё договаривают
 
 
-func _init(d: IslandData, b: Build, l: Life) -> void:
-	data = d
+func _init(h: Homeland, b: Build, l: Life) -> void:
+	land = h
 	builds = b
 	life = l
 	rng.randomize()
@@ -47,23 +53,28 @@ func refit() -> void:
 	for k: String in C.builds:
 		if builds.at(k) > 0:
 			_taken.append(Content.v2(Build.PLOTS[builds.site(k)].at))
-	var r: float = C.home.room
-	var n := ceili(r * 2.0 / float(W.grid))
-	_grid.region = Rect2i(0, 0, n, n)
-	_grid.cell_size = Vector2.ONE * float(W.grid)
-	_grid.offset = FIRE - Vector2.ONE * (r - float(W.grid) * 0.5)
+	var cell := float(W.grid)
+	_grid.region = Rect2i(Vector2i.ZERO, Vector2i((land.bounds.size / cell).ceil()))
+	_grid.cell_size = Vector2.ONE * cell
+	_grid.offset = land.bounds.position + Vector2.ONE * cell * 0.5
 	_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	_grid.update()
-	for y in n:
-		for x in n:
-			_grid.set_point_solid(Vector2i(x, y), not _open(_grid.get_point_position(Vector2i(x, y))))
+	if _dry_for != land.lands.size():   # сама земля меняется, только когда прирос кусок
+		_dry_for = land.lands.size()
+		_dry.clear()
+		for y in _grid.region.size.y:
+			for x in _grid.region.size.x:
+				var p := _grid.get_point_position(Vector2i(x, y))
+				if land.open(p, W.body):
+					_dry[Vector2i(x, y)] = p
+	_grid.fill_solid_region(_grid.region, true)
+	for c: Vector2i in _dry:
+		if _open(_dry[c]):
+			_grid.set_point_solid(c, false)
 
 
+## Не занято ли постройкой или стеной холла.
 func _open(p: Vector2) -> bool:
-	if p.distance_to(FIRE) > float(C.home.room) or absf(data.height_at(p) - data.height_at(FIRE)) > 0.6:
-		return false
-	if data.push_out(p, W.body).distance_squared_to(p) > 0.0004:
-		return false
 	for at in _taken:
 		if p.distance_to(at) < float(W.plot) + float(W.body):
 			return false
@@ -131,8 +142,9 @@ static func under(p: Vector2) -> bool:
 
 ## Место для прогулки: вокруг костра, не на пятёрке и не под крышей.
 func spot() -> Vector2:
-	for t in 24:
-		var p := FIRE + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(2.3, 6.2)
+	var far: Dictionary = land.lands[rng.randi() % land.lands.size()] if rng.randf() < float(W.far) else land.lands[0]
+	for t in 24:   # изредка уходят погулять на приросший кусок
+		var p: Vector2 = (FIRE if far.isle == "" else far.at) + Vector2.from_angle(rng.randf() * TAU) * (rng.randf_range(2.3, 6.2) if far.isle == "" else rng.randf() * 5.0)
 		if can(p) and not under(p) and folk.all(func(f: Dictionary) -> bool: return (f.pos as Vector2).distance_to(p) > float(W.gap)):
 			return p
 	return near(FIRE + Vector2(2.4, 1.6))
@@ -142,7 +154,7 @@ func spot() -> Vector2:
 ## still: стоит в пятёрке у костра. do: чем занят.
 func add(id: int, still: bool, do: String) -> Dictionary:
 	var n := folk.size()
-	var f := {"id": id, "still": still, "do": do, "way": PackedVector2Array(), "wait": 1.5 + n, "pace": rng.randf_range(0.42, 0.68), "v": Vector2.ZERO, "face": 0.0, "walk": 0.0, "slot": Vector2.ZERO, "inside": false, "tell": {}, "lag": 0.0, "home": Vector2.ZERO}
+	var f := {"id": id, "still": still, "do": do, "way": PackedVector2Array(), "wait": 1.5 + n, "pace": rng.randf_range(0.42, 0.68), "v": Vector2.ZERO, "face": 0.0, "walk": 0.0, "slot": Vector2.ZERO, "inside": false, "tell": {}, "lag": 0.0, "rush": 1.0, "home": Vector2.ZERO}
 	if still:
 		var a := -1.2 + n * 0.62
 		f.pos = near(FIRE + Vector2(sin(a), -cos(a)) * 1.3)
@@ -180,6 +192,7 @@ func call_in() -> void:
 		var f: Dictionary = line[i]
 		f.slot = slots[i % slots.size()]
 		f.way = path(f.pos, f.slot)
+		f.rush = clampf(f.pos.distance_to(f.slot) / 7.0, 1.0, W.rush)   # издалека бегут
 		f.wait = 0.5 + i * 0.22
 		f.inside = false
 		f.lag = 0.0
@@ -196,6 +209,11 @@ func hurry() -> void:
 		for f in folk:
 			_put_in(f)
 		_ready()
+	elif stage == "join":
+		if _due.is_empty():
+			stage = "free"
+		_t = 9999.0
+		_sail()
 	elif stage == "leave":
 		if folk.all(func(f: Dictionary) -> bool: return f.way.is_empty()):   # уже на месте: договаривать не обязательно
 			_tell.clear()
@@ -280,6 +298,41 @@ func _line(kind: String) -> String:
 	return l[rng.randi() % l.size()]
 
 
+# ---------- прирастает кусок ----------
+## Спасённые острова подплывают один за другим. Люди бросают дела и смотрят.
+func greet(isles: Array) -> void:
+	stage = "join"
+	_t = 0.0
+	coming.assign(isles)
+	_due.clear()
+	for i in isles.size():
+		_due.append([float(W.gap_sail) * i, isles[i], "sail"])
+		_due.append([float(W.gap_sail) * i + float(W.sail), isles[i], "dock"])
+	_due.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for f in folk:
+		f.way = PackedVector2Array()
+		f.wait = 0.0
+	said.emit(_line("join").format({"b": Content.isles[isles[0]].name}))
+
+
+func _sail() -> void:
+	while not _due.is_empty() and _t >= _due[0][0]:
+		var d: Array = _due.pop_front()
+		if d[2] == "sail":
+			sails.emit(d[1])
+			continue
+		land.dock(d[1])
+		refit()
+		docked.emit(d[1])
+		var say: Array = Homeland.GROW[d[1]].say
+		var line := folk.duplicate()
+		line.shuffle()
+		for i in mini(say.size(), line.size()):
+			opinion.emit(line[i], {"mood": "joy", "text": say[i], "act": "cheer"})
+	if _due.is_empty() and _t > float(W.sail) + float(W.gap_sail) * (coming.size() - 1) + float(W.joy):
+		stage = "free"
+
+
 # ---------- ход времени ----------
 func step(dt: float) -> void:
 	_t += dt
@@ -290,6 +343,8 @@ func step(dt: float) -> void:
 		"gather":
 			if all_inside():
 				_ready()
+		"join":
+			_sail()
 		"leave":
 			_speak()
 			if _tell.is_empty() and folk.all(func(f: Dictionary) -> bool: return f.way.is_empty() and f.tell.is_empty()) and _t > _quiet:
@@ -319,6 +374,9 @@ func _move(f: Dictionary, dt: float) -> void:
 					_put_in(f)
 				else:
 					_lost(f, dt)
+			"join":
+				var at := Content.v2(Homeland.GROW[coming[0]].at)
+				f.face = lerp_angle(f.face, atan2(at.x - f.pos.x, at.y - f.pos.y), minf(1.0, dt * 4.0))
 			"build":
 				f.face = lerp_angle(f.face, 0.0, dt * 4.0)
 			"leave":
@@ -340,7 +398,7 @@ func _move(f: Dictionary, dt: float) -> void:
 		return
 	var to: Vector2 = f.way[0]
 	var d: Vector2 = to - f.pos
-	var quick: float = W.call if stage == "gather" else W.late if stage == "leave" else f.pace
+	var quick: float = float(W.call) * f.rush if stage == "gather" else W.late if stage == "leave" else f.pace
 	var go := minf(quick * dt, d.length())
 	f.pos += d.normalized() * go
 	f.v = d.normalized() * quick
@@ -362,6 +420,9 @@ func _fly(dt: float) -> void:
 	var door := HALL + Vector2(0, HALF.y + 0.5)
 	var to := Vector3(FIRE.x - 0.9, W.high, FIRE.y - 0.9)
 	match stage:
+		"join":
+			var at := Content.v2(Homeland.GROW[coming[0]].at)
+			to = Vector3(lerpf(FIRE.x, at.x, 0.45), float(W.high) + 0.7, lerpf(FIRE.y, at.y, 0.45))
 		"gather":   # сначала облетает двор, потом ждёт у входа
 			to = Vector3(FIRE.x + sin(_t * 1.6) * 3.4, float(W.high) + 0.2, FIRE.y + cos(_t * 1.6) * 2.4) if _t < 3.0 else Vector3(door.x + 1.1, W.high, door.y)
 		"build":

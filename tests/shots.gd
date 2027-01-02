@@ -275,11 +275,24 @@ func _build() -> void:
 	for i in 12:
 		st.summon(rng)
 	st.camp.wood = 300
+	st.done.assign(["shore_01", "falls_s_night"])
 	st.save()
 	Absence._write({"at": 0, "sum": 0})
 	main.heroes()
-	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "лагерь на большом острове")
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "родной остров")
 	var s: HeroesScreen = main.screen
+	print("ok спасённые острова подплывают при входе" if s.scene.site.stage == "join" else "FAIL острова не плывут")
+	await get_tree().create_timer(2.0).timeout
+	await _check_fit("куски плывут")
+	await _snap("/tmp/shots/b_join.png")
+	await _tap(Vector2(900, 400))
+	await _frames(3)
+	print("ok касание не заставляет ждать, вкладка на месте" if s.scene.site.stage == "free" and s.tab == "people" else "FAIL пропуск: %s, %s" % [s.scene.site.stage, s.tab])
+	var first := s.get_instance_id()
+	main.heroes()
+	await _until(func() -> bool: return main.screen is HeroesScreen and main.screen.get_instance_id() != first and main.fade.color.a < 0.05, "второй вход")
+	s = main.screen
+	print("ok прирастают один раз и остаются" if s.scene.site.stage == "free" and s.scene.land.lands.size() == 3 else "FAIL второй вход")
 	await get_tree().create_timer(1.5).timeout
 	await _snap("/tmp/shots/b_home.png")
 	await _press("Лагерь")
@@ -673,14 +686,20 @@ func _heroes() -> void:
 	await _check_fit("итог вылазки")
 	await _snap("/tmp/shots/h_result.png")
 	var dead := b.so.heroes.filter(func(o: Body) -> bool: return not o.aboard).size()
+	var won := b.so.won()
+	var place: String = b.so.start.place
 	var kept := HeroStore.load_saved()
 	print("ok сохранено: людей %d, погибших %d, кристаллов %d" % [kept.list.size(), kept.fallen.size(), kept.crystals] if kept.list.size() == 6 - dead and kept.fallen.size() == dead else "FAIL сохранение")
 	await _press("К людям")
 	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "снова лагерь")
 	print("ok снимок вылазки стёрт" if SortieSave.read().is_empty() else "FAIL снимок остался")
+	s = main.screen
+	if won:
+		print("ok спасённый остров плывёт домой" if s.scene.site.stage == "join" else "FAIL остров не плывёт")
+		await _until(func() -> bool: return s.scene.site.stage == "free" and s.store.camp.joined == [place], "прирос сам")
+		await _frames(3)
 	await _check_fit("вечер")
 	await _snap("/tmp/shots/h_evening.png")
-	s = main.screen
 	print("ok вечер открыт: записей %d" % s.news.size() if s.tab == "evening" or s.news.is_empty() else "FAIL вечер")
 	if not s.store.list.is_empty():
 		var who: Dictionary = s.store.list[0]
@@ -772,6 +791,10 @@ func _quest() -> void:
 	print("ok остров спасён" if HeroStore.load_saved().done == ["falls_s"] else "FAIL остров не записан")
 	await _press("К людям")
 	await _until(func() -> bool: return main.screen is HeroesScreen and main.fade.color.a < 0.05, "снова лагерь")
+	await _frames(3)
+	await _snap("/tmp/shots/q_join.png")
+	await _tap(Vector2(900, 400))   # кусок «Родника» приплыл, не ждём
+	await _frames(3)
 	await _night()
 
 

@@ -48,6 +48,8 @@ func setup(so: Sortie, got: Dictionary) -> void:
 	v.add_child(coin)
 	if Quest.on(so):
 		v.add_child(Ui.label(so.isle.quest.done if so.won() else so.isle.quest.failed, Look.px("text_strong"), true, Ui.GOOD if so.won() else Ui.CORAL))
+	if got.has("first") and Homeland.GROW.has(so.start.place):
+		v.add_child(Ui.label("Остров спасён и плывёт к вашему дому", Look.px("text"), true, Ui.GOOD))
 	if got.has("opened"):
 		v.add_child(Ui.label("Опасность %d пройдена. Открыта опасность %d" % [so.level, got.opened], Look.px("text"), true, Ui.GOOD))
 	v.add_child(Ui.button("К людям", closed.emit, Ui.CORAL, Look.px("button_result")))
