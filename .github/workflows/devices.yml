@@ -72,7 +72,7 @@ jobs:
 
   ios:
     needs: pack
-    runs-on: macos-15
+    runs-on: macos-26   # шаблону Godot 4.8 нужен iOS SDK 26
     steps:
       - uses: actions/download-artifact@v4
         with: {name: xcode}
