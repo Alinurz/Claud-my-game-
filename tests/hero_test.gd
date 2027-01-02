@@ -11,6 +11,7 @@ func _init() -> void:
 	check(p.is_empty(), "таблицы assets/content без ошибок %s" % [p])
 	_people()
 	_saves()
+	_fights()
 	print("Провалено %d" % bad)
 	quit(1 if bad else 0)
 
@@ -81,3 +82,61 @@ func _saves() -> void:
 ## Как после записи в файл: целые и дробные числа там не различаются.
 func _plain(v: Variant) -> String:
 	return JSON.stringify(JSON.parse_string(JSON.stringify(v)))
+
+
+## Тридцать боёв «Пробы оружия» подряд: оружие выбивают, поднимают и меняют, а у новых бойцов оно всё равно в руке,
+## и одежда своего цвета. Модели деталей общие на всю игру, поэтому портиться могут только от боя к бою.
+func _fights() -> void:
+	HeroLook._load()
+	var was := HeroLook._parts.duplicate(true)
+	var size := {}   # длина каждого оружия от кисти, пока им никто не дрался
+	for t: String in Scramble.TOOLS:
+		if t != "":
+			size[t] = _span(HeroLook._parts["w_" + t])
+	var data := IslandData.open(Trial.ISLE)
+	for a: Array in Trial.ARMS:   # всех видов оружия понемногу, новички теряют его чаще
+		Trial.ours[a[0]] = 1
+	Trial.them = {"e_grunt": 2, "e_shield": 2, "e_runner": 1}
+	Trial.our_skill = 0
+	HeroRules.now = Trial.rules()
+	var lost := [0]
+	var astray := 0
+	for n in 30:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = n
+		var so := Sortie.new()
+		so.setup(data, Trial.team(rng), n, 1.0, Trial.ISLE, Trial.foe_level())
+		so.event.connect(func(k: String, _p: Vector3, who: Variant) -> void:
+			if k == "disarm":
+				lost[0] += 1
+				HeroLook.arm(who[1])
+			elif k == "grabbed":
+				_look(who))
+		so.step(1.0 / 60.0)
+		for b: Body in so.heroes + so.foes:
+			astray += int(not _in_hand(_look(b), b.tool, size))
+		while so.result == 0 and so.time < 60.0:
+			so.step(1.0 / 60.0)
+	HeroRules.now = HeroRules.clean({})
+	check(lost[0] > 10, "за 30 боёв подряд выбивали оружие: %d" % lost[0])
+	check(astray == 0, "у новых бойцов оружие в руке, не на месте у %d" % astray)
+	check(was.hash() == HeroLook._parts.hash(), "общие детали моделей не испорчены")
+
+
+func _look(b: Body) -> ArrayMesh:
+	var l: Dictionary = b.hero.look.duplicate() if b.team == 0 else HeroLook.foe(b.cls, b.id)
+	l.weapon = b.tool
+	return HeroLook.build(l)
+
+
+## Тянется ли от кисти оружие нужной длины: кисть и клинок движет одна и та же кость.
+func _in_hand(m: ArrayMesh, tool: String, size: Dictionary) -> bool:
+	return tool == "" or absf(_span(m.surface_get_arrays(0)) - float(size[tool])) < 0.01 or float(size[tool]) < 0.05
+
+
+func _span(a: Array) -> float:
+	var far := 0.0
+	for i in a[Mesh.ARRAY_VERTEX].size():
+		if int(a[Mesh.ARRAY_TEX_UV][i].y + 0.5) & 15 in [12, 14]:
+			far = maxf(far, HeroRig.P_HA[1].distance_to(a[Mesh.ARRAY_VERTEX][i]))
+	return far

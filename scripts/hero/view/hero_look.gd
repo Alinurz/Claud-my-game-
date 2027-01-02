@@ -4,7 +4,7 @@ extends RefCounted
 
 const SHEET := "res://assets/models/heroes.glb"
 
-static var _parts: Dictionary = {}   ## имя детали -> массивы сетки
+static var _parts: Dictionary = {}   ## имя детали -> массивы сетки. Заготовки общие на всю игру: массив из них это ссылка, менять можно только копию
 static var _ready_made: Dictionary = {}
 
 
@@ -40,7 +40,7 @@ static func arm(tool: String) -> ArrayMesh:
 	if _ready_made.has(key):
 		return _ready_made[key]
 	_load()
-	var a: Array = (_parts[key] as Array).duplicate()
+	var a: Array = (_parts[key] as Array).duplicate(true)   # сама сетка тоже копируется: иначе меч в руках новых бойцов уедет вместе с этим
 	var ver: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 	for i in ver.size():
@@ -79,8 +79,8 @@ static func build(look: Dictionary) -> ArrayMesh:
 		var base := ver.size()
 		ver.append_array(a[Mesh.ARRAY_VERTEX])
 		nor.append_array(a[Mesh.ARRAY_NORMAL])
-		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
-		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV].duplicate()
+		var c: PackedColorArray = a[Mesh.ARRAY_COLOR].duplicate()
 		for i in u.size():
 			var code := int(u[i].y + 0.5)
 			var k := clampi(code >> 4, 0, 4)

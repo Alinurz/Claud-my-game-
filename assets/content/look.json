@@ -204,6 +204,7 @@
 		"shun": "mood_alarm", "watch": "teal", "bold": "good", "deaf": "soft",
 		"wonder": "mood_laugh", "spotted": "life_low", "hide": "good"
 	},
+	"gulls": [13, 19],
 	"closeup": {"craft": 0.6, "gap": 11.0, "hold": 1.15, "slow": 0.9, "size": 2.9, "turn": 0.45, "low": 0.62, "acts": ["toss", "leap", "spin", "slam", "shear", "reap", "cleave", "murder", "upper"], "disarm": ["twisted", "yanked", "snapped"]},
 	"ground": {
 		"step": {"press": [0.17, 0.05]},

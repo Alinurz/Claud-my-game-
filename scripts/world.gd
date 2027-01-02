@@ -2,6 +2,7 @@ class_name World
 extends Node3D
 ## Живой остров: рельеф, погода, камера, чайки, овцы. Используется в меню, на прогулке и в бою.
 
+var gulls := Gulls.new()
 var data: IslandData
 var island := IslandView.new()
 var camera := OrbitCamera.new()
@@ -25,7 +26,6 @@ func _ready() -> void:
 		var flock := Flock.new()
 		flock.setup(data, island.surface)
 		add_child(flock)
-	var gulls := Gulls.new()
 	gulls.reach = data.reach
 	add_child(gulls)
 	camera.reach = data.reach
@@ -41,5 +41,6 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	island.detail(camera.size)
+	gulls.yield_to(camera.size)
 	if idle_spin != 0.0:
 		camera.view(camera.yaw + idle_spin * dt, camera.pitch, camera.size, camera.focus)

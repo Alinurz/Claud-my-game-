@@ -11,6 +11,7 @@ var so: Sortie
 var world: World
 var rigs: Dictionary = {}          ## Body -> HeroRig
 var slow := 1.0                    ## замедление ярких мгновений
+var even := false                  ## ровный ход: сам не замедляет и не приближает, пока игрок смотрит «Медленно»
 var chosen: Array = []             ## кого выбрал Голос
 var _idle: Dictionary = {}         ## свободные тела врагов: вид -> [HeroRig]
 var _rings: MultiMesh
@@ -107,7 +108,7 @@ func present(dt: float) -> void:
 	_clock += dt
 	_slow_gap -= dt
 	_slow_t -= dt
-	slow = lerpf(slow, 0.25 if _slow_t > 0.0 else 1.0, 1.0 - exp(-dt * 14.0))
+	slow = lerpf(slow, 0.25 if _slow_t > 0.0 and not even else 1.0, 1.0 - exp(-dt * 14.0))
 	for b: Body in so.heroes:
 		_hero(b, rigs[b], dt * slow)
 	_foes(dt * slow)
@@ -168,9 +169,7 @@ func _hero(b: Body, r: HeroRig, dt: float) -> void:
 	elif b.dead or b.down:
 		g = Posture.lying(b, _clock)
 		if b.carrier:
-			var c := b.carrier
-			var cb := Basis(Vector3.UP, c.face)
-			xf = Transform3D(cb * Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, PI * 0.5), Vector3(c.pos.x, c.y, c.pos.y) + cb * Vector3(0.34, 0.5 + 0.02 * sin(c.walk * 2.0), -0.04))
+			xf = Posture.carried(b.carrier)
 		elif b.air:
 			xf = Posture.spin(xf, -0.9 - b.vy * 0.25)
 		else:

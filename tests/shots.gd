@@ -362,6 +362,22 @@ func _trial() -> void:
 	while b.so.foes.is_empty():
 		b.so.step(1.0 / 60.0)
 	print("ok только выбранные" if b.so.heroes.all(func(o: Body) -> bool: return o.style in ["shield", "great", "bow"]) and b.so.foes.size() == 4 else "FAIL бойцы: %s, врагов %d" % [b.so.heroes.map(func(o: Body) -> String: return o.style), b.so.foes.size()])
+	var v := b.view   # «Медленно»: один ровный ход, сама камера не приближается и не замедляет ещё сильнее
+	var near: float = main.world.camera.size
+	for slow: bool in [false, true]:
+		if slow:
+			b._change_pace()
+		v.linger(1.0)
+		b.closeup._left = 0.0
+		b.closeup._gap = 0.0
+		b.so.heroes[0].craft = 1.0
+		main.world.camera.view(0.4, 0.8, near, b.so.heroes[0].v3())
+		b.closeup._show(b.so.heroes[0], null)
+		for i in 20:
+			v.present(1.0 / 60.0)
+		print("ok " if (v.slow > 0.95 and b.closeup._left <= 0.0) == slow else "FAIL ", "«Медленно» ровное" if slow else "на обычном ходу приём виден крупно", " ход %.2f" % v.slow)
+	b._change_pace()
+	b.closeup.stop()
 	var shot := 0
 	var cut := {"who": null, "at": -99}   # потеря руки или головы: снимаем вместо обычных ударов
 	b.so.event.connect(func(k: String, _p: Vector3, w: Variant) -> void:
