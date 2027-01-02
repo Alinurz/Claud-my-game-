@@ -36,7 +36,7 @@ godot --headless --path . --script tests/replay.gd -- ФАЙЛ      # повто
 xvfb-run -a godot --path . --resolution 1560x720 -- fits        # все кнопки на всех экранах видны
 xvfb-run -a godot --path . --resolution 1560x720 -- shots DIR   # снимки (виды: home village low sunset fog rain menu isle_07 new_5 ...)
 cd tools/art && python props.py [имя ...] ; python camp_props.py ; python island_01.py ; python heroes.py ; python ruins.py ; python shores.py ; python islandgen.py build 28 --jobs 4 ; python landprops.py [имя] ; python lands.py build [остров]    # пересборка моделей (Python 3.13 + bpy)
-TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/tide.apk
+TIDE_KEYSTORE=... TIDE_KEYPASS=... tools/build_apk.sh           # APK в build/tide.apk и 32-битный build/tide32.apk; сборки Windows и iPhone делает GitHub: .github/workflows/devices.yml
 ```
 Облачное окружение для сборки описано в docs/ENVIRONMENT.md.
 

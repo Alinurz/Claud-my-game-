@@ -44,12 +44,17 @@ jobs:
       - name: Запуск и снимки
         shell: pwsh
         run: |
+          $bad = 0
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           function Snap($n) {
             $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
             [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
             $i.Save("$pwd\$n.png")
+            $seen = @{}   # пустой или одноцветный экран: картинки нет
+            for ($x = 8; $x -lt $b.Width; $x += 16) { for ($y = 8; $y -lt $b.Height; $y += 16) { $seen[$i.GetPixel($x, $y).ToArgb()] = 1 } }
+            "${n}: экран $($b.Width)x$($b.Height), разных цветов $($seen.Count)"
+            if ($seen.Count -lt 200) { $script:bad = 1 }
           }
           foreach ($r in @("auto", "gl_compatibility")) {
             $a = @("--audio-driver", "Dummy", "--verbose", "--log-file", "$pwd\$r.log")
@@ -57,9 +62,10 @@ jobs:
             $p = Start-Process .\priliv.exe -ArgumentList $a -PassThru
             Start-Sleep 50
             Snap $r
-            if ($p.HasExited) { "$r ВЫЛЕТ, код $($p.ExitCode)" } else { "$r работает, память $([int]($p.WorkingSet64/1MB)) МБ"; $p.Kill(); $p.WaitForExit() }
+            if ($p.HasExited) { "$r ВЫЛЕТ, код $($p.ExitCode)"; $bad = 1 } else { "$r работает, память $([int]($p.WorkingSet64/1MB)) МБ"; $p.Kill(); $p.WaitForExit() }
             Get-Content "$r.log" -ErrorAction SilentlyContinue | Select-String "Vulkan|OpenGL|D3D|ANGLE|ERROR|WARNING|Device" | Select-Object -First 30
           }
+          exit [int]$bad
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: windows-run, path: "*.png\n*.log"}

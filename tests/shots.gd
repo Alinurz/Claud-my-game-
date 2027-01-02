@@ -178,8 +178,16 @@ func _until(ok: Callable, what: String) -> void:
 func _flow() -> void:
 	main.menu()
 	await _until(func() -> bool: return main.screen is MenuScreen and main.fade.color.a < 0.05, "меню")
-	var said := main.find_children("*", "Button", true, false).map(func(x: Button) -> String: return x.text)
-	print("ok в меню три кнопки: %s" % [said] if said == ["Герои", "Мастерская", "Прогулка по острову"] else "FAIL меню: %s" % [said])
+	var said := main.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.is_visible_in_tree()).map(func(x: Button) -> String: return x.text)
+	var due := ["Герои", "Мастерская", "Прогулка по острову", "Настройки"] + (["Выйти"] if Ui.PC else [])
+	print("ok кнопки меню: %s" % [said] if said == due else "FAIL меню: %s" % [said])
+	await _press("Настройки")
+	for l: Array in [["Низкое", "low", false], ["Высокое", "high", true]]:
+		await _press(l[0])
+		var right: bool = main.quality.level == l[1] and main.world.weather.sun.shadow_enabled == l[2] and main.settings.quality == l[1]
+		print("%s качество «%s» сразу на экране, чёткость %.2f" % ["ok" if right else "FAIL", l[0], get_viewport().scaling_3d_scale])
+	await _press("Авто")
+	await _press("Настройки")
 	await _press("Прогулка по острову")
 	await _until(func() -> bool: return main.screen is WalkScreen and main.fade.color.a < 0.05, "прогулка")
 	var walk := main.screen as WalkScreen
