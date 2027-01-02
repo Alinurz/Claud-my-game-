@@ -634,6 +634,7 @@ func _heroes() -> void:
 	await _frames(12)
 	print("ok отказ виден: %s" % stub.no_t if stub.no_t > 0.0 and stub.ordered == "" else "FAIL отказ")
 	await _snap("/tmp/shots/h_refuse.png")
+	Mind.K.heed.range = [1.0, 1.0]
 	# игру закрыли посреди вылазки: она продолжается
 	var when := b.so.time
 	var t0 := Time.get_ticks_usec()
